@@ -45,7 +45,7 @@ A candidate reason for an Anomaly proposed by the Detective, tested against Evid
 _Avoid_: Hypothesis, theory, scenario
 
 **Verdict**:
-The status of an Explanation after testing: **supported**, **contradicted** or **untested**, with the Evidence IDs that decide it. An Explanation that cites no Evidence is dropped.
+The status of an Explanation after testing: **supported**, **contradicted** or **untested**, with the Evidence IDs that decide it. Supported needs a row of bank rank or above, or two independent third-party rows; borrower-rank Evidence alone leaves it untested and marked claimed. A benign and an adverse Explanation can both be supported. An Explanation that cites no Evidence is dropped.
 _Avoid_: Conclusion, finding
 
 **Risk band**:
@@ -53,8 +53,12 @@ The Detective's overall reading of the borrower: low, elevated or high. Never an
 _Avoid_: Score, rating, grade
 
 **Next check**:
-A piece of missing Evidence the analyst should gather to settle an untested or competing Explanation.
+A piece of missing Evidence that the Catalogue names as settling an Explanation, listed for untested or competing Explanations and ordered by how many open adverse Explanations it settles.
 _Avoid_: Follow-up, recommendation, to-do
+
+**Outcome**:
+How the loan actually turned out (repaid, late or defaulted, and the real cause), recorded later against a stored Review. Kept for future calibration; nothing learns from it yet.
+_Avoid_: Result, feedback
 
 **Review**:
 One run of the Detective for one borrower, from the two input files to the Verdicts, Risk band and Next checks. Its inputs and outputs are stored for audit.
