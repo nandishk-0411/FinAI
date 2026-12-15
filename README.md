@@ -177,3 +177,41 @@ ruff check . && ruff format --check . && pytest
 **Open issues:**
 - The Step 1 product question is still open. `decision.md` describes a hand-run review of redacted MSME packets, and this section describes Agent 1 for KYCBOT. The product section above still describes the 1A KYB checker. These need reconciling before the build goes further.
 - The named constant module has not been created, because no code has been written yet.
+
+### Step 3: Agent 1 Prototype Verdict, Specification & Build Tickets
+
+**Date:** 15 Dec 2026
+**Commits:** `9d260a5` (spec, glossary and tickets), `8e22272` (prototype verdict), prototype `afde5a6` on the throwaway branch `throwaway/agent1-inspector-prototype`
+
+**Context:** Before writing code, Claude Code built a throwaway UI prototype to decide how a Branch Officer inspects Agent 1's output. It then rewrote the Agent 1 spec and cut the build into three sequential tickets.
+
+**Prototype verdict: Variant A (document cards)**
+- Three throwaway layouts in one standalone HTML file: A document cards, B field ledger, C citation trail. Each shows Documents, redaction counts, Field statuses with citations, warnings and the `sanitized_packet.json` preview.
+- Variant A was chosen: a Document list on the left, and on the right the Fields, statuses, redaction summary and citations.
+- Officers verify a value by opening the cited source file, because the packet stores no page text (Q16 holds).
+- Checked: the script parses, and the pane rendered Variant A. Variants B and C and the switcher were not checked in a browser.
+- The prototype lives on `throwaway/agent1-inspector-prototype` and is not merged into main.
+
+**Specification decisions** (`.scratch/agent-1-intake-pii-guard/spec.md`)
+- **CLI:** `python -m finai.agent1 <packet_dir> --out <dir>`. Exit codes: 0 `COMPLETE`, 1 `NEEDS_ATTENTION`, 2 bad usage, 3 internal error.
+- **Input:** text-only v1: `.txt`, `.json` and text-layer `.pdf`. A file that yields several Documents is split, one Document per segment.
+- **Redaction:** local, fail-closed, counts-only log. A file that fails the re-scan is withheld whole, as an `UNKNOWN` Document with status `REDACTION_FAILED` (this refines ADR-0004).
+- **Business PAN rule (refines Q8):** a PAN is kept if it appears in two or more Source files, or is inside a GSTIN. Any other PAN is masked. One known limit is recorded in the spec.
+- **LLM:** a deterministic fake client for offline tests. The real vendor client is a separate ticket.
+- **Grounding:** values must match the cited text, ignoring only case and whitespace (ADR-0002).
+- **Dates:** ISO and month-name forms are normalised. Ambiguous numeric dates stay as printed, marked `UNGROUNDED`.
+- **Injection:** flagged as `SUSPECTED_INJECTION` on the Page, never stripped.
+- **Schema:** Pydantic, with no page text and no timestamp. Packet status is derived from the contents. A valid sample passes, and a wrong status or a stray list value is rejected. This was checked in a throwaway environment, not added to the project.
+- **Scope beyond Q20:** `NEEDS_ATTENTION` also covers `UNGROUNDED` and `ON_UNREADABLE_PAGE` Fields.
+- **Out of scope:** OCR, Agent 2 checks (ADR-0003), Agent 3 case-brief reasoning.
+
+**Build tickets** (`.scratch/agent-1-intake-pii-guard/issues/`)
+- `01-pii-guard-rescan-injection.md`: no blockers. Redaction, re-scan, injection detection and constants, with pytest checks for zero raw leaks.
+- `02-reader-splitter-client-grounding.md`: blocked by 01. Reader, splitter, fake client and grounding. Heaviest ticket; the date rules move to 03 if it overruns.
+- `03-schema-cli-e2e.md`: blocked by 01 and 02. Pydantic schema, CLI with exit codes, and the end-to-end suite across all six packets.
+
+**Open items**
+- Step 2's decision 8 still gives the old Business PAN wording. This section records the refinement, and Step 2 is left unchanged.
+- The Step 1 product question is still open: `decision.md` (hand-run MSME review) versus the 1A checker described above.
+- The officer UI must open the cited source file. The design for reaching the original files is not yet written.
+- No application code has been written yet.
