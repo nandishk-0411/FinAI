@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE - Analyst page (3 variants)</title>
+<!-- PROTOTYPE, throwaway. Question: what should the analyst's Review page look like?
+     Three structurally different variants (A report, B case board, C evidence matrix), switch with the bottom bar or arrow keys.
+     Numbers are computed from the same text as figures.csv / evidence.csv. Verdicts, signatures and checks are hard-coded stand-ins. -->
+<style>
+  :root { --ink:#1b1f24; --mut:#5b6570; --line:#d9dee4; --bg:#f6f7f9; --card:#fff; --amber:#9a5b00; --amberbg:#fff1d6; --red:#a12626; --redbg:#fde4e4; --green:#1f6b3a; --greenbg:#dff3e6; --blue:#1c4e8f; --bluebg:#e3edfa; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--ink); background:var(--bg); padding-bottom:84px; }
+  h1,h2,h3 { margin:0; line-height:1.25; }
+  .banner { background:#1b1f24; color:#fff; font-size:12px; padding:6px 16px; letter-spacing:.04em; }
+  .wrap { max-width:1040px; margin:0 auto; padding:24px 16px; }
+  .chip { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; white-space:nowrap; }
+  .adverse { background:var(--redbg); color:var(--red); } .benign { background:var(--greenbg); color:var(--green); }
+  .untested { background:var(--amberbg); color:var(--amber); } .band { background:var(--amberbg); color:var(--amber); }
+  .src-borrower { background:var(--amberbg); color:var(--amber); } .src-statutory { background:var(--bluebg); color:var(--blue); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .mut { color:var(--mut); } .small { font-size:13px; }
+  table { border-collapse:collapse; width:100%; } th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+  #bar { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); background:#1b1f24; color:#fff; border-radius:999px; padding:8px 12px; display:flex; gap:12px; align-items:center; box-shadow:0 4px 16px rgba(0,0,0,.3); z-index:10; }
+  #bar button { background:#3a4350; color:#fff; border:0; border-radius:999px; width:34px; height:34px; font-size:16px; cursor:pointer; }
+  #bar span { min-width:200px; text-align:center; font-size:14px; }
+  /* A */
+  .a-band { display:flex; gap:16px; align-items:center; border-left:6px solid #d08a00; }
+  .a-band .big { font-size:28px; font-weight:700; color:var(--amber); }
+  .a-row { padding:14px 0; border-bottom:1px solid var(--line); } .a-row:last-child { border:0; }
+  ol.checks { padding-left:20px; margin:8px 0 0; } ol.checks li { margin-bottom:8px; }
+  /* B */
+  .b-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+  .b-stat .n { font-size:24px; font-weight:700; } 
+  .b-main { display:grid; grid-template-columns:300px 1fr; gap:16px; }
+  .b-list button { display:block; width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:8px; cursor:pointer; font:inherit; color:inherit; }
+  .b-list button.sel { border-color:#1b1f24; box-shadow:0 0 0 2px #1b1f24 inset; }
+  .sig { list-style:none; padding:0; margin:8px 0 0; } .sig li { padding:6px 0; border-bottom:1px dashed var(--line); }
+  /* C */
+  .c-head { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; }
+  .c-cell { text-align:center; font-size:13px; font-weight:600; } .c-grid td, .c-grid th { text-align:center; } .c-grid td:first-child, .c-grid th:first-child { text-align:left; }
+  .bars { display:flex; gap:24px; align-items:flex-end; height:150px; padding-top:28px; }
+  .bar { width:46px; background:#6b7a8c; border-radius:4px 4px 0 0; position:relative; }
+  .bar.owed { background:#d08a00; } .bar b { position:absolute; top:-20px; left:0; right:0; text-align:center; font-size:12px; }
+  @media (max-width:760px) { .b-main { grid-template-columns:1fr; } .b-stats { grid-template-columns:1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="banner">PROTOTYPE, throwaway. Hard-coded verdicts on real numbers from figures.csv and evidence.csv.</div>
+<div id="app"></div>
+<div id="bar"><button id="prev" aria-label="Previous variant">&larr;</button><span id="label"></span><button id="next" aria-label="Next variant">&rarr;</button></div>
+
+<script>
+// Same text as figures.csv and evidence.csv
+const FIGURES = `year,sales,owed_by_customers
+last year,1200,138
+this year,1416,185`;
+const EVIDENCE = `id,source,finding
+E1,manager's note,The owner says two cotton mills asked for 90 days to pay. They call it an industry shift.
+E2,GST e-invoices,Sales to two distributors jumped just before the quarter end`;
+
+const rows = t => t.trim().split('\n').slice(1).map(l => l.split(','));
+const [[, s0, o0], [, s1, o1]] = rows(FIGURES).map(r => r.map((v, i) => i ? +v : v));
+const ev = rows(EVIDENCE).map(([id, source, ...f]) => ({ id, source, finding: f.join(','), type: id === 'E1' ? 'borrower' : 'statutory' })); // source type is a stub
+const pct = x => (x * 100).toFixed(1) + '%';
+const M = { s0, s1, o0, o1, g: s1 / s0 - 1, r: o1 / o0 - 1, dso0: o0 / s0 * 365, dso1: o1 / s1 * 365, sh0: o0 / s0, sh1: o1 / s1 };
+M.gap = (M.r - M.g) * 100; M.excess = o1 - o0 * (1 + M.g);
+
+const X = [ // hard-coded stand-in catalogue + verdicts
+  { n: 1, name: 'Customers were given longer payment terms', tag: 'benign', verdict: 'untested, claimed', sig: [['Terms extension is documented, dated, in writing', 'claimed', 'E1'], ['Overdue balances sit with the named customers', 'missing', '']], checks: [3, 1] },
+  { n: 2, name: 'Sales were pulled forward at period end', tag: 'adverse', verdict: 'untested, partial match (1 of 2)', sig: [['Sales spike just before period end', 'met', 'E2'], ['Weak collection or reversals afterwards', 'missing', '']], checks: [4, 2] },
+  { n: 3, name: 'Sales are fictitious or circular', tag: 'adverse', verdict: 'untested', sig: [['Invoices lack delivery proof', 'missing', ''], ['Money returns from related parties', 'missing', '']], checks: [4, 2] },
+  { n: 4, name: 'A large customer is in financial distress', tag: 'adverse', verdict: 'untested', sig: [['Overdue amounts concentrated in one or two customers', 'missing', ''], ['Late or part payments', 'missing', '']], checks: [1, 4] },
+  { n: 5, name: 'Billing or timing error in the ledger', tag: 'benign', verdict: 'untested', sig: [['Ledger only matches invoices after adjustments', 'missing', '']], checks: [1] },
+];
+const CHECKS = { 1: 'Receivables aging by customer, from the ledger', 2: 'Collections after quarter end from the two distributors, plus next-quarter credit notes and returns', 3: 'Dated written 90-day terms with the two cotton mills (contracts, emails)', 4: 'Bank credits from the two distributors matched to their invoices' };
+const advN = new Set(X.filter(x => x.tag === 'adverse').map(x => x.n));
+const nextChecks = Object.keys(CHECKS).map(k => {
+  const settles = X.filter(x => x.checks.includes(+k)).map(x => x.n);
+  return { id: +k, text: CHECKS[k], settles, adv: settles.filter(n => advN.has(n)).length };
+}).sort((a, b) => b.adv - a.adv || b.settles.length - a.settles.length);
+const REASONS = [
+  'No adverse explanation meets its full signature, so none is supported.',
+  '3 adverse explanations are still untested: pulled-forward sales (partial match), fictitious sales, customer distress.',
+  'The owner’s account (E1) is borrower-rank evidence, so it cannot lower the band.'
+];
+const nm = n => X.find(x => x.n === n).name;
+const evChip = id => { const e = ev.find(e => e.id === id); return `<span class="chip src-${e.type}" title="${e.finding}">${id} · ${e.type}</span>`; };
+const tagChip = t => `<span class="chip ${t}">${t}</span>`;
+const mark = s => ({ met: '✓', claimed: '~', missing: '○' }[s]);
+const markWord = s => ({ met: 'shown', claimed: 'claimed only', missing: 'no evidence yet' }[s]);
+
+const header = (sub) => `<h1>Receivables are outrunning sales</h1><p class="mut">${sub} Sales ${pct(M.g)}, owed by customers ${pct(M.r)} (${M.gap.toFixed(1)} points faster). Days of sales outstanding ${M.dso0.toFixed(1)} → ${M.dso1.toFixed(1)}. Two periods only, so this is one change, not a trend.</p>`;
+const evTable = () => `<table><tr><th>ID</th><th>Source</th><th>Source type</th><th>Finding</th></tr>${ev.map(e => `<tr><td>${e.id}</td><td>${e.source}</td><td><span class="chip src-${e.type}">${e.type}</span></td><td>${e.finding}</td></tr>`).join('')}</table>`;
+
+// ---- Variant A: report, verdict first, one column
+function A() {
+  return `<div class="wrap" style="max-width:760px">
+  ${header('Anomaly: receivables vs sales.')}
+  <div class="card a-band" style="margin:20px 0"><div><div class="mut small">Risk band</div><div class="big">ELEVATED</div></div>
+    <ul style="margin:0;padding-left:18px">${REASONS.map(r => `<li>${r}</li>`).join('')}</ul></div>
+  <h2 style="margin:28px 0 4px">Explanations tested</h2>
+  <div class="card">${X.map(x => `<div class="a-row"><div><b>${x.name}</b> ${tagChip(x.tag)} <span class="chip untested">${x.verdict}</span></div>
+    <div class="small mut" style="margin-top:4px">${x.sig.map(s => `${mark(s[1])} ${s[0]}${s[2] ? ' (' + s[2] + ')' : ''}`).join(' &nbsp;·&nbsp; ')}</div></div>`).join('')}</div>
+  <h2 style="margin:28px 0 4px">What to check next</h2>
+  <div class="card"><ol class="checks">${nextChecks.map(c => `<li>${c.text}<div class="small mut">Settles ${c.settles.map(n => nm(n)).join('; ')}</div></li>`).join('')}</ol></div>
+  <h2 style="margin:28px 0 4px">Evidence used</h2><div class="card">${evTable()}</div></div>`;
+}
+
+// ---- Variant B: case board, list on the left, detail on the right
+let sel = 2;
+function B() {
+  const x = X.find(x => x.n === sel);
+  return `<div class="wrap">
+  ${header('Case board: pick an explanation to see what it needs.')}
+  <div class="b-stats" style="margin-top:16px">
+    <div class="card b-stat"><div class="mut small">Sales</div><div class="n">${M.s0} → ${M.s1}</div><div class="small">${pct(M.g)}</div></div>
+    <div class="card b-stat"><div class="mut small">Owed by customers</div><div class="n">${M.o0} → ${M.o1}</div><div class="small">${pct(M.r)}</div></div>
+    <div class="card b-stat"><div class="mut small">Days of sales outstanding</div><div class="n">${M.dso0.toFixed(1)} → ${M.dso1.toFixed(1)}</div><div class="small">+${(M.dso1 - M.dso0).toFixed(1)} days</div></div>
+    <div class="card b-stat"><div class="mut small">Risk band</div><div class="n" style="color:var(--amber)">ELEVATED</div><div class="small">${REASONS[0]}</div></div></div>
+  <div class="b-main">
+    <div class="b-list">${X.map(e => `<button data-n="${e.n}" class="${e.n === sel ? 'sel' : ''}"><b>${e.name}</b><div style="margin-top:4px">${tagChip(e.tag)} <span class="chip untested">${e.verdict.split(',')[0]}</span></div></button>`).join('')}</div>
+    <div class="card"><h2>${x.name}</h2><div style="margin:6px 0">${tagChip(x.tag)} <span class="chip untested">${x.verdict}</span></div>
+      <h3 style="margin-top:14px" class="small mut">WHAT THE EVIDENCE MUST SHOW</h3>
+      <ul class="sig">${x.sig.map(s => `<li>${mark(s[1])} ${s[0]} — <i>${markWord(s[1])}</i> ${s[2] ? evChip(s[2]) : ''}</li>`).join('')}</ul>
+      <h3 style="margin-top:14px" class="small mut">CHECKS THAT WOULD SETTLE IT</h3>
+      <ul class="sig">${x.checks.map(c => `<li>${CHECKS[c]}</li>`).join('')}</ul>
+      <h3 style="margin-top:14px" class="small mut">ALL EVIDENCE</h3>${evTable()}</div></div></div>`;
+}
+
+// ---- Variant C: evidence matrix
+function C() {
+  const cell = { '1E1': 'claim', '2E2': 'partial' };
+  const mx = Math.max(M.s1, M.o1 * 6);
+  return `<div class="wrap">
+  <div class="c-head"><div style="max-width:560px">${header('Matrix: which evidence touches which explanation.')}</div>
+    <div class="card" style="text-align:center"><div class="mut small">Risk band</div><div class="chip band" style="font-size:20px;padding:4px 14px">ELEVATED</div></div></div>
+  <div class="card" style="margin:20px 0"><div class="mut small" style="margin-bottom:6px">Sales vs owed by customers (owed bars drawn 6× for scale)</div>
+    <div class="bars">${[['last yr sales', M.s0, ''], ['this yr sales', M.s1, ''], ['last yr owed', M.o0, 'owed'], ['this yr owed', M.o1, 'owed']].map(([l, v, c]) => `<div style="text-align:center"><div class="bar ${c}" style="height:${(c ? v * 6 : v) / mx * 110}px"><b>${v}</b></div><div class="small mut" style="margin-top:4px">${l}</div></div>`).join('')}</div></div>
+  <div class="card"><table class="c-grid"><tr><th>Explanation</th><th>Type</th><th>E1<br><span class="chip src-borrower">borrower</span></th><th>E2<br><span class="chip src-statutory">statutory</span></th><th>Verdict</th></tr>
+    ${X.map(x => `<tr><td>${x.name}</td><td>${tagChip(x.tag)}</td><td class="c-cell">${cell[x.n + 'E1'] || '·'}</td><td class="c-cell">${cell[x.n + 'E2'] || '·'}</td><td><span class="chip untested">${x.verdict}</span></td></tr>`).join('')}</table>
+    <p class="small mut">claim = claim only &nbsp; partial = partial match &nbsp; · = nothing. E1: "${ev[0].finding}" E2: "${ev[1].finding}." They may concern different customers (mills vs distributors).</p></div>
+  <h2 style="margin:24px 0 8px">Next checks, ranked by adverse explanations settled</h2>
+  <div class="card"><table><tr><th>#</th><th>Check</th><th>Settles</th></tr>${nextChecks.map((c, i) => `<tr><td>${i + 1}</td><td>${c.text}</td><td>${c.settles.map(n => `<span class="chip ${X.find(x => x.n === n).tag}">${n}</span>`).join(' ')} <span class="small mut">${c.adv} adverse</span></td></tr>`).join('')}</table></div></div>`;
+}
+
+const V = { A: ['A (Report, verdict first)', A], B: ['B (Case board)', B], C: ['C (Evidence matrix)', C] };
+const keys = Object.keys(V);
+let cur = keys.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'A';
+function render() {
+  document.getElementById('app').innerHTML = V[cur][1]();
+  document.getElementById('label').textContent = V[cur][0];
+  location.hash = cur;
+  document.querySelectorAll('.b-list button').forEach(b => b.onclick = () => { sel = +b.dataset.n; render(); });
+}
+const go = d => { cur = keys[(keys.indexOf(cur) + d + keys.length) % keys.length]; render(); };
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+addEventListener('keydown', e => { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
+render();
+</script>
+</body>
+</html>
