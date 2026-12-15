@@ -120,3 +120,60 @@ ruff check . && ruff format --check . && pytest
 - Test data is kept in JSON so that Agent 1 can parse it without OCR.
 
 **Open issue:** The domain-model question from the previous step (checker versus hand-run MSME review) is still open. This step does not resolve it.
+
+### Step 2: Agent 1 Grilling, Glossary & Architecture Decision Records
+
+**Date:** 15 Dec 2026
+**Commit with glossary, ADRs and spec:** `0200aa2` on `feat/agent-1-intake-pii-guard`
+
+**Context:** Agent 1 (Intake & PII Guard) is the first KYCBOT component. Its job is to redact personal identifiers locally, extract fields with citations, and hand a sanitized packet to Agent 2, the deterministic rule verifier. The questions raised in Step 1 were replaced by this design round, because the Agent 1 design was the next blocker.
+
+**What Claude Code did:**
+- Loaded the `grilling` and `domain-modeling` skills.
+- Read `CLAUDE.md`, `decision.md`, `data/mock_registry.json` and all six synthetic packet folders.
+- Asked 20 design questions in three rounds, each with a recommended answer. The user accepted every recommendation, with two refinements noted below.
+- Wrote `GLOSSARY.md`, four ADRs and a design spec, and committed them.
+- Wrote no application code. No tests or lint were run, because the new files are Markdown.
+
+**The 20 grilling decisions:**
+
+*Scope and vocabulary*
+1. Glossary terms: Packet, Source file, Document, Page, Business PAN, Personal identifier, Redaction, Pre-masked placeholder, Redaction log, Field, Authorized signatory, Citation, Grounded, UNREADABLE_NEEDS_RESCAN, REDACTION_FAILED, Sanitized packet, NEEDS_ATTENTION and Agent 1 / Agent 2.
+2. A Source file can hold several Documents. A combined Shop Act and Partnership Deed file is split, and each Document is classified separately.
+3. v1 reads `.txt`, `.json` and text-layer PDFs only. No OCR. An image-only PDF page is UNREADABLE_NEEDS_RESCAN.
+4. The LLM sits behind a client interface. A deterministic fake client keeps tests and CI offline.
+5. Grounding: an extracted value must appear in the redacted text at its Citation. Only case and whitespace differences are tolerated. Otherwise the value is dropped and the Page is marked UNREADABLE_NEEDS_RESCAN.
+6. Mask Aadhaar numbers, non-business PANs, all phone numbers and all emails. Keep the business PAN, GSTIN, Udyam number, business address and all names.
+7. Signatory names are sent to the LLM unmasked. Recorded in ADR-0001.
+8. The business PAN is the one on the PAN Document and the Udyam certificate. It is not identified by the PAN's fourth letter.
+9. Pre-masked placeholders pass through and are counted separately as `pre_masked`.
+10. The redaction log holds counts and `{file, page, line or json_pointer}` only. No digits, last-4 values or hashes.
+11. Agent 1 is extractive only. It does no cross-document checks, GSTIN checksums, registry lookups, expiry judgements or missing-document verdicts. Recorded in ADR-0003.
+12. Citations use `{source_file, page, line}` for text and PDF, and `{source_file, page, json_pointer}` for JSON. Redaction never changes line count.
+13. Dependencies: `pydantic` and `pypdf`, and nothing else for Agent 1.
+
+*Quality and failure handling*
+14. UNREADABLE_NEEDS_RESCAN triggers: empty or unreadable source text, no text layer, more than 30% non-printable characters, legibility below 0.80, or a grounding failure. The 0.80 and 30% values are named constants for tuning on real packets.
+15. Every Field is always present with one status: `FOUND`, `NOT_PRESENT`, `UNGROUNDED` or `ON_UNREADABLE_PAGE`.
+16. The sanitized packet has no page text and no timestamp, so identical input gives byte-identical output.
+17. Values are stored as printed (trimmed). Dates become ISO `YYYY-MM-DD` only when unambiguous. Ambiguous dates are `UNGROUNDED`.
+18. Fail closed: a re-scan runs before each LLM call. A hit or a crash marks that Document REDACTION_FAILED, the packet becomes NEEDS_ATTENTION, and other Documents still run. Recorded in ADR-0004.
+19. Prompt injection: text goes to the model as delimited data, with no tools and structured output only. Instruction-like phrases flag the Page SUSPECTED_INJECTION without being stripped. Values are capped at 300 characters.
+20. CLI: `python -m finai.agent1 <packet_dir> --out <dir>`. Exit codes: 0 clean, 1 NEEDS_ATTENTION, 2 bad usage, 3 internal error.
+
+**Refinements from the user:** Decision 5 tolerates whitespace and case differences only. Decision 10 cites JSON by `json_pointer`. Decision 14 records the thresholds as named constants in a config module.
+
+**Architecture Decision Records in `docs/adr/`:**
+- `0001-signatory-names-reach-external-llm.md`: names go to the external LLM unmasked, and the DPDP Act risk is recorded.
+- `0002-drop-ungrounded-extractions.md`: values not found in their citation are dropped.
+- `0003-agent-1-is-extractive-only.md`: Agent 2 is the only judge.
+- `0004-fail-closed-per-document-redaction.md`: a redaction failure withholds only that Document.
+
+**Other files:**
+- `GLOSSARY.md`: the Agent 1 vocabulary above, with `_Avoid_` lists.
+- `.scratch/agent-1-intake-pii-guard/spec.md`: the full settled design, so the build does not depend on this conversation.
+- `README.md`: this section added. Earlier content is unchanged.
+
+**Open issues:**
+- The Step 1 product question is still open. `decision.md` describes a hand-run review of redacted MSME packets, and this section describes Agent 1 for KYCBOT. The product section above still describes the 1A KYB checker. These need reconciling before the build goes further.
+- The named constant module has not been created, because no code has been written yet.
