@@ -1,0 +1,9 @@
+{
+  "document": "Electricity utility bill",
+  "synthetic": true,
+  "consumer_name": "Lakeshore Traders",
+  "service_address": "12 MG Road, Sample Nagar, Testville 000001",
+  "bill_date": "2026-11-30",
+  "account_number": "TEST-ACC-000001",
+  "amount_due_inr": 1250
+}

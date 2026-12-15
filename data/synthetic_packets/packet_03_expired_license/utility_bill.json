@@ -1,0 +1,9 @@
+{
+  "document": "Electricity utility bill",
+  "synthetic": true,
+  "consumer_name": "Redfern Crafts",
+  "service_address": "7 Hill Crest, Sample Nagar, Testville 000003",
+  "bill_date": "2026-11-30",
+  "account_number": "TEST-ACC-000003",
+  "amount_due_inr": 1250
+}

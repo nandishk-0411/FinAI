@@ -1,0 +1,9 @@
+{
+  "document": "Electricity utility bill",
+  "synthetic": true,
+  "consumer_name": "Northgate Stores",
+  "service_address": "12 MG Rd, Sample Nagar, Testville 000002",
+  "bill_date": "2026-11-30",
+  "account_number": "TEST-ACC-000002",
+  "amount_due_inr": 1250
+}

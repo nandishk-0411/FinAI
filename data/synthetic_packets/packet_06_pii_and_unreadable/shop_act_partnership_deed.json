@@ -1,0 +1,30 @@
+{
+  "document": "Shop Act licence and Partnership Deed (combined extract)",
+  "synthetic": true,
+  "shop_act_licence": {
+    "licence_no": "SA-TEST-0006",
+    "issuing_authority": "Testville Labour Office (synthetic)",
+    "valid_from": "2023-04-01",
+    "valid_to": "2027-09-30",
+    "status": "Active"
+  },
+  "partnership_deed": {
+    "firm_name": "Harbor Sample Tailors",
+    "trade_name": "Harbor Tailors",
+    "registered_office": "9 Quay Street, Sample Nagar, Testville 000006",
+    "date_of_deed": "2016-09-09",
+    "partners": [
+      {
+        "name": "Test Partner Harbor",
+        "aadhaar": "[Aadhaar Redacted]",
+        "sensitive_id": "[SENSITIVE_ID_TEST_PATTERN]",
+        "phone": "+91-00000-00001",
+        "email": "test.owner@example.com"
+      },
+      {
+        "name": "Test Partner Quay",
+        "share_percent": 50
+      }
+    ]
+  }
+}

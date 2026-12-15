@@ -1,0 +1,21 @@
+{
+  "document": "Electricity utility bill (2 pages)",
+  "synthetic": true,
+  "pages": [
+    {
+      "page": 1,
+      "consumer_name": "Harbor Tailors",
+      "service_address": "9 Quay Street, Sample Nagar, Testville 000006",
+      "bill_date": "2026-11-30",
+      "account_number": "TEST-ACC-000006",
+      "amount_due_inr": 1250
+    },
+    {
+      "page": 2,
+      "image_quality": "blurry",
+      "status": "UNREADABLE",
+      "text": null,
+      "note": "Page marked blurry/unreadable by test fixture"
+    }
+  ]
+}

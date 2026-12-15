@@ -1,0 +1,9 @@
+{
+  "document": "Electricity utility bill",
+  "synthetic": true,
+  "consumer_name": "Copperleaf Bakery Co.",
+  "service_address": "3 Oak Lane, Sample Nagar, Testville 000005",
+  "bill_date": "2026-11-30",
+  "account_number": "TEST-ACC-000005",
+  "amount_due_inr": 1250
+}
