@@ -1,0 +1,53 @@
+# FinAI
+
+AI-assisted compliance and credit-risk tooling for Indian lenders. Two products share this repo: the branch KYB onboarding checker, and the Borrower Detective, which tests whether an odd-looking borrower's numbers can be trusted.
+
+## Borrower Detective
+
+**Analyst**:
+The credit analyst who decides on a loan and uses the Detective's output. The analyst, not the Detective, makes the decision.
+_Avoid_: User, officer (the branch officer belongs to the KYB checker)
+
+**Borrower**:
+The business applying for or holding a loan whose figures are under review.
+_Avoid_: Customer, client, applicant
+
+**Figures**:
+The borrower's reported numbers by period, read from `figures.csv`.
+_Avoid_: Financials, data, numbers
+
+**Evidence**:
+A single sourced finding about the borrower, one row of `evidence.csv`, identified by an ID such as E1. Written by the analyst.
+_Avoid_: Fact, proof, note
+
+**Owner's account**:
+What the borrower's owner says explains the numbers. It is Evidence, but only ever a claim by an interested party.
+_Avoid_: Story, explanation (an Explanation is the Detective's, not the owner's)
+
+**Source rank**:
+The fixed, visible ordering of how far a kind of source is believed: statutory records, then bank statements, then third-party documents, then the borrower's own statements.
+_Avoid_: Credibility score, weight
+
+**Anomaly**:
+A deviation in the Figures flagged by a fixed ratio check, for example receivables growing faster than sales. Only Anomalies are investigated.
+_Avoid_: Red flag, issue, alert
+
+**Explanation**:
+A candidate reason for an Anomaly proposed by the Detective, tested against Evidence.
+_Avoid_: Hypothesis, theory, scenario
+
+**Verdict**:
+The status of an Explanation after testing: **supported**, **contradicted** or **untested**, with the Evidence IDs that decide it. An Explanation that cites no Evidence is dropped.
+_Avoid_: Conclusion, finding
+
+**Risk band**:
+The Detective's overall reading of the borrower: low, elevated or high. Never an approve or decline recommendation.
+_Avoid_: Score, rating, grade
+
+**Next check**:
+A piece of missing Evidence the analyst should gather to settle an untested or competing Explanation.
+_Avoid_: Follow-up, recommendation, to-do
+
+**Review**:
+One run of the Detective for one borrower, from the two input files to the Verdicts, Risk band and Next checks. Its inputs and outputs are stored for audit.
+_Avoid_: Analysis, session, case
