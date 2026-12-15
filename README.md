@@ -56,3 +56,11 @@ In order of pilot priority:
 ## Research
 
 The full market and competitor analysis (scoring, sizing, comparables and unverified items) is in the "FinAI idea research" report dated 11 Dec 2026. Figures marked as estimates or assumptions there are ours and are not verified.
+
+## Development
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+ruff check . && ruff format --check . && pytest
+```
