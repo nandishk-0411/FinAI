@@ -87,3 +87,36 @@ ruff check . && ruff format --check . && pytest
 **Key decisions:** None are settled yet. Each question above carries a recommended answer, which becomes a decision only once the user confirms it.
 
 **Open issue found:** `decision.md` describes a hand-run review of redacted MSME packets (the "KYCBOT" offer). The README describes a KYB onboarding checker (idea 1A). The two may be different products or one may replace the other. This needs an answer before the glossary is written.
+
+### Step 1: Agent 1 Branch & Synthetic MSME Test Packets, 15 Dec 2026
+
+**Context:** Agent 1 (intake and PII guard) needs test data before any code is written. All test data for KYCBOT must be 100% synthetic, with no real person's or company's details and no real government ID numbers.
+
+**What Claude Code did:**
+- Created and switched to branch `feat/agent-1-intake-pii-guard` from `main`.
+- Confirmed that `.env` is listed in `.gitignore` (line 6). The file's contents were not displayed.
+- Created `data/mock_registry.json`, a fictional registry of six partnership firms with PAN, GSTIN, Udyam and Shop Act records.
+- Created six synthetic MSME packet folders under `data/synthetic_packets/`, each with plain-JSON documents: PAN extract, GST certificate, Udyam certificate, Shop Act / Partnership Deed and utility bill.
+- Validated that all 30 JSON files parse and that none contains a 12-digit number run that could resemble an Aadhaar number.
+- Committed the starter files as `d68e067` on `feat/agent-1-intake-pii-guard`.
+
+**Packets:**
+
+| Folder | Purpose |
+|---|---|
+| `packet_01_clean` | All documents valid, active and matching |
+| `packet_02_minor_typo` | Address abbreviation difference ("Rd" vs "Road") |
+| `packet_03_expired_license` | Shop Act licence expired 2026-08-15 (four months before the test date) |
+| `packet_04_bad_gstin_checksum` | GSTIN check digit wrong; embedded PAN does not match the PAN card |
+| `packet_05_name_conflict_missing_doc` | Trade name conflicts between deed and utility bill; GST certificate missing |
+| `packet_06_pii_and_unreadable` | Synthetic PII placeholders (`[Aadhaar Redacted]`, `[SENSITIVE_ID_TEST_PATTERN]`, test phone and email) and one page marked unreadable |
+
+**Files created or modified:**
+- `README.md`: this section added. Earlier content is unchanged.
+- `data/mock_registry.json` and 29 JSON documents across the six packet folders.
+
+**Key decisions:**
+- All identifiers are fabricated. PANs, GSTINs, Udyam numbers and account numbers follow the public formats but are not real. The GSTIN check digits are computed, so the packet 04 failure is deliberate.
+- Test data is kept in JSON so that Agent 1 can parse it without OCR.
+
+**Open issue:** The domain-model question from the previous step (checker versus hand-run MSME review) is still open. This step does not resolve it.
