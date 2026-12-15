@@ -32,6 +32,14 @@ _Avoid_: Credibility score, weight
 A deviation in the Figures flagged by a fixed ratio check, for example receivables growing faster than sales. Only Anomalies are investigated.
 _Avoid_: Red flag, issue, alert
 
+**Source type**:
+The kind of source an Evidence row comes from, one of statutory, bank, third_party or borrower, set by the analyst. It decides the row's Source rank.
+_Avoid_: Source category, origin
+
+**Catalogue**:
+The written list of Explanations the Detective works through for each kind of Anomaly, each tagged benign or adverse. The model may add its own, marked model-added, and these can never alone drive the Risk band.
+_Avoid_: Playbook, library, taxonomy
+
 **Explanation**:
 A candidate reason for an Anomaly proposed by the Detective, tested against Evidence.
 _Avoid_: Hypothesis, theory, scenario
