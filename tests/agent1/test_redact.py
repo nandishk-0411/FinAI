@@ -7,8 +7,10 @@ P06 = Path(__file__).parents[2] / "data/synthetic_packets/packet_06_pii_and_unre
 
 
 def packet_from(folder: Path) -> dict:
-    return {f.name: [json.dumps(json.loads(f.read_text()), indent=2).splitlines()]
-            for f in sorted(folder.glob("*.json"))}
+    return {
+        f.name: [json.dumps(json.loads(f.read_text()), indent=2).splitlines()]
+        for f in sorted(folder.glob("*.json"))
+    }
 
 
 def test_packet_06_counts_and_no_leaks():
@@ -17,7 +19,8 @@ def test_packet_06_counts_and_no_leaks():
     c = out.log["counts"]
     assert (c["phone"], c["email"], out.log["pre_masked"], c["aadhaar"]) == (1, 1, 2, 0)
     blob = json.dumps(out.log) + json.dumps(
-        {k: [p.lines for p in v.pages] for k, v in out.files.items()})
+        {k: [p.lines for p in v.pages] for k, v in out.files.items()}
+    )
     assert "00001" not in blob and "test.owner" not in blob and "example.com" not in blob
 
 

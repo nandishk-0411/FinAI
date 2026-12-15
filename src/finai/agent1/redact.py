@@ -29,9 +29,9 @@ def detect(line: str, business_pans: frozenset[str]) -> list[Span]:
         for m in rx.finditer(line):
             if cat == "non_business_pan" and m.group() in business_pans:
                 continue
-            if any(taken[m.start():m.end()]):
+            if any(taken[m.start() : m.end()]):
                 continue
-            taken[m.start():m.end()] = [True] * (m.end() - m.start())
+            taken[m.start() : m.end()] = [True] * (m.end() - m.start())
             spans.append((cat, m.start(), m.end()))
     return sorted(spans, key=lambda s: s[1])
 
