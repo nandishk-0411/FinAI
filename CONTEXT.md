@@ -40,6 +40,10 @@ _Avoid_: Source category, origin
 The written list of Explanations the Detective works through for each kind of Anomaly, each tagged benign or adverse. The model may add its own, marked model-added, and these can never alone drive the Risk band.
 _Avoid_: Playbook, library, taxonomy
 
+**Signature**:
+The full set of things Evidence must show for a Catalogue Explanation to be supported. A partial match leaves the Explanation untested, with the matched part noted.
+_Avoid_: Pattern, fingerprint
+
 **Explanation**:
 A candidate reason for an Anomaly proposed by the Detective, tested against Evidence.
 _Avoid_: Hypothesis, theory, scenario
@@ -49,7 +53,7 @@ The status of an Explanation after testing: **supported**, **contradicted** or *
 _Avoid_: Conclusion, finding
 
 **Risk band**:
-The Detective's overall reading of the borrower: low, elevated or high. Never an approve or decline recommendation.
+The Detective's overall reading of the borrower, derived by fixed rules from the Verdicts: high if any adverse Explanation is supported; elevated if none is supported but any is untested; low only if every adverse one is contradicted and a benign one is supported (or no Anomaly was found). The model can never lower it. Never an approve or decline recommendation.
 _Avoid_: Score, rating, grade
 
 **Next check**:
