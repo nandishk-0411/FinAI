@@ -215,3 +215,24 @@ ruff check . && ruff format --check . && pytest
 - The Step 1 product question is still open: `decision.md` (hand-run MSME review) versus the 1A checker described above.
 - The officer UI must open the cited source file. The design for reaching the original files is not yet written.
 - No application code has been written yet.
+
+### Step 4A: Ticket 01, Local PII Guard & Prompt-Injection Detector
+
+Local, offline, fail-closed redaction of Aadhaar numbers, phones, emails and non-business PANs (the Business PAN is kept), with a re-scan that withholds any file that still looks leaky, and a prompt-injection phrase scan. Logs hold counts and locations only. Verified: `.env` is git-ignored (`git check-ignore -v .env`), Ticket 01 tests pass.
+
+### Step 4B: Ticket 02, Document Splitter, Field Extractor & Grounding Checker
+
+`ingest.py` reads `.txt`, `.json` and `.pdf` text layers into Pages and flags UNREADABLE_NEEDS_RESCAN pages. `llm.py` defines the pluggable `LLMClient` and a deterministic `FakeLLMClient`. `extract.py` splits files into Documents and grounds every value verbatim (case and whitespace only) at its citation (`{source_file, page, line}` or `{source_file, page, json_pointer}`); ungrounded values are dropped (ADR-0002). Dates normalise to `YYYY-MM-DD`; numeric non-ISO dates stay as printed.
+
+### Step 4C: Ticket 03, Sanitized Packet Schema, CLI & End-to-End Tests
+
+`schema.py` is the Pydantic handoff (no page text, no timestamp, derived status). `python -m finai.agent1 <packet_dir> --out <dir>` writes `sanitized_packet.json`, prints one line, and exits 0 (COMPLETE), 1 (NEEDS_ATTENTION), 2 (bad usage) or 3 (internal/schema error, nothing written). End-to-end tests cover all six synthetic packets and byte-identical reruns.
+
+### Step 4D: Agent 1 Retrospective & Merge to Main
+
+Top 3 takeaways:
+1. **Redaction before classification costs us the Business PAN rule.** A PAN that appears in only one file and no GSTIN is masked, so its Field is NOT_PRESENT. Improvement: also keep a PAN that sits next to a "PAN" label on a PAN document.
+2. **Line-based redaction can break JSON.** An unquoted 12-digit number becomes invalid JSON after masking, so grounding fails closed for that whole file. Improvement: redact string leaves, not text lines.
+3. **Grounding is a substring check, so short values can ground by accident.** Improvement: require a whole-token match and cite the exact leaf, not a container.
+
+Final result: `pytest -v` gives 62 passed; ruff check and format are clean. Packet 06 exits 1 (NEEDS_ATTENTION) with phone 1, email 1, pre_masked 2 and utility bill page 2 unreadable. Agent 1 merged to `main`.
