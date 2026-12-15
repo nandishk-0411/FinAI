@@ -23,7 +23,7 @@ The smallest unit of a Document that can be judged readable or not.
 _Avoid_: Sheet, image
 
 **Business PAN**:
-The PAN printed on the Packet's PAN Document and repeated on its Udyam certificate. It identifies the business, not a person.
+The PAN that identifies the business, not a person: one that appears in two or more Source files of the Packet, or inside a GSTIN. It is never masked.
 _Avoid_: Firm PAN (the PAN's own letters do not reliably say what kind of holder it is)
 
 ### Protection
