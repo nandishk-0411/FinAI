@@ -64,3 +64,26 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ruff check . && ruff format --check . && pytest
 ```
+
+## Build log
+
+### Step: Domain model grilling for KYCBOT (grill-with-docs), 15 Dec 2026
+
+**Context:** Before this step, the issue tracker was set up as local markdown under `.scratch/<feature>/`, with the default five triage labels, recorded in `CLAUDE.md` and `docs/agents/`. The session then moved to manual permission mode and switched the model to `claude-haiku-5-5`.
+
+**What Claude Code did:** Loaded the `grilling` and `domain-modeling` skills, read `decision.md`, and asked the first round of five design questions (Q1 to Q5). Q6 onward is waiting on the answers to Q1 and Q4.
+
+**Questions raised (all unanswered):**
+- Q1: Is a **Packet** the full document set for one application?
+- Q2: Is a **Mismatch** a cross-document disagreement with citations, with "missing" and "expired" as separate **Finding** kinds?
+- Q3: Are the **Branch Officer**, **Ops Head** and **Lender** three distinct roles?
+- Q4: Should "clean" and "verified" be banned, with **No Mismatch Found** scoped to named Checks?
+- Q5: Does the **CKYCR Deadline** belong to the application, with us only reporting how much is left?
+
+**Files created or modified:**
+- `README.md`: this section added. Existing content is unchanged.
+- No `GLOSSARY.md` or ADRs yet. `GLOSSARY.md` gets created when the first term is resolved, which has not happened.
+
+**Key decisions:** None are settled yet. Each question above carries a recommended answer, which becomes a decision only once the user confirms it.
+
+**Open issue found:** `decision.md` describes a hand-run review of redacted MSME packets (the "KYCBOT" offer). The README describes a KYB onboarding checker (idea 1A). The two may be different products or one may replace the other. This needs an answer before the glossary is written.
