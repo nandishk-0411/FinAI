@@ -22,7 +22,7 @@ def list_borrowers() -> list[dict]:
 
 @mcp.tool
 def days_to_pay(borrower_id: str) -> dict:
-    """Days to pay (owed / sales x 365) for last year and this year."""
+    """How many days customers take to pay this borrower."""
     b = borrower(borrower_id)
     days = lambda y: round(float(b[f"owed_{y}"]) / float(b[f"sales_{y}"]) * 365)
     return {"borrower_id": borrower_id, "last_year": days("last_year"), "this_year": days("this_year")}
