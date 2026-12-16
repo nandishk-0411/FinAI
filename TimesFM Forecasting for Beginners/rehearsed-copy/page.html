@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beat the machine</title>
+<style>
+  :root{--ink:#0b1220;--soft:#3b4558;--mute:#667085;--line:#e3e7ee;--you:#1f6fb5;--tfm:#d08416;--bad:#c8323a}
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:var(--ink);font:18px/1.35 "Segoe UI",Arial,sans-serif}
+  main{max-width:1240px;margin:0 auto;padding:14px 22px 20px}
+  h1{font:400 32px/1.15 Georgia,serif;margin:6px 0 2px} #ask{color:var(--soft);margin:0 0 6px;font-size:19px}
+  nav,#steps{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+  button{font:600 17px "Segoe UI",Arial;padding:9px 16px;border-radius:9px;border:1px solid #c9d0db;background:#fff;color:var(--ink);cursor:pointer}
+  nav button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+  #steps button.go{background:var(--tfm);border-color:var(--tfm);color:var(--ink)} button:disabled{opacity:.4;cursor:default}
+  #wrap{position:relative} svg{width:100%;height:auto;display:block;touch-action:none;user-select:none}
+  svg text{font:15px "Segoe UI",Arial;fill:var(--mute)} svg .name{font-weight:700;font-size:16px;fill:var(--ink)}
+  #draw{cursor:crosshair}
+  #tip{position:absolute;pointer-events:none;background:#fff;border:1px solid #c9d0db;border-radius:8px;box-shadow:0 4px 14px #0002;padding:8px 12px;font-size:15px;display:none;min-width:170px}
+  #tip b{font-size:17px} #tip div{display:flex;gap:8px;align-items:center;justify-content:space-between} .key{display:inline-block;width:18px;height:0;border-top:4px solid}
+  #score{display:flex;gap:12px;margin-top:8px;flex-wrap:wrap} .card{flex:1 1 200px;background:#f4f6f9;border-radius:12px;padding:10px 16px}
+  .card strong{display:block;font:400 38px/1.1 Georgia,serif} .card.win{outline:3px solid var(--ink)} .card small{color:var(--soft);font-size:15px}
+  table{border-collapse:collapse;font-size:15px;margin-top:10px} td,th{border-bottom:1px solid var(--line);padding:4px 14px;text-align:right}
+</style>
+<main>
+  <nav id="rounds" aria-label="Rounds"></nav>
+  <h1 id="title"></h1><p id="ask"></p>
+  <div id="steps"></div>
+  <div id="wrap"><svg id="chart" viewBox="0 0 1200 470" role="img"></svg><div id="tip"></div></div>
+  <div id="score"></div>
+  <details><summary>Show the numbers</summary><div id="table"></div></details>
+</main>
+<script>
+const ROUNDS = /*DATA*/[]/*END*/;
+const NS = "http://www.w3.org/2000/svg", $ = id => document.getElementById(id), L = 78, R = 1080, T = 16, B = 425;
+const C = {ink: "#3b4558", you: "#1f6fb5", tfm: "#d08416", bad: "#c8323a"};
+let r, guess, stage, X, Y, unY, first;
+const fmt = v => v.toLocaleString("en-IN", {maximumFractionDigits: Math.abs(v) < 1000 ? 1 : 0});
+function add(tag, attrs, parent = $("chart"), text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  parent.append(e); return e;
+}
+const steps = () => r.expected.length, miss = v => r.real.reduce((s, y, i) => s + Math.abs(v[i] - y) / y, 0) / r.real.length * 100;
+
+function open(i) {
+  r = ROUNDS[i]; guess = Array(steps()).fill(null); stage = r.done ? 2 : 0;
+  [...$("rounds").children].forEach((b, k) => b.setAttribute("aria-pressed", k === i));
+  $("title").textContent = r.title; $("tip").style.display = "none"; draw();
+}
+function scale() {
+  const n = r.past.length; first = Math.max(0, n - r.show);
+  const total = n - first + steps(), seen = r.past.slice(first);
+  const all = r.done ? [...seen, ...r.real, ...r.low, ...r.high] : seen;
+  let lo = r.zoom ? Math.min(...all) * .82 : 0, hi = Math.max(...all) * (r.done ? 1.06 : r.zoom ? 1.18 : 1.5);
+  if (stage >= 1) hi = Math.max(hi, ...r.high.map(v => v * 1.03));
+  if (stage >= 2) hi = Math.max(hi, ...r.real.map(v => v * 1.12));      // make room for a surprise, only once it is shown
+  X = k => L + (k - first) / (total - 1) * (R - L);
+  Y = v => B - (v - lo) / (hi - lo) * (B - T); unY = y => lo + (B - y) / (B - T) * (hi - lo);
+  return [lo, hi];
+}
+function path(values, from, join) {
+  const p = values.map((v, i) => v === null ? null : [X(from + i), Y(v)]);
+  if (join !== undefined) p.unshift([X(from - 1), Y(join)]);
+  let d = "", pen = false;
+  for (const q of p) { if (!q) { pen = false; continue; } d += (pen ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1); pen = true; }
+  return d;
+}
+function ease(el) { const n = el.getTotalLength(); el.style.strokeDasharray = n; el.style.strokeDashoffset = n; el.getBoundingClientRect(); el.style.transition = "stroke-dashoffset 1.4s"; el.style.strokeDashoffset = 0; }
+
+function draw(fresh) {
+  const svg = $("chart"), [lo, hi] = scale(), n = r.past.length, last = r.past[n - 1]; svg.replaceChildren();
+  const span = hi - lo, unit = 10 ** Math.floor(Math.log10(span / 4)), gap = [1, 2, 5, 10].map(k => k * unit).find(g => span / g <= 5);
+  for (let v = Math.ceil(lo / gap) * gap; v <= hi; v += gap) {
+    add("line", {x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: "#e3e7ee"}); add("text", {x: L - 10, y: Y(v) + 5, "text-anchor": "end"}, svg, fmt(v));
+  }
+  const x0 = X(n - 1);
+  add("rect", {x: x0, y: T, width: R - x0, height: B - T, fill: stage ? "none" : "#f1f6fb"});
+  add("line", {x1: x0, x2: x0, y1: T, y2: B, stroke: "#98a2b3", "stroke-dasharray": "4 4"});
+  add("text", {x: x0 - 10, y: T + 14, "text-anchor": "end"}, svg, "what we know"); add("text", {x: x0 + 10, y: T + 14}, svg, r.done && !r.real.length ? "the future" : "hidden from the machine");
+  const total = r.when.length - first, every = Math.ceil(total / 9);
+  for (let k = first; k < r.when.length; k += every) add("text", {x: X(k), y: B + 24, "text-anchor": "middle"}, svg, r.when[k]);
+  if (stage >= 1) {
+    const up = r.high.map((v, i) => [X(n + i), Y(v)]), down = r.low.map((v, i) => [X(n + i), Y(v)]).reverse();
+    const shape = add("path", {d: "M" + [[x0, Y(last)], ...up, ...down].map(q => q.map(z => z.toFixed(1)).join(" ")).join("L") + "Z", fill: C.tfm, "fill-opacity": .18});
+    if (fresh === 1) shape.animate([{opacity: 0}, {opacity: 1}], 1600);
+  }
+  add("path", {d: path(r.past.slice(first), first), fill: "none", stroke: C.ink, "stroke-width": 2.5, "stroke-linejoin": "round"});
+  if (guess.some(v => v !== null)) add("path", {d: path(guess, n, last), fill: "none", stroke: C.you, "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round"});
+  if (stage >= 1) {
+    const line = add("path", {d: path(r.expected, n, last), fill: "none", stroke: C.tfm, "stroke-width": 4, "stroke-linejoin": "round"});
+    if (fresh === 1) ease(line);
+  }
+  if (stage >= 2 && r.real.length) {
+    const line = add("path", {d: path(r.real, n, last), fill: "none", stroke: C.ink, "stroke-width": 3.5, "stroke-linejoin": "round"});
+    if (fresh === 2) ease(line);
+    r.real.forEach((v, i) => {
+      const bad = (r.flags || [])[i];
+      if (steps() <= 20) add("circle", {cx: X(n + i), cy: Y(v), r: bad ? 8 : 5, fill: bad ? C.bad : C.ink, stroke: "#fff", "stroke-width": 2});
+      if (bad) { const t = add("text", i === steps() - 1 ? {x: X(n + i) - 14, y: Y(v) - 15, class: "name"} : {x: X(n + i) - 13, y: Y(v) + 5, "text-anchor": "end", class: "name"}, svg, `! ${r.when[n + i]}: ${v > r.expected[i] ? "+" : ""}${Math.round((v / r.expected[i] - 1) * 100)}%`); t.style.fill = C.bad; }
+    });
+  }
+  // names at the line ends, pushed apart when they would touch
+  const ends = [];
+  const g = guess.findLast(v => v !== null);
+  if (g !== undefined) ends.push(["You", C.you, g]);
+  if (stage >= 1) ends.push(["TimesFM", C.tfm, r.expected.at(-1)]);
+  if (stage >= 2 && r.real.length) ends.push(["Reality", C.ink, r.real.at(-1)]);
+  ends.sort((a, b) => b[2] - a[2]); let y = -99;
+  for (const [name, colour, v] of ends) { y = Math.max(Y(v), y + 22, T + 10); add("line", {x1: R + 4, x2: R + 18, y1: y, y2: y, stroke: colour, "stroke-width": 4}); add("text", {x: R + 23, y: y + 5, class: "name"}, svg, name).style.fontSize = "13.5px"; }
+  const hit = add("rect", {id: "draw", x: stage || r.done ? L : x0, y: T, width: stage || r.done ? R - L : R - x0, height: B - T, fill: "transparent"});
+  if (stage || r.done) { hit.style.cursor = "default"; hit.onpointermove = hover; hit.onpointerleave = () => $("tip").style.display = "none"; }
+  else { hit.onpointerdown = e => { hit.setPointerCapture(e.pointerId); prev = null; pen(e); }; hit.onpointermove = e => e.buttons && pen(e); }
+  buttons(); score(); numbers();
+}
+let prev = null;
+function at(e) { const b = $("chart").getBoundingClientRect(); return [(e.clientX - b.left) / b.width * 1200, (e.clientY - b.top) / b.height * 470]; }
+function pen(e) {                                // drag across the blue area: every month under the pointer gets a value
+  const [x, y] = at(e), n = r.past.length, k = Math.max(0, Math.min(steps() - 1, Math.round((x - X(n)) / (X(n + 1) - X(n)))));
+  const v = Math.max(unY(B), unY(Math.max(T, Math.min(B, y))));
+  if (prev && Math.abs(prev[0] - k) > 1) for (let j = Math.min(prev[0], k); j <= Math.max(prev[0], k); j++) guess[j] = prev[1] + (v - prev[1]) * (j - prev[0]) / (k - prev[0]);
+  guess[k] = v; prev = [k, v]; $("draw").onpointermove = null;
+  const keep = e.pointerId; draw(); try { $("draw").setPointerCapture(keep); } catch (_) {}
+}
+function hover(e) {
+  const [x] = at(e), n = r.past.length, k = Math.max(first, Math.min(r.when.length - 1, Math.round(first + (x - L) / (X(first + 1) - X(first))))), i = k - n, tip = $("tip");
+  const rows = i < 0 ? [["Known", C.ink, r.past[k]]] : [["You", C.you, guess[i]], ["TimesFM", C.tfm, stage ? r.expected[i] : null], ["What happened", C.ink, stage > 1 ? r.real[i] : null]];
+  tip.replaceChildren(Object.assign(document.createElement("b"), {textContent: r.when[k]}));
+  for (const [name, colour, v] of rows) if (v !== null && v !== undefined) {
+    const d = document.createElement("div"), s = document.createElement("span"), key = document.createElement("span"), b = document.createElement("b");
+    key.className = "key"; key.style.borderColor = colour; s.textContent = name; b.textContent = fmt(v); d.append(key, s, b); tip.append(d);
+  }
+  const b = $("wrap").getBoundingClientRect(), px = X(k) / 1200 * b.width; tip.style.display = "block"; tip.style.top = "30px"; tip.style.left = (px > b.width * .6 ? px - 210 : px + 14) + "px";
+}
+function buttons() {
+  const s = $("steps"); s.replaceChildren(); if (r.done) return;
+  const make = (text, on, go, act) => { const b = Object.assign(document.createElement("button"), {textContent: text, disabled: !on, onclick: act}); if (go) b.className = "go"; s.append(b); };
+  const full = guess.every(v => v !== null);
+  make("1  Draw your guess in the blue area", stage === 0 && !full, false, () => {});
+  make("2  Show TimesFM", stage === 0, stage === 0 && full, () => { stage = 1; draw(1); });
+  make("3  Show what really happened", stage === 1, stage === 1, () => { stage = 2; draw(2); });
+  make("Start again", true, false, () => open(ROUNDS.indexOf(r)));
+}
+function score() {
+  const s = $("score"); s.replaceChildren(); $("ask").textContent = stage === 2 && r.story ? r.story : r.ask; $("ask").style.fontWeight = stage === 2 && r.story ? 600 : 400;
+  if (stage < 2 || !r.real.length || r.done) return;
+  const list = [["TimesFM", miss(r.expected)], [r.lazyName, miss(r.lazy)]];
+  if (guess.every(v => v !== null)) list.unshift(["You", miss(guess)]);
+  const best = Math.min(...list.map(x => x[1]));
+  for (const [name, v] of list) {
+    const c = document.createElement("div"), b = document.createElement("strong"), t = document.createElement("small");
+    c.className = "card" + (v === best ? " win" : ""); b.textContent = v.toFixed(1) + "%"; t.textContent = name + ": average miss" + (v === best ? "  ★ closest" : ""); c.append(b, t); s.append(c);
+  }
+}
+function numbers() {
+  const box = $("table"), t = document.createElement("table"), n = r.past.length; box.replaceChildren(t);
+  const row = (cells, tag) => { const tr = document.createElement("tr"); cells.forEach(c => tr.append(Object.assign(document.createElement(tag), {textContent: c}))); t.append(tr); };
+  row(["When", "You", "TimesFM", "Range, 8 in 10", "What happened"], "th");
+  for (let i = 0; i < steps(); i++) row([r.when[n + i], guess[i] === null ? "" : fmt(guess[i]), stage ? fmt(r.expected[i]) : "?", stage ? `${fmt(r.low[i])} to ${fmt(r.high[i])}` : "?", stage > 1 && r.real.length ? fmt(r.real[i]) : "?"], "td");
+}
+ROUNDS.forEach((x, i) => ROUNDS.length > 1 && $("rounds").append(Object.assign(document.createElement("button"), {textContent: x.tab, onclick: () => open(i)})));
+if (ROUNDS.length) open(0); else $("title").textContent = "No data yet: run forecast.py or make_game.py";
+</script>
+</html>
