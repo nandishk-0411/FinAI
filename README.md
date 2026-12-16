@@ -90,4 +90,15 @@ ruff check . && ruff format --check . && pytest
 
 ## Session 6: Website Creation Documents & Wireframes
 
-The KYCBOT website blueprint (products, design, architecture, engineering, planning, decisions) is indexed in [Documents/README.md](Documents/README.md). Low-fidelity clickable wireframes of the four screens: [Documents/design/wireframes/kycbot-wireframes.html](Documents/design/wireframes/kycbot-wireframes.html).
+The KYCBOT website blueprint (products, design, architecture, engineering, planning, decisions) is indexed in [Documents/README.md](Documents/README.md). Editable Excalidraw wireframe of the five portal screens: [Documents/design/wireframes/kycbot-portal.excalidraw](Documents/design/wireframes/kycbot-portal.excalidraw).
+
+### Run the KYCBOT portal (Session 6)
+
+```bash
+cd web
+npm install
+npm run dev     # http://localhost:5173
+npm run build   # type-check and production build
+```
+
+Design files and the blueprint documents are in [Documents/](Documents/README.md); the editable wireframe is [Documents/design/wireframes/kycbot-portal.excalidraw](Documents/design/wireframes/kycbot-portal.excalidraw). The portal uses synthetic data only.

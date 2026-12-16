@@ -1,13 +1,13 @@
 # KYCBOT Website Blueprint: Master Index
 
-KYCBOT is the MSME Branch Onboarding Copilot. This folder holds the six documents that together specify the website. Wireframes: [kycbot-wireframes.html](design/wireframes/kycbot-wireframes.html) (open in a browser; four clickable screens).
+KYCBOT is the MSME Branch Onboarding Copilot. This folder holds the six documents that together specify the website. Wireframe: [kycbot-portal.excalidraw](design/wireframes/kycbot-portal.excalidraw) (Excalidraw, 5 screens) and runnable portal in `web/`.
 
 ## The six subclasses
 
 | File | Subclass | What must be done inside it |
 |---|---|---|
 | [01-products.md](01-products.md) | Products | Market, category, primary user, document types, Session 6 anomaly use case. Product task checklist. |
-| [02-design.md](02-design.md) | Design | UX rules, Variant A layout, badge colours, zero-PII display, citation behaviour. Design checklist. |
+| [02-design.md](02-design.md) | Design | UX rules, Document Inspector layout, badge colours, zero-PII display, citation behaviour. Design checklist. |
 | [03-architecture.md](03-architecture.md) | Architecture | UI -> server -> Agent 1 -> Agent 2 -> Agent 3, MCP tools, gates, injection defence. Architecture checklist. |
 | [04-engineering.md](04-engineering.md) | Engineering | Stack, `.venv`, Claude Code permissions, `.env` hygiene. Engineering checklist. |
 | [05-planning.md](05-planning.md) | Planning | Roles, milestones, Git/PR workflow, prompting rules. Planning checklist. |
