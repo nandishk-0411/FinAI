@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Practice loan form</title>
+<style>
+  body{margin:0;background:#f1f3f7;color:#0b1220;font:20px "Segoe UI",Arial,sans-serif}
+  main{max-width:980px;margin:32px auto;background:#fff;border-radius:16px;padding:32px 40px}
+  h1{font:400 34px Georgia,serif;margin:0 0 4px} p{color:#3b4558;margin:0 0 20px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+  label{display:block;font-weight:600;margin-bottom:16px}
+  input,select{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:10px 12px;font:inherit;border:1px solid #8a93a6;border-radius:8px}
+  .answer{background:#0b1220;color:#f6f4ef;border-radius:12px;padding:24px}
+  .answer b{display:block;font:400 54px Georgia,serif;color:#e8a33d;margin:4px 0 16px}
+  button{margin-top:20px;width:100%;padding:14px;font:600 20px "Segoe UI",Arial;border:0;border-radius:8px;background:#2bb673;color:#0b1220}
+</style>
+<main>
+  <h1>Practice loan form</h1>
+  <p>Made-up customers only. Interest 14% a year.</p>
+  <div class="cols">
+    <form id="f">
+      <label>Customer name<input id="name"></label>
+      <label>Income each month (Rs)<input id="income" type="number"></label>
+      <label>Loan amount (Rs)<input id="amount" type="number"></label>
+      <label>Months to repay<select id="months"><option>12<option>24<option>36<option>48<option>60</select></label>
+    </form>
+    <div>
+      <div class="answer">Payment each month<b id="emi">Rs 0</b><span id="share">Fill in the form</span></div>
+      <button id="send" type="button">Send application</button>
+    </div>
+  </div>
+</main>
+<script>
+  const el = id => document.getElementById(id), rate = 0.14 / 12;
+  function update() {
+    const amount = +el("amount").value, n = +el("months").value, income = +el("income").value;
+    const emi = amount * rate / (1 - Math.pow(1 + rate, -n));
+    el("emi").textContent = "Rs " + Math.round(emi).toLocaleString("en-IN");
+    el("share").textContent = income ? Math.round(emi / income * 100) + "% of income" : "Fill in the form";
+  }
+  el("f").addEventListener("input", update);
+  el("send").onclick = () => { el("send").textContent = "Sent: a person must now approve it"; };
+</script>
+</html>
