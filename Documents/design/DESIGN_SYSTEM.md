@@ -1,15 +1,15 @@
 # KYCBOT Design System
 
-Source of truth for the portal in `web/` (React 18, Vite, TypeScript, Tailwind CSS, lucide-react, Recharts). Wireframe: [kycbot-portal.excalidraw](wireframes/kycbot-portal.excalidraw).
+Design reference for the future KYCBOT web app (no application code exists yet). Wireframe: [kycbot-blueprint.excalidraw](wireframes/kycbot-blueprint.excalidraw).
 
-## Production screen names
+## Screen names
 Use only these names in the UI, docs and code. Never show internal prototype labels.
 
-1. Overview & Packet Queue
+1. Packet Queue & Upload
 2. Document Inspector & PII Shield
-3. Compliance Ledger & Forecast
-4. Case Brief & Sign-Off
-5. MCP Tools & Governance
+3. Compliance Ledger & TimesFM Range
+4. Cited Case Brief & Officer Sign-Off
+5. MCP Tools & Audit Governance
 
 ## Colour palette
 | Token | Hex | Use |
@@ -44,6 +44,6 @@ Inter, falling back to system-ui / Segoe UI. Page title 20px semibold; card titl
 Only counts and masked placeholders are rendered. See ADR-0007 in `../06-decisions.md`.
 
 ## Editing the wireframe
-**Excalidraw (default):** open `wireframes/kycbot-portal.excalidraw` at excalidraw.com (Open) or in VS Code with the Excalidraw extension. Edit, save over the same file, commit.
+**Excalidraw (default):** open `wireframes/kycbot-blueprint.excalidraw` at excalidraw.com (Open) or in VS Code with the Excalidraw extension. Edit, save over the same file, commit.
 
 **Penpot (for hi-fi mockups):** create a file at penpot.app, use the palette above as colour styles, export as `.penpot` into `Documents/design/` and commit. Keep screen names identical to the list above.

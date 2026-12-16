@@ -1,6 +1,6 @@
 # KYCBOT Website Blueprint: Master Index
 
-KYCBOT is the MSME Branch Onboarding Copilot. This folder holds the six documents that together specify the website. Wireframe: [kycbot-portal.excalidraw](design/wireframes/kycbot-portal.excalidraw) (Excalidraw, 5 screens) and runnable portal in `web/`.
+KYCBOT is the MSME Branch Onboarding Copilot. This folder holds the six documents that together specify the website. Wireframe: [kycbot-blueprint.excalidraw](design/wireframes/kycbot-blueprint.excalidraw) (Excalidraw, 5 screens) and a screenshot-ready [blueprint canvas](design/wireframes/kycbot-blueprint.html).
 
 ## The six subclasses
 

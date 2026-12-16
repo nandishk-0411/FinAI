@@ -90,15 +90,6 @@ ruff check . && ruff format --check . && pytest
 
 ## Session 6: Website Creation Documents & Wireframes
 
-The KYCBOT website blueprint (products, design, architecture, engineering, planning, decisions) is indexed in [Documents/README.md](Documents/README.md). Editable Excalidraw wireframe of the five portal screens: [Documents/design/wireframes/kycbot-portal.excalidraw](Documents/design/wireframes/kycbot-portal.excalidraw).
+The KYCBOT website blueprint (products, design, architecture, engineering, planning, decisions) is indexed in [Documents/README.md](Documents/README.md). Editable Excalidraw wireframe of the five portal screens: [Documents/design/wireframes/kycbot-blueprint.excalidraw](Documents/design/wireframes/kycbot-blueprint.excalidraw).
 
-### Run the KYCBOT portal (Session 6)
-
-```bash
-cd web
-npm install
-npm run dev     # http://localhost:5173
-npm run build   # type-check and production build
-```
-
-Design files and the blueprint documents are in [Documents/](Documents/README.md); the editable wireframe is [Documents/design/wireframes/kycbot-portal.excalidraw](Documents/design/wireframes/kycbot-portal.excalidraw). The portal uses synthetic data only.
+Editable blueprint wireframes (no application code yet): [Documents/design/wireframes/kycbot-blueprint.html](Documents/design/wireframes/kycbot-blueprint.html) and [kycbot-blueprint.excalidraw](Documents/design/wireframes/kycbot-blueprint.excalidraw). The functional web app starts once the backend agents are ready.

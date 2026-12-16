@@ -1,8 +1,8 @@
 # 02 Design: Website Design & Wireframes
 
-Wireframe: [kycbot-portal.excalidraw](design/wireframes/kycbot-portal.excalidraw). Palette, typography and components: [DESIGN_SYSTEM.md](design/DESIGN_SYSTEM.md). Runnable portal: `web/` (`cd web && npm run dev`).
+Wireframe: [kycbot-blueprint.excalidraw](design/wireframes/kycbot-blueprint.excalidraw). Palette, typography and components: [DESIGN_SYSTEM.md](design/DESIGN_SYSTEM.md).
 
-Production screens: Overview & Packet Queue; Document Inspector & PII Shield; Compliance Ledger & Forecast; Case Brief & Sign-Off; MCP Tools & Governance. Do not use internal prototype labels in the UI.
+Screens: Packet Queue & Upload; Document Inspector & PII Shield; Compliance Ledger & TimesFM Range; Cited Case Brief & Officer Sign-Off; MCP Tools & Audit Governance.
 
 ## UX rules
 1. The officer decides; the UI never auto-approves. Approve / Request Rescan are human-only.
@@ -29,7 +29,7 @@ The browser receives only the sanitized packet: counts and masked placeholders (
 A citation reads `file · page N · line L` (or `file · /json/pointer`). Clicking opens the source file at that location in a side viewer and highlights the cited span. Missing source = badge `UNREADABLE_NEEDS_RESCAN`, not a silent blank.
 
 ## Checklist
-- [ ] Hi-fi review of the five portal screens in `web/`
+- [ ] Hi-fi mockups of the five screens (Penpot) from the blueprint
 - [ ] Badge component with colour + text + icon, contrast checked (WCAG AA)
 - [ ] Citation viewer interaction spec
 - [ ] Empty, loading and error states for each screen
@@ -37,4 +37,4 @@ A citation reads `file · page N · line L` (or `file · /json/pointer`). Clicki
 - [ ] Mobile/tablet decision (desktop-first for branch use)
 
 ## Editing wireframes (Excalidraw / Penpot)
-Open `design/wireframes/kycbot-portal.excalidraw` at excalidraw.com or with the VS Code Excalidraw extension; save over the same file. Use Penpot for hi-fi mockups. Full palette, typography and component specs: [design/DESIGN_SYSTEM.md](design/DESIGN_SYSTEM.md).
+Open `design/wireframes/kycbot-blueprint.excalidraw` (and `kycbot-blueprint.html` for screenshots) at excalidraw.com or with the VS Code Excalidraw extension; save over the same file. Use Penpot for hi-fi mockups. Full palette, typography and component specs: [design/DESIGN_SYSTEM.md](design/DESIGN_SYSTEM.md).
