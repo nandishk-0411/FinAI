@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>KYCBOT wireframes (low-fidelity)</title>
+<style>
+body{font:14px system-ui,sans-serif;margin:0;color:#222;background:#f4f4f4}
+nav{display:flex;gap:4px;padding:10px;background:#fff;border-bottom:1px solid #ccc}
+nav button{padding:8px 14px;border:1px solid #999;background:#fff;cursor:pointer;border-radius:4px}
+nav button.on{background:#222;color:#fff}
+.s{display:none;padding:16px;max-width:1000px;margin:auto}.s.on{display:block}
+.box{background:#fff;border:2px dashed #999;padding:10px;margin:8px 0;border-radius:4px}
+.row{display:flex;gap:12px}.row>*{flex:1}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:6px;text-align:left}
+.b{display:inline-block;padding:2px 8px;border-radius:10px;color:#fff;font-size:12px}
+.PASS{background:#1a7f37}.SOFT{background:#b7791f}.HARD{background:#c62828}.UNR{background:#5f6b7a}
+a.c{color:#0645ad;cursor:pointer;text-decoration:underline}
+.card{border:1px solid #888;padding:8px;margin:6px 0;background:#fafafa;cursor:pointer}
+button.act{padding:8px 14px;margin-right:8px}
+button:disabled{opacity:.5}
+#cite{display:none;background:#ffffe0;border:1px solid #cc0;padding:8px;margin-top:8px}
+</style></head><body>
+<nav id="nav"></nav>
+
+<div class="s on"><h2>1. Packet Queue &amp; Upload</h2>
+<div class="box">Drop packet folder or files here (.txt, .json, text-PDF) &nbsp; <button>Upload</button></div>
+<table><tr><th>Packet</th><th>Received</th><th>Status</th><th></th></tr>
+<tr><td>packet_01</td><td>16 Dec</td><td><span class="b PASS">PASS</span></td><td><a class="c" onclick="go(1)">Open</a></td></tr>
+<tr><td>packet_04</td><td>16 Dec</td><td><span class="b HARD">HARD_FAIL</span></td><td><a class="c" onclick="go(1)">Open</a></td></tr>
+<tr><td>packet_06</td><td>16 Dec</td><td><span class="b UNR">UNREADABLE_NEEDS_RESCAN</span></td><td><a class="c" onclick="go(1)">Open</a></td></tr></table></div>
+
+<div class="s"><h2>2. Document Inspector (Variant A)</h2>
+<div class="row"><div class="box"><b>Documents</b>
+<div class="card">PAN <span class="b PASS">PASS</span></div>
+<div class="card">GST certificate <span class="b SOFT">SOFT_FLAG</span></div>
+<div class="card">Shop Act <span class="b HARD">HARD_FAIL</span></div>
+<div class="card">Utility bill p2 <span class="b UNR">UNREADABLE_NEEDS_RESCAN</span></div></div>
+<div class="box"><b>GST certificate</b>
+<p>Redactions: Aadhaar 0 · PAN(non-business) 0 · phone 1 · email 1 · pre-masked 2</p>
+<table><tr><th>Field</th><th>Value</th><th>Status</th><th>Citation</th></tr>
+<tr><td>GSTIN</td><td>(synthetic)</td><td>FOUND</td><td><a class="c" onclick="cite('gst.json · /gstin')">gst.json /gstin</a></td></tr>
+<tr><td>Trade name</td><td>(synthetic)</td><td>FOUND</td><td><a class="c" onclick="cite('gst.json · /trade_name')">gst.json /trade_name</a></td></tr>
+<tr><td>Phone</td><td>[Phone Redacted]</td><td>NOT_PRESENT</td><td>-</td></tr></table>
+<div id="cite"></div></div></div></div>
+
+<div class="s"><h2>3. Compliance Ledger &amp; TimesFM Monthly Sales Range</h2>
+<table><tr><th>Check</th><th>Result</th><th>Source · RBI para</th></tr>
+<tr><td>GSTIN checksum</td><td><span class="b HARD">HARD_FAIL</span></td><td><a class="c" onclick="cite3('gst.json /gstin')">gst.json /gstin</a> · KYC Dir. para (TBD)</td></tr>
+<tr><td>Licence expiry</td><td><span class="b PASS">PASS</span></td><td>shop_act.json /valid_to</td></tr>
+<tr><td>Q-end sales vs forecast</td><td><span class="b SOFT">SOFT_FLAG</span></td><td>GST returns, Mar</td></tr></table>
+<div id="c3" class="box" style="display:none"></div>
+<div class="box"><b>Monthly sales vs TimesFM 2.5 range</b> (illustrative)
+<svg viewBox="0 0 600 220" width="100%"><rect x="0" y="0" width="600" height="220" fill="#fff"/>
+<polygon points="40,110 560,90 560,150 40,160" fill="#cde"/>
+<polyline points="40,135 130,130 220,128 310,125 400,122 490,40" fill="none" stroke="#222" stroke-width="2"/>
+<circle cx="490" cy="40" r="6" fill="#b7791f"/><text x="400" y="30" font-size="12">+47% quarter-end surprise</text>
+<text x="40" y="200" font-size="12">Jan … Mar (shaded = forecast range)</text></svg>
+<p>Advisory only: outside range = SOFT_FLAG for the officer to ask about.</p></div></div>
+
+<div class="s"><h2>4. Cited Case Brief &amp; Officer Sign-Off</h2>
+<div class="box"><b>Case brief</b> (every line cites a finding)
+<ul><li>GSTIN check digit invalid <a class="c" onclick="cite3('F-001')">[F-001]</a></li>
+<li>March sales 47% above forecast range <a class="c" onclick="cite3('F-003')">[F-003]</a></li>
+<li>Utility bill page 2 unreadable <a class="c" onclick="cite3('F-004')">[F-004]</a></li></ul>
+<p>No Mismatch Found for: PAN match, Udyam match. Packet status: NEEDS_ATTENTION.</p></div>
+<div class="box"><b>Officer sign-off (human only)</b><br>
+<label>Reason (mandatory) <input id="reason" size="40" oninput="g()"></label><br><br>
+<button class="act" id="ap" disabled onclick="alert('Wireframe: would log maker action')">Approve</button>
+<button class="act" id="rs" disabled onclick="alert('Wireframe: would request rescan')">Request Rescan</button>
+<p><small>Buttons stay disabled until a reason is entered. No agent can click these.</small></p></div></div>
+
+<script>
+var names=["1 Queue & Upload","2 Document Inspector","3 Ledger & Forecast","4 Brief & Sign-off"],S=document.querySelectorAll(".s"),N=document.getElementById("nav");
+names.forEach(function(n,i){var b=document.createElement("button");b.textContent=n;b.onclick=function(){go(i)};N.appendChild(b)});
+function go(i){S.forEach(function(s,j){s.classList.toggle("on",i==j)});N.childNodes.forEach(function(b,j){b.classList.toggle("on",i==j)})}
+function cite(t){var c=document.getElementById("cite");c.style.display="block";c.textContent="Opens source viewer at: "+t}
+function cite3(t){var c=document.getElementById("c3");c.style.display="block";c.textContent="Opens source viewer at: "+t}
+function g(){var d=!document.getElementById("reason").value.trim();ap.disabled=rs.disabled=d}
+go(0);
+</script></body></html>

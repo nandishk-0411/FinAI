@@ -87,3 +87,7 @@ ruff check . && ruff format --check . && pytest
 **Key decisions:** None are settled yet. Each question above carries a recommended answer, which becomes a decision only once the user confirms it.
 
 **Open issue found:** `decision.md` describes a hand-run review of redacted MSME packets (the "KYCBOT" offer). The README describes a KYB onboarding checker (idea 1A). The two may be different products or one may replace the other. This needs an answer before the glossary is written.
+
+## Session 6: Website Creation Documents & Wireframes
+
+The KYCBOT website blueprint (products, design, architecture, engineering, planning, decisions) is indexed in [Documents/README.md](Documents/README.md). Low-fidelity clickable wireframes of the four screens: [Documents/design/wireframes/kycbot-wireframes.html](Documents/design/wireframes/kycbot-wireframes.html).
