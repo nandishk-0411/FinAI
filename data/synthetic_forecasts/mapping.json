@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "synthetic": true,
+    "unit": "INR lakh",
+    "review_months": 6,
+    "note": "Last 6 months are the declared figures under review; earlier months are history."
+  },
+  "packet_01_clean": "steady",
+  "packet_02_minor_typo": "steady",
+  "packet_03_expired_license": "noisy",
+  "packet_04_bad_gstin_checksum": "seasonal_spike",
+  "packet_05_name_conflict_missing_doc": "steady",
+  "packet_06_pii_and_unreadable": "noisy"
+}

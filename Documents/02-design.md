@@ -36,9 +36,9 @@ Left pane: list of Documents in the packet (card per Document with type, status 
 |---|---|---|---|
 | 1 | Packet Queue & Upload | Officer > Overview (KPIs, drop zone, filter table) | `GET /api/officer/packets`, `POST /api/packets/upload` |
 | 2 | Document Inspector & PII Shield | Workbench > Document Inspector | `GET /api/officer/packets/{id}` (counts only) |
-| 3 | Compliance Ledger & TimesFM Range | Workbench > Ledger & Forecast | ledger live; **forecast chart empty, labelled "awaiting backend"** |
+| 3 | Compliance Ledger & TimesFM Range | Workbench > Ledger & Forecast | ledger and forecast live; badge says TimesFM 2.5 or "Baseline Fallback (install TimesFM to enable)" |
 | 4 | Cited Case Brief & Officer Sign-Off | Workbench > Case Brief & Sign-Off | brief live; `POST .../decision` |
-| 5 | MCP Tools & Audit Governance | Workbench > MCP & Audit | tool cards are **spec only, no MCP server**; audit log shows in-memory decisions |
+| 5 | MCP Tools & Audit Governance | Workbench > MCP & Audit | tool cards show the implemented MCP signatures; audit log shows in-memory decisions |
 
 Screen names are exactly these; no internal prototype labels are rendered.
 
@@ -51,7 +51,7 @@ The browser receives only the sanitized packet: counts and masked placeholders (
 A citation reads `file · page N · line L` (or `file · /json/pointer`). Clicking opens the source file at that location in a side viewer and highlights the cited span. Missing source = badge `UNREADABLE_NEEDS_RESCAN`, not a silent blank.
 
 ## Still pending (design)
-- Source-text citation viewer (API returns locations only; drawer says so).
+- Citation drawer shows a redacted excerpt for JSON/text sources; PDF/image sources show the API message instead.
 - Hi-fi Penpot mockups, copy deck with banned words ("clean", "verified"), empty/loading states beyond the basics.
 - Decision reason minimum is 10 characters in the UI (blueprint); the API only requires 1.
 

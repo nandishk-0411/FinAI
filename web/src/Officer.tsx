@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Copy, FileText, Gavel, ShieldCheck, Upload } from "lucide-react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { api, ApiError, OfflineError, type Cite, type Doc, type Finding, type OfficerView, type Session, type Summary } from "./api";
+import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { api, ApiError, OfflineError, type Cite, type Doc, type Finding, type Forecast, type OfficerView, type Session, type Snippet, type Summary } from "./api";
 import { Drawer, Status, where } from "./ui";
 import Shell from "./Shell";
 import { useEntrance } from "./anim";
@@ -14,6 +14,59 @@ const DECISIONS = [
   ["APPROVE", "Approve"], ["REQUEST_RESCAN", "Request Rescan"], ["ESCALATE_HARD_FAIL", "Escalate Hard Fail"],
 ] as const;
 const PANELS = [["inspector", "Document Inspector"], ["ledger", "Ledger & Forecast"], ["brief", "Case Brief & Sign-Off"], ["governance", "MCP & Audit"]] as const;
+function SnippetView({ s, id, c }: { s: Session; id: string; c: Cite }) {
+  const [sn, setSn] = useState<Snippet | null>(null);
+  const [e, setE] = useState("");
+  useEffect(() => { api.citation(s, id, c).then(setSn).catch((x) => setE(x instanceof ApiError ? x.message : "Snippet unavailable.")); }, [s, id, c]);
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <code style={{ color: "#cfd8ff" }}>{where(c)}</code>
+      {e && <p className="t2" style={{ fontSize: 13 }}>{e}</p>}
+      {sn && <pre style={{ margin: "8px 0 0", padding: 10, borderRadius: 10, background: "var(--glass)", fontSize: 12, overflowX: "auto" }}>{sn.excerpt.map((l) => (
+        <div key={l.n} style={{ background: l.cited ? "rgba(47,107,255,.2)" : "none" }}>{String(l.n).padStart(3)}  {l.text}</div>))}</pre>}
+      {sn && <p className="t3" style={{ fontSize: 11, margin: "4px 0 0" }}>{sn.note}</p>}
+    </div>
+  );
+}
+
+function ForecastChart({ s, id }: { s: Session; id: string }) {
+  const [fc, setFc] = useState<Forecast | null>(null);
+  const [e, setE] = useState("");
+  useEffect(() => { setFc(null); setE(""); api.forecast(s, id).then(setFc).catch((x) => setE(x instanceof ApiError ? x.message : "Forecast unavailable.")); }, [s, id]);
+  const tm = fc?.method === "timesfm_2_5";
+  return (
+    <>
+      <h3 style={{ marginTop: 18, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>Monthly sales range
+        {fc && <span className="stat s-NEUTRAL" title={fc.method_label}>{tm ? "TimesFM 2.5" : "Baseline Fallback (install TimesFM to enable)"}</span>}</h3>
+      {e && <p className="t2" style={{ fontSize: 13 }}>{e}</p>}
+      {fc && <>
+        <div style={{ height: 240 }} role="img" aria-label={`Monthly sales with 80% range. Flagged months: ${fc.flagged_months.join(", ") || "none"}.`}>
+          <ResponsiveContainer>
+            <ComposedChart data={fc.points} margin={{ left: 0, right: 8 }}>
+              <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#5a4cf5" stopOpacity={0.55} /><stop offset="1" stopColor="#2f6bff" stopOpacity={0.2} /></linearGradient></defs>
+              <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
+              <XAxis dataKey="month" stroke="#8c8c8c" tick={{ fontSize: 11 }} interval={2} /><YAxis stroke="#8c8c8c" tick={{ fontSize: 12 }} />
+              <Tooltip contentStyle={{ background: "#1d1d1d", border: "1px solid #333" }} />
+              <Area dataKey="lo" stackId="b" stroke="none" fill="transparent" isAnimationActive={false} name="Range floor" />
+              <Area dataKey="band" stackId="b" stroke="none" fill="url(#g)" isAnimationActive={false} name="80% band" />
+              <Line dataKey="expected" stroke="#9db8ff" strokeDasharray="4 3" dot={false} isAnimationActive={false} name="Expected" />
+              <Line dataKey="actual" stroke="#fff" strokeWidth={2} isAnimationActive={false} name="Actual"
+                dot={(p: { cx?: number; cy?: number; payload: { flag: string | null } }) => p.payload.flag
+                  ? <circle key={`${p.cx}-${p.cy}`} cx={p.cx} cy={p.cy} r={6} fill="#5a4cf5" stroke="#fff" strokeWidth={2} />
+                  : <circle key={`${p.cx}-${p.cy}`} cx={p.cx} cy={p.cy} r={0} />} />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+        <p className="t2" style={{ fontSize: 13, margin: "6px 0 0" }}>
+          {fc.method_label}. Unit: {fc.unit}. Band: {fc.band}. Last 6 months are the declared figures under review.
+          {fc.flagged_months.length ? ` Outside the band: ${fc.points.filter((p) => p.flag).map((p) => `${p.month} (${p.flag === "SURPRISE" ? ">20% beyond" : "outside"}, ${p.deviation_pct! > 0 ? "+" : ""}${p.deviation_pct}% vs expected)`).join(", ")}.` : " No month falls outside the band."}
+        </p>
+        <p className="t3" style={{ fontSize: 12, margin: "4px 0 0" }}>{fc.note}</p>
+      </>}
+    </>
+  );
+}
+
 const err = (x: unknown) => (x instanceof OfflineError ? "Service offline." : x instanceof ApiError ? x.message : "Something went wrong.");
 const title = (r: string) => r.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
@@ -86,7 +139,7 @@ export default function Officer({ s, offline, onLogout }: { s: Session; offline:
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.packet_id} className={r.packet_id === sel ? "sel" : ""}>
-                      <td><code>{r.packet_id}</code></td><td>{r.owner}</td><td><Status v={r.overall} /></td>
+                      <td>{r.name}<div className="t3" style={{ fontSize: 11 }}><code>{r.packet_id}</code></div></td><td>{r.owner}</td><td><Status v={r.overall} /></td>
                       <td>{r.packet_status === "COMPLETE" ? "Complete" : "Needs attention"}</td>
                       <td>{r.latest_decision ?? <span className="t2">Pending</span>}</td>
                       <td><button className="btn" style={{ minHeight: 32 }} onClick={() => { setSel(r.packet_id); setTab("workbench"); }}>Open</button></td>
@@ -104,11 +157,10 @@ export default function Officer({ s, offline, onLogout }: { s: Session; offline:
           <Workbench key={pkt.packet_id} s={s} pkt={pkt} reload={() => { open(pkt.packet_id); refresh(); }} setCite={setCite} />
         )}
       </div>
-      {cite && (
+      {cite && pkt && (
         <Drawer title={cite.title} onClose={() => setCite(null)}>
           {cite.finding && <><Status v={cite.finding.status} /><p>{cite.finding.message}</p><p className="t2"><code>{cite.finding.rule_id}</code></p></>}
-          <p className="t3" style={{ fontSize: 12 }}>Source text viewer awaiting backend: the API returns locations only, never raw text.</p>
-          {cite.items.length ? <ul style={{ paddingLeft: 18, lineHeight: 1.8 }}>{cite.items.map((c, i) => <li key={i}><code style={{ color: "#cfd8ff" }}>{where(c)}</code></li>)}</ul> : <p className="t2">Packet-level finding: no single source location.</p>}
+          {cite.items.length ? cite.items.map((c, i) => <SnippetView key={i} s={s} id={pkt!.packet_id} c={c} />) : <p className="t2">Packet-level finding: no single source location.</p>}
         </Drawer>
       )}
     </Shell>
@@ -202,22 +254,7 @@ function Workbench({ s, pkt, reload, setCite }: { s: Session; pkt: OfficerView; 
             </div>
           ))}
         </div>
-        <h3 style={{ marginTop: 18 }}>Monthly sales range · TimesFM 2.5</h3>
-        <div style={{ position: "relative", height: 200 }}>
-          <ResponsiveContainer>
-            <AreaChart data={[] as { m: string; lo: number; hi: number }[]} margin={{ left: 0, right: 8 }}>
-              <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#5a4cf5" stopOpacity={0.6} /><stop offset="1" stopColor="#2f6bff" stopOpacity={0.05} /></linearGradient></defs>
-              <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
-              <XAxis dataKey="m" stroke="#8c8c8c" tick={{ fontSize: 12 }} /><YAxis stroke="#8c8c8c" tick={{ fontSize: 12 }} />
-              <Tooltip contentStyle={{ background: "#1d1d1d", border: "1px solid #333" }} />
-              <Area dataKey="hi" stroke="#2f6bff" fill="url(#g)" /><Area dataKey="lo" stroke="#7c48f0" fill="none" />
-            </AreaChart>
-          </ResponsiveContainer>
-          <p className="t2" style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", margin: 0, fontSize: 13, textAlign: "center" }}>
-            Awaiting backend: no forecast endpoint or monthly sales series exists yet (TimesFM 2.5 band not computed).
-          </p>
-        </div>
-        <p className="t2" style={{ fontSize: 12, marginBottom: 0 }}>A month outside the forecast band will become a SOFT_FLAG for the officer to question, never a fraud verdict.</p>
+        <ForecastChart s={s} id={pkt.packet_id} />
       </section>}
 
       {panel === "brief" &&
@@ -247,14 +284,13 @@ function Workbench({ s, pkt, reload, setCite }: { s: Session; pkt: OfficerView; 
   );
 }
 
-const TOOLS: [string, "read-only" | "human-gated", string, boolean][] = [
-  ["list_packets", "read-only", "Queue metadata", true],
-  ["get_sanitized_packet", "read-only", "Sanitized packet, no raw PII", true],
-  ["get_findings", "read-only", "Agent 2 ledger with citations", true],
-  ["get_forecast_range", "read-only", "TimesFM 2.5 band for a series", false],
-  ["get_case_brief", "read-only", "Agent 3 cited brief", true],
-  ["request_rescan", "human-gated", "Officer session and reason required", true],
-  ["approve_case / reject_case", "human-gated", "UI only, never exposed to an LLM client (ADR-0006)", true],
+const TOOLS: [string, "read-only" | "request-only", string][] = [
+  ["list_packets()", "read-only", "Packets with name, verdict and intake status"],
+  ["get_packet_summary(packet_id)", "read-only", "Counts and ids only: no document text, no personal identifiers"],
+  ["verify_gstin_checksum(gstin)", "read-only", "Format and mod-36 check digit of a 15-character GSTIN"],
+  ["lookup_mock_registry(pan)", "read-only", "Synthetic mock registry record for a PAN"],
+  ["get_forecast_summary(packet_id)", "read-only", "Forecast band, review months and flagged months (advisory)"],
+  ["request_officer_decision(packet_id, decision, reason)", "request-only", "Reason of 10 to 1000 characters; records a PENDING request. Cannot approve."],
 ];
 
 function Governance({ pkt }: { pkt: OfficerView }) {
@@ -262,20 +298,19 @@ function Governance({ pkt }: { pkt: OfficerView }) {
     <>
       <section className="card" data-a="settle" aria-label="MCP tools">
         <h2>MCP Tools &amp; Governance</h2>
-        <p className="t2" style={{ fontSize: 13, marginTop: 0 }}>Design spec from the blueprint. <b>No MCP server exists yet</b>: the cards below show the planned tools. "Backed by REST" means the same data is already served by FastAPI.</p>
+        <p className="t2" style={{ fontSize: 13, marginTop: 0 }}>Implemented in <code>src/finai/mcp_server.py</code> (stdio, FastMCP). Input and output gates run in code. A decision request is only recorded as pending: approval happens in this UI, by a human. Run it with <code>python -m finai.mcp_server</code>.</p>
         <div className="chk">
-          {TOOLS.map(([n, k, d, rest]) => (
+          {TOOLS.map(([n, k, d]) => (
             <div key={n}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}><code style={{ color: "#cfd8ff" }}>{n}</code><span className="stat s-NEUTRAL">{k}</span></div>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}><code style={{ color: "#cfd8ff", overflowWrap: "anywhere" }}>{n}</code><span className="stat s-NEUTRAL">{k}</span></div>
               <div className="t2">{d}</div>
-              <div className="t3" style={{ fontSize: 12, marginTop: 6 }}>{rest ? "Backed by REST" : "Awaiting TimesFM backend"}</div>
             </div>
           ))}
         </div>
       </section>
       <section className="card" data-a="settle" aria-label="Audit log">
         <h2>Audit log · {pkt.packet_id}</h2>
-        <p className="t2" style={{ fontSize: 13, marginTop: 0 }}>Officer decisions are append-only but held in memory: they are lost on restart and not tamper-evident. <code>TODO(security-pass)</code>, ADR-0008. Maker-checker and export are not built.</p>
+        <p className="t2" style={{ fontSize: 13, marginTop: 0 }}>Officer decisions are append-only but held in memory: they are lost on restart and not tamper-evident. <code>TODO(security-pass)</code>, ADR-0008. Maker-checker, persistence and export are not built. MCP decision requests live in the MCP process, not in this log.</p>
         <div className="tscroll"><table>
           <thead><tr><th>#</th><th>Decision</th><th>Officer</th><th>Reason</th><th>Recorded</th></tr></thead>
           <tbody>

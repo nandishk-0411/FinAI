@@ -19,9 +19,13 @@ ADR files live in `docs/adr/`. Add the next free number as a new file; never edi
 
 **Renumbering:** the blueprint branch wrote its ADR-0005 to 0007 before this branch used those numbers for Docling, the PAN soft flag and the citation gate. They are now 0010 to 0012.
 
-0010 to 0012 are accepted in principle but not yet implemented: no TimesFM, MCP server or source viewer exists. 0012 is only partly met: the API sends counts and locations, no raw text, but the PII re-scan on responses is not built.
+| ADR | Implemented | Deferred (`TODO(security-pass)` or later) |
+|---|---|---|
+| 0010 | `TurnoverForecaster` seam, lazy TimesFM 2.5 adapter, `forecast` extra pin, labelled baseline in use | Adapter never run (weights not downloaded); licence text not re-verified; forecast not yet a ledger SOFT_FLAG |
+| 0011 | FastMCP server with read-only tools, a request-only decision tool, input and output gates, no approve/reject tool | MCP authentication; persisted, tamper-evident request and audit log; maker-checker |
+| 0012 | Outbound PII gate on all client/officer payloads and MCP outputs; redacted citation excerpts for JSON/text | Excerpts for PDF/image sources; response re-scan is pattern based, so it cannot catch names or addresses |
 
 ## Checklist
 - [ ] ADR for the product question (checker vs hand-run review)
-- [ ] ADR for the original-file viewer
+- [x] Original-file viewer: redacted excerpt endpoint (ADR-0012)
 - [ ] Re-verify the TimesFM licence text and link it in 0010

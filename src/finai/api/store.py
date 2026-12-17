@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Protocol
 
 from finai.pipeline import PipelineResult
@@ -13,6 +14,8 @@ class PacketRecord:
     owner: str  # client session label
     eval_date: str
     result: PipelineResult
+    folder: Path | None = None  # source files, for the redacted citation snippet
+    name: str = ""  # human label; set for seeded fixtures
 
 
 @dataclass(frozen=True)

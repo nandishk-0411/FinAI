@@ -50,7 +50,7 @@ export type Doc = {
 };
 export type Finding = { id: string; rule_id: string; status: string; message: string; citations: Cite[]; details: Record<string, string> };
 export type Claim = { text: string; refs: string[]; citations: Cite[] };
-export type Summary = { packet_id: string; owner: string; overall: string; packet_status: string; latest_decision: string | null };
+export type Summary = { packet_id: string; name: string; owner: string; overall: string; packet_status: string; latest_decision: string | null };
 export type OfficerView = Summary & {
   evaluation_date: string;
   pii_log: { counts: Record<string, number>; pre_masked: number };
@@ -63,6 +63,9 @@ export type OfficerView = Summary & {
   };
   decisions: { seq: number; decision: string; reason: string; officer: string; recorded_at: string }[];
 };
+export type Snippet = { source_file: string; page: number; line: number; excerpt: { n: number; text: string; cited: boolean }[]; note: string };
+export type ForecastPoint = { month: string; actual: number; expected: number | null; lo: number | null; hi: number | null; band: number | null; deviation_pct: number | null; outside_pct: number | null; flag: string | null; phase: "history" | "review" };
+export type Forecast = { packet_id: string; method: string; method_label: string; band: string; unit: string; points: ForecastPoint[]; flagged_months: string[]; note: string };
 export type ClientView = {
   packet_id: string; status: "UNDER_REVIEW" | "ACTION_NEEDED" | "APPROVED";
   tracker: { step: string; done: boolean }[]; message: string; actions: string[]; banner: string;
@@ -80,6 +83,13 @@ export const api = {
   clientPacket: (s: Session, id: string) => req<ClientView>(`/api/client/packets/${id}`, s),
   officerList: (s: Session) => req<Summary[]>("/api/officer/packets", s),
   officerPacket: (s: Session, id: string) => req<OfficerView>(`/api/officer/packets/${id}`, s),
+  citation: (s: Session, id: string, c: Cite) => {
+    const q = new URLSearchParams({ source_file: c.source_file, page: String(c.page) });
+    if (c.line != null) q.set("line", String(c.line));
+    if (c.json_pointer) q.set("json_pointer", c.json_pointer);
+    return req<Snippet>(`/api/officer/packets/${id}/citation?${q}`, s);
+  },
+  forecast: (s: Session, id: string) => req<Forecast>(`/api/officer/packets/${id}/forecast`, s),
   decide: (s: Session, id: string, decision: string, reason: string) =>
     req<unknown>(`/api/officer/packets/${id}/decision`, s, json({ decision, reason })),
 };

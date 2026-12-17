@@ -20,6 +20,20 @@ cd web; npm run build                       # tsc + vite
 .venv\Scripts\python.exe -m pytest -v
 npx impeccable detect http://127.0.0.1:5173
 ```
+## Seed, MCP, forecast
+```powershell
+.venv\Scripts\python.exe -m uvicorn finai.api.app:default_app --factory --port 8000   # seeds 6 fixtures (FINAI_SEED_SYNTHETIC=0 to skip)
+.venv\Scripts\python.exe -m pip install -e ".[mcp]"                                      # fastmcp
+.venv\Scripts\python.exe -m finai.mcp_server                                            # stdio MCP server
+```
+Connect it to Claude Code yourself (nothing here edits your config):
+```powershell
+claude mcp add kycbot --scope project -- .venv\Scripts\python.exe -m finai.mcp_server
+```
+Suggested `.claude/settings.json` permissions: allow `mcp__kycbot__list_packets`, `get_packet_summary`, `verify_gstin_checksum`, `lookup_mock_registry`, `get_forecast_summary`; keep `mcp__kycbot__request_officer_decision` under `ask`.
+
+TimesFM: `pip install -e ".[forecast]"` (`timesfm[torch]==2.0.2`, ADR-0010) and set `FINAI_TIMESFM=1` to download the ~1.6 GB weights. Without both, the labelled baseline runs. The adapter has not been run here.
+
 ## Layout
 `web/src`: `api.ts` (types, fetch), `anim.ts` (entrance timeline, online hook), `ui.tsx` (GlassOrb, verdict pill, drawer), `Shell.tsx`, `Login.tsx`, `Client.tsx`, `Officer.tsx`, `index.css` (tokens, `--u` scale).
 ## Known gaps
@@ -45,6 +59,6 @@ Personal overrides go in `.claude/settings.local.json` (git-ignored).
 
 ## Checklist
 - [x] Frontend scaffold (`web/`) consuming live API
-- [ ] `fastmcp`, `timesfm[torch]==2.0.2` extras; `finai.server`
+- [x] `mcp` and `forecast` extras; `finai.mcp_server`
 - [ ] Front-end tests; code-split Recharts (single ~590 kB chunk)
 - [ ] CI step for `npm run build`

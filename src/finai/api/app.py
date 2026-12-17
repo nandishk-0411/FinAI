@@ -1,5 +1,6 @@
 """Local FastAPI bridge over the real pipeline. Demo-grade security: see ADR-0008."""
 
+import os
 import re
 import tempfile
 import uuid
@@ -15,6 +16,8 @@ from pydantic import BaseModel, Field
 from finai.agent1.ocr_reader import DoclingOcrBackend, OcrBackend
 from finai.agent1.redact import AADHAAR, GSTIN, PAN
 from finai.api.auth import DEMO_BANNER, AuthProvider, DemoAuthProvider, Identity
+from finai.api.citation import citation_snippet
+from finai.api.seed import seed_synthetic
 from finai.api.store import (
     DecisionStore,
     MemoryDecisionStore,
@@ -23,6 +26,8 @@ from finai.api.store import (
     PacketStore,
 )
 from finai.api.views import client_view, officer_summary, officer_view
+from finai.forecast import TurnoverForecaster, forecast_packet, get_forecaster, series_name
+from finai.gates import GateError, business_pans_of, output_gate
 from finai.pipeline import run_pipeline
 
 ALLOWED = {".pdf", ".png", ".jpg", ".jpeg", ".txt", ".json"}
@@ -55,11 +60,16 @@ def create_app(
     decisions: DecisionStore | None = None,
     ocr: OcrBackend | None = None,
     workspace: Path | None = None,
+    seed: bool = False,
+    forecaster: TurnoverForecaster | None = None,
     **pipeline_kw,
 ) -> FastAPI:
     auth, packets = auth or DemoAuthProvider(), packets or MemoryPacketStore()
     decisions = decisions or MemoryDecisionStore()
     root = workspace or Path(tempfile.mkdtemp(prefix="finai-"))
+    forecaster = forecaster or get_forecaster()
+    if seed:
+        seed_synthetic(packets, root, ocr=ocr, **pipeline_kw)
     app = FastAPI(title="KYCBOT demo bridge")
     app.add_middleware(  # the Vite dev/preview UI only; demo-grade, see ADR-0008
         CORSMiddleware,
@@ -87,6 +97,14 @@ def create_app(
         if rec is None:
             raise HTTPException(404, "Unknown packet.")
         return rec
+
+    def out(payload, *scopes):
+        """Outbound gate for every client and officer payload (ADR-0012); fails closed."""
+        data = payload.model_dump() if hasattr(payload, "model_dump") else payload
+        try:
+            return output_gate(data, business_pans_of(*scopes))
+        except GateError:
+            raise HTTPException(500, "Response withheld by the output gate.") from None
 
     @app.get("/", response_class=HTMLResponse)
     def home():
@@ -128,24 +146,69 @@ def create_app(
             result = run_pipeline(folder, ev, root / "out" / pid, ocr=ocr, **pipeline_kw)
         except Exception as e:
             raise HTTPException(422, f"Could not process the files ({type(e).__name__}).") from None
-        rec = PacketRecord(pid, ident.session_label, ev.isoformat(), result)
+        rec = PacketRecord(pid, ident.session_label, ev.isoformat(), result, folder)
         packets.put(rec)
-        return client_view(rec, [])
+        return out(client_view(rec, []))
 
     @app.get("/api/client/packets/{packet_id}")
     def client_packet(packet_id: str, ident: Identity = Depends(role("client"))):
         rec = rec_of(packet_id)
         if rec.owner != ident.session_label:
             raise HTTPException(404, "Unknown packet.")
-        return client_view(rec, decisions.list(packet_id))
+        return out(client_view(rec, decisions.list(packet_id)))
 
     @app.get("/api/officer/packets")
     def officer_list(_: Identity = Depends(role("officer"))):
-        return [officer_summary(r, decisions.list(r.packet_id)) for r in packets.all()]
+        return out([officer_summary(r, decisions.list(r.packet_id)) for r in packets.all()])
 
     @app.get("/api/officer/packets/{packet_id}")
     def officer_packet(packet_id: str, _: Identity = Depends(role("officer"))):
-        return officer_view(rec_of(packet_id), decisions.list(packet_id))
+        rec = rec_of(packet_id)
+        view = officer_view(rec, decisions.list(packet_id))
+        return out(view, view["documents"])
+
+    @app.get("/api/officer/packets/{packet_id}/citation")
+    def citation(
+        packet_id: str,
+        source_file: str,
+        page: int = 1,
+        line: int | None = None,
+        json_pointer: str | None = None,
+        _: Identity = Depends(role("officer")),
+    ):
+        rec = rec_of(packet_id)
+        if rec.folder is None:
+            raise HTTPException(404, "No source files for this packet.")
+        try:
+            snip = citation_snippet(rec.folder, source_file, page, line, json_pointer)
+        except GateError as e:
+            raise HTTPException(422, str(e)) from None
+        return out(snip, [d.model_dump() for d in rec.result.packet.documents])
+
+    @app.get("/api/officer/packets/{packet_id}/forecast")
+    def forecast(packet_id: str, _: Identity = Depends(role("officer"))):
+        rec_of(packet_id)
+        fc = forecast_packet(packet_id, forecaster)
+        if fc is None:
+            raise HTTPException(404, "No monthly sales series for this packet yet.")
+        return out(fc)
+
+    @app.get("/api/officer/forecasts")
+    def forecasts(_: Identity = Depends(role("officer"))):
+        rows = []
+        for r in packets.all():
+            if series_name(r.packet_id):
+                fc = forecast_packet(r.packet_id, forecaster)
+                rows.append(
+                    {
+                        "packet_id": r.packet_id,
+                        "name": r.name or r.packet_id,
+                        "method": fc["method"],
+                        "method_label": fc["method_label"],
+                        "flagged_months": fc["flagged_months"],
+                    }
+                )
+        return out(rows)
 
     @app.post("/api/officer/packets/{packet_id}/decision")
     def decide(packet_id: str, body: DecisionIn, ident: Identity = Depends(role("officer"))):
@@ -155,11 +218,12 @@ def create_app(
         if body.decision == "APPROVE" and rec.result.brief.overall == "HARD_FAIL":
             raise HTTPException(409, "A HARD_FAIL cannot be approved; escalate or request rescan.")
         d = decisions.append(packet_id, body.decision, body.reason.strip(), ident.session_label)
-        return d.__dict__
+        return out(d.__dict__)
 
     return app
 
 
 def default_app() -> FastAPI:
     """uvicorn finai.api.app:default_app --factory"""
-    return create_app(ocr=DoclingOcrBackend())
+    seed = os.environ.get("FINAI_SEED_SYNTHETIC", "1") == "1"  # on by default in dev only
+    return create_app(ocr=DoclingOcrBackend(), seed=seed)

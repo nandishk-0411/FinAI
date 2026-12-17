@@ -9,6 +9,8 @@ dependencies = ["pydantic>=2", "pypdf"]
 dev = ["pytest", "ruff", "httpx"]
 api = ["fastapi", "python-multipart", "uvicorn"]
 ocr = ["docling", "onnxruntime"]
+mcp = ["fastmcp"]
+forecast = ["timesfm[torch]==2.0.2"]  # ADR-0010; weights download only with FINAI_TIMESFM=1
 
 [build-system]
 requires = ["setuptools>=68"]

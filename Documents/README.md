@@ -30,6 +30,7 @@ Each file ends with a `## Checklist` of `- [ ]` tasks. Tick a task in the same P
 | Docs 01-06, wireframes | Carried over from `docs/website-blueprint-and-wireframes`; 02, 03, 04, 06 merged with the implementation notes |
 | `web/` portal | Built: Login Gate, Client Portal, Officer Portal (5 blueprint screens) |
 | FastAPI bridge | `src/finai/api/`; Agents 1-3 run on upload |
-| Pending | TimesFM forecast, MCP server, persistent audit store, source-text viewer, real auth (all `TODO(security-pass)`) |
+| Added since | Seeded fixtures, outbound PII gate, redacted citation endpoint, forecast seam (baseline), FastMCP server |
+| Pending | TimesFM weights, forecast in the ledger, persistent audit store, real auth/RBAC, encrypted storage, upload hardening (all `TODO(security-pass)`) |
 
 `design/DESIGN_SYSTEM.md` is the blueprint's light palette; the shipped theme is Glass Iris (see 02-design.md and `docs/adr/0009`).

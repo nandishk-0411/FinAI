@@ -51,6 +51,7 @@ def client_view(rec: PacketRecord, decisions: list[Decision]) -> ClientView:
 def officer_summary(rec: PacketRecord, decisions: list[Decision]) -> dict:
     return {
         "packet_id": rec.packet_id,
+        "name": rec.name or rec.packet_id,
         "owner": rec.owner,
         "overall": rec.result.brief.overall,
         "packet_status": rec.result.packet.status,
