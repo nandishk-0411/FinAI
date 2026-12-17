@@ -1,0 +1,9 @@
+{
+  "document": "Electricity utility bill",
+  "synthetic": true,
+  "consumer_name": "Bluestone Electricals",
+  "service_address": "45 Lake View, Sample Nagar, Testville 000004",
+  "bill_date": "2026-11-30",
+  "account_number": "TEST-ACC-000004",
+  "amount_due_inr": 1250
+}

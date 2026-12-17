@@ -1,0 +1,452 @@
+"""FastAPI bridge over the real pipeline: JWT auth, role-checked routes, persisted packets."""
+
+import hashlib
+import os
+import tempfile
+import uuid
+from datetime import date
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, field_validator
+
+from finai.agent1.cli import NoSupportedFiles
+from finai.agent1.ocr_reader import DoclingOcrBackend, OcrBackend
+from finai.agent1.redact import AADHAAR, GSTIN, PAN
+from finai.api.citation import citation_snippet
+from finai.api.seed import seed_synthetic
+from finai.api.store import (
+    DecisionStore,
+    DocumentIndex,
+    PacketRecord,
+    PacketStore,
+    SqliteDecisionStore,
+    SqlitePacketStore,
+)
+from finai.api.views import client_view, officer_summary, officer_view
+from finai.auth import AuthError, AuthService, Mailer, SqliteUserRepository, User, make_mailer
+from finai.auth.security import Throttle
+from finai.config import DEMO_BANNER, Settings
+from finai.db import Database
+from finai.forecast import TurnoverForecaster, forecast_packet, get_forecaster, series_name
+from finai.gates import GateError, business_pans_of, output_gate
+from finai.pipeline import run_pipeline
+from finai.storage import DocumentStorage, StorageError, make_storage, safe_filename
+
+ALLOWED = {".pdf", ".png", ".jpg", ".jpeg", ".txt", ".json"}
+MAX_FILES, MAX_BYTES = 20, 10 * 1024 * 1024
+
+
+class RegisterIn(BaseModel):
+    full_name: str
+    email: str
+    password: str
+    account_type: Literal["client", "officer"] = "client"
+    organization: str
+    phone: str | None = None
+    invite_code: str | None = None
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class VerifyIn(BaseModel):
+    challenge: str
+    code: str
+
+
+class ChallengeIn(BaseModel):
+    challenge: str
+
+
+class ProfileIn(BaseModel):
+    full_name: str
+    organization: str
+    phone: str | None = None
+
+
+class PasswordIn(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class TotpEnableIn(BaseModel):
+    code: str
+
+
+class TotpDisableIn(BaseModel):
+    password: str
+    code: str
+
+
+REASON_MIN = 10  # maker-checker rule; the UI enforces the same minimum
+
+
+class DecisionIn(BaseModel):
+    decision: Literal["APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL"]
+    reason: str = Field(max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_long_enough(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < REASON_MIN:
+            raise ValueError(f"Give a reason of at least {REASON_MIN} characters.")
+        return v
+
+
+def _looks_real(name: str, data: bytes) -> bool:
+    """Text uploads only: a PAN/GSTIN that is not a SYNT* demo id, or an Aadhaar-shaped number."""
+    if Path(name).suffix.lower() not in (".txt", ".json"):
+        return False
+    text = data.decode("utf-8", "ignore")
+    pans = [m.group() for m in PAN.finditer(text)] + GSTIN.findall(text)
+    return any(not p.startswith("SYNT") for p in pans) or bool(AADHAAR.search(text))
+
+
+def create_app(
+    *,
+    settings: Settings | None = None,
+    db: Database | None = None,
+    mailer: Mailer | None = None,
+    storage: DocumentStorage | None = None,
+    packets: PacketStore | None = None,
+    decisions: DecisionStore | None = None,
+    ocr: OcrBackend | None = None,
+    workspace: Path | None = None,
+    seed: bool = False,
+    forecaster: TurnoverForecaster | None = None,
+    **pipeline_kw,
+) -> FastAPI:
+    root = workspace or Path(tempfile.mkdtemp(prefix="finai-"))
+    cfg = settings or Settings(uploads_dir=root / "uploads")
+    db = db or Database(cfg.db_path)
+    auth = AuthService(cfg, SqliteUserRepository(db), mailer or make_mailer(cfg))
+    storage = storage or make_storage(cfg)
+    packets, decisions = packets or SqlitePacketStore(db), decisions or SqliteDecisionStore(db)
+    docs = DocumentIndex(db)
+    forecaster = forecaster or get_forecaster()
+    if seed:
+        seed_synthetic(packets, root, ocr=ocr, **pipeline_kw)
+    app = FastAPI(title="KYCBOT bridge")
+    app.add_middleware(  # the Vite dev/preview UI only; it normally uses its same-origin proxy
+        CORSMiddleware,
+        allow_origin_regex=r"^http://(127\.0\.0\.1|localhost):(5173|4173)$",
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    @app.exception_handler(AuthError)
+    def _auth_error(_, e: AuthError):
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+    def who(authorization: Annotated[str | None, Header()] = None) -> User:
+        scheme, _, token = (authorization or "").partition(" ")
+        if scheme.lower() != "bearer" or not token:
+            raise HTTPException(401, "Sign in required.")
+        return auth.user_from_token(token)
+
+    def role(r: str):
+        def dep(user: User = Depends(who)) -> User:
+            if user.role != r:
+                raise HTTPException(403, f"{r} role required.")
+            return user
+
+        return dep
+
+    def rec_of(packet_id: str) -> PacketRecord:
+        rec = packets.get(packet_id)
+        if rec is None:
+            raise HTTPException(404, "Unknown packet.")
+        return rec
+
+    def own(packet_id: str, user: User) -> PacketRecord:
+        rec = rec_of(packet_id)
+        if rec.owner != user.id:
+            raise HTTPException(404, "Unknown packet.")  # never reveal another user's packet id
+        return rec
+
+    def out(payload, *scopes):
+        """Outbound gate for every client and officer payload (ADR-0012); fails closed."""
+        data = payload.model_dump() if hasattr(payload, "model_dump") else payload
+        try:
+            return output_gate(data, business_pans_of(*scopes))
+        except GateError:
+            raise HTTPException(500, "Response withheld by the output gate.") from None
+
+    def source_dir(rec: PacketRecord) -> Path | None:
+        if rec.folder is not None:
+            return rec.folder
+        names = docs.names(rec.packet_id)
+        if not names:
+            return None
+        try:
+            return storage.materialize(rec.owner, rec.packet_id, names, root / "cache")
+        except StorageError:
+            return None
+
+    # -- public ---------------------------------------------------------------------------
+    @app.get("/")
+    def home():
+        return {"service": "KYCBOT API", "docs": "/docs", "ui": "Run the Vite app in web/."}
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True}
+
+    @app.get("/api/auth/config")
+    def auth_config():
+        return {**auth.config(), "banner": DEMO_BANNER}
+
+    ip_hits = Throttle(30, 60)
+
+    def per_ip(
+        request: Request,
+    ) -> None:  # blunt cap on sign-up/sign-in/OTP traffic from one client
+        key = request.client.host if request.client else "unknown"
+        if ip_hits.blocked(key):
+            raise AuthError(429, "Too many requests. Slow down and try again shortly.")
+        ip_hits.hit(key)
+
+    @app.post("/api/auth/register", dependencies=[Depends(per_ip)])
+    def register(b: RegisterIn):
+        return auth.register(
+            full_name=b.full_name,
+            email=b.email,
+            password=b.password,
+            account_type=b.account_type,
+            organization=b.organization,
+            phone=b.phone,
+            invite=b.invite_code,
+        )
+
+    @app.post("/api/auth/login", dependencies=[Depends(per_ip)])
+    def login(b: LoginIn):
+        return auth.login(b.email, b.password)
+
+    @app.post("/api/auth/verify", dependencies=[Depends(per_ip)])
+    def verify(b: VerifyIn):
+        return auth.verify(b.challenge, b.code)
+
+    @app.post("/api/auth/resend-otp", dependencies=[Depends(per_ip)])
+    def resend(b: ChallengeIn):
+        return auth.resend(b.challenge)
+
+    # -- profile (any signed-in user) -------------------------------------------------------
+    def profile_of(u: User) -> dict:
+        return {**u.public(), "packets_uploaded": len(packets.for_owner(u.id))}
+
+    @app.get("/api/profile")
+    def profile(u: User = Depends(who)):
+        return profile_of(u)
+
+    @app.patch("/api/profile")
+    def profile_update(b: ProfileIn, u: User = Depends(who)):
+        return profile_of(auth.update_profile(u, b.full_name, b.organization, b.phone))
+
+    @app.post("/api/profile/password")
+    def password(b: PasswordIn, u: User = Depends(who)):
+        auth.change_password(u, b.current_password, b.new_password)
+        return {"changed": True}
+
+    @app.post("/api/profile/2fa/setup")
+    def totp_setup(u: User = Depends(who)):
+        return auth.totp_setup(u)
+
+    @app.post("/api/profile/2fa/enable")
+    def totp_enable(b: TotpEnableIn, u: User = Depends(who)):
+        auth.totp_enable(u, b.code)
+        return {"totp_enabled": True}
+
+    @app.post("/api/profile/2fa/disable")
+    def totp_disable(b: TotpDisableIn, u: User = Depends(who)):
+        auth.totp_disable(u, b.password, b.code)
+        return {"totp_enabled": False}
+
+    # -- client ---------------------------------------------------------------------------
+    @app.post("/api/client/packets")
+    def upload(
+        files: Annotated[list[UploadFile], File()],
+        demo_ack: Annotated[bool, Form()],
+        eval_date: Annotated[date | None, Form()] = None,
+        user: User = Depends(role("client")),
+    ):
+        if not demo_ack:
+            raise HTTPException(400, f"Confirm the files are synthetic. {DEMO_BANNER}")
+        if not 1 <= len(files) <= MAX_FILES:
+            raise HTTPException(400, f"Upload 1 to {MAX_FILES} files.")
+        pid = f"PKT-{uuid.uuid4().hex[:8]}"
+        folder = root / "in" / pid
+        folder.mkdir(parents=True)
+        blobs: dict[str, bytes] = {}
+        for f in files:
+            raw = f.filename or ""
+            if Path(raw).suffix.lower() not in ALLOWED:
+                raise HTTPException(
+                    400,
+                    f"{safe_filename(raw)[:50]}: type not accepted (use PDF, PNG, JPG, TXT, JSON)",
+                )
+            data = f.file.read(MAX_BYTES + 1)
+            if len(data) > MAX_BYTES:
+                raise HTTPException(413, f"{safe_filename(raw)[:50]} is over 10 MB.")
+            name = safe_filename(raw)
+            n = 1
+            while name in blobs:  # two uploads that sanitise to one name must not overwrite
+                n += 1
+                stem, dot, ext = safe_filename(raw).rpartition(".")
+                name = f"{stem}_{n}.{ext}" if dot else f"{name}_{n}"
+            if _looks_real(name, data):
+                raise HTTPException(422, f"Looks like real personal data. {DEMO_BANNER}")
+            blobs[name] = data
+            (folder / name).write_bytes(data)
+        ev = eval_date or date.today()
+        try:
+            result = run_pipeline(folder, ev, root / "out" / pid, ocr=ocr, **pipeline_kw)
+        except NoSupportedFiles:
+            raise HTTPException(
+                422,
+                "None of these files could be read. Scanned PDFs and images need the OCR engine "
+                "(pip install 'finai[ocr]'); text, JSON and text-layer PDFs work without it.",
+            ) from None
+        except Exception as e:
+            raise HTTPException(422, f"Could not process the files ({type(e).__name__}).") from None
+        try:
+            for name, data in blobs.items():
+                key = storage.put(user.id, pid, name, data)
+                docs.add(
+                    pid,
+                    user.id,
+                    name,
+                    len(data),
+                    hashlib.sha256(data).hexdigest(),
+                    storage.backend,
+                    key,
+                )
+        except StorageError as e:
+            raise HTTPException(503, str(e)) from None
+        rec = PacketRecord(pid, user.id, ev.isoformat(), result, None, "", user.full_name)
+        packets.put(rec)
+        return out(client_view(rec, [], docs.names(pid)))
+
+    @app.get("/api/client/packets")
+    def client_list(user: User = Depends(role("client"))):
+        return out(
+            [
+                client_view(r, decisions.list(r.packet_id), docs.names(r.packet_id))
+                for r in packets.for_owner(user.id)
+            ]
+        )
+
+    @app.get("/api/client/packets/{packet_id}")
+    def client_packet(packet_id: str, user: User = Depends(role("client"))):
+        rec = own(packet_id, user)
+        return out(client_view(rec, decisions.list(packet_id), docs.names(packet_id)))
+
+    @app.get("/api/client/packets/{packet_id}/files/{filename}")
+    def client_file(packet_id: str, filename: str, user: User = Depends(role("client"))):
+        """Server-proxied download: the bucket (if any) is never exposed to the browser."""
+        own(packet_id, user)
+        if filename not in docs.names(packet_id):
+            raise HTTPException(404, "Unknown document.")
+        try:
+            data = storage.get(user.id, packet_id, filename)
+        except StorageError:
+            raise HTTPException(404, "Document not available.") from None
+        return Response(
+            data,
+            media_type="application/octet-stream",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    # -- officer --------------------------------------------------------------------------
+    @app.get("/api/officer/packets")
+    def officer_list(_: User = Depends(role("officer"))):
+        return out([officer_summary(r, decisions.list(r.packet_id)) for r in packets.all()])
+
+    @app.get("/api/officer/packets/{packet_id}")
+    def officer_packet(packet_id: str, _: User = Depends(role("officer"))):
+        rec = rec_of(packet_id)
+        view = officer_view(rec, decisions.list(packet_id))
+        return out(view, view["documents"])
+
+    @app.get("/api/officer/packets/{packet_id}/citation")
+    def citation(
+        packet_id: str,
+        source_file: str,
+        page: int = 1,
+        line: int | None = None,
+        json_pointer: str | None = None,
+        _: User = Depends(role("officer")),
+    ):
+        rec = rec_of(packet_id)
+        folder = source_dir(rec)
+        if folder is None:
+            raise HTTPException(404, "No source files for this packet.")
+        try:
+            snip = citation_snippet(folder, source_file, page, line, json_pointer)
+        except GateError as e:
+            raise HTTPException(422, str(e)) from None
+        return out(snip, [d.model_dump() for d in rec.result.packet.documents])
+
+    @app.get("/api/officer/packets/{packet_id}/forecast")
+    def forecast(packet_id: str, _: User = Depends(role("officer"))):
+        rec_of(packet_id)
+        fc = forecast_packet(packet_id, forecaster)
+        if fc is None:
+            raise HTTPException(404, "No monthly sales series for this packet yet.")
+        return out(fc)
+
+    @app.get("/api/officer/forecasts")
+    def forecasts(_: User = Depends(role("officer"))):
+        rows = []
+        for r in packets.all():
+            if series_name(r.packet_id):
+                fc = forecast_packet(r.packet_id, forecaster)
+                rows.append(
+                    {
+                        "packet_id": r.packet_id,
+                        "name": r.name or r.packet_id,
+                        "method": fc["method"],
+                        "method_label": fc["method_label"],
+                        "flagged_months": fc["flagged_months"],
+                    }
+                )
+        return out(rows)
+
+    @app.post("/api/officer/packets/{packet_id}/decision")
+    def decide(packet_id: str, body: DecisionIn, user: User = Depends(role("officer"))):
+        rec = rec_of(packet_id)
+        if not body.reason.strip():
+            raise HTTPException(422, "A reason is required.")
+        if body.decision == "APPROVE" and rec.result.brief.overall == "HARD_FAIL":
+            raise HTTPException(409, "A HARD_FAIL cannot be approved; escalate or request rescan.")
+        d = decisions.append(packet_id, body.decision, body.reason.strip(), user.full_name)
+        return out(d.__dict__)
+
+    return app
+
+
+def default_app() -> FastAPI:
+    """uvicorn finai.api.app:default_app --factory"""
+    cfg = Settings.from_env()
+    seed = os.environ.get("FINAI_SEED_SYNTHETIC", "1") == "1"  # on by default in dev only
+    return create_app(settings=cfg, ocr=DoclingOcrBackend(), seed=seed)

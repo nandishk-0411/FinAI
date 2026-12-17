@@ -1,0 +1,27 @@
+{
+  "document": "Shop Act licence and Partnership Deed (combined extract)",
+  "synthetic": true,
+  "shop_act_licence": {
+    "licence_no": "SA-TEST-0005",
+    "issuing_authority": "Testville Labour Office (synthetic)",
+    "valid_from": "2023-04-01",
+    "valid_to": "2028-01-31",
+    "status": "Active"
+  },
+  "partnership_deed": {
+    "firm_name": "Copperleaf Sample Bakers",
+    "trade_name": "Copperleaf Sample Bakers",
+    "registered_office": "3 Oak Lane, Sample Nagar, Testville 000005",
+    "date_of_deed": "2021-05-05",
+    "partners": [
+      {
+        "name": "Test Partner Alpha",
+        "share_percent": 50
+      },
+      {
+        "name": "Test Partner Beta",
+        "share_percent": 50
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "document": "Shop Act licence and Partnership Deed (combined extract)",
+  "synthetic": true,
+  "shop_act_licence": {
+    "licence_no": "SA-TEST-0002",
+    "issuing_authority": "Testville Labour Office (synthetic)",
+    "valid_from": "2023-04-01",
+    "valid_to": "2028-06-30",
+    "status": "Active"
+  },
+  "partnership_deed": {
+    "firm_name": "Northgate Sample Stores",
+    "trade_name": "Northgate Stores",
+    "registered_office": "12 MG Road, Sample Nagar, Testville 000002",
+    "date_of_deed": "2018-11-01",
+    "partners": [
+      {
+        "name": "Test Partner Alpha",
+        "share_percent": 50
+      },
+      {
+        "name": "Test Partner Beta",
+        "share_percent": 50
+      }
+    ]
+  }
+}

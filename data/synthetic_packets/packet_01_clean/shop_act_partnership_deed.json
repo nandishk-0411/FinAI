@@ -1,0 +1,27 @@
+{
+  "document": "Shop Act licence and Partnership Deed (combined extract)",
+  "synthetic": true,
+  "shop_act_licence": {
+    "licence_no": "SA-TEST-0001",
+    "issuing_authority": "Testville Labour Office (synthetic)",
+    "valid_from": "2023-04-01",
+    "valid_to": "2028-03-31",
+    "status": "Active"
+  },
+  "partnership_deed": {
+    "firm_name": "Lakeshore Sample Traders",
+    "trade_name": "Lakeshore Traders",
+    "registered_office": "12 MG Road, Sample Nagar, Testville 000001",
+    "date_of_deed": "2019-03-15",
+    "partners": [
+      {
+        "name": "Test Partner Alpha",
+        "share_percent": 50
+      },
+      {
+        "name": "Test Partner Beta",
+        "share_percent": 50
+      }
+    ]
+  }
+}

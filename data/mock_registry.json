@@ -1,0 +1,94 @@
+{
+  "_meta": {
+    "synthetic": true,
+    "as_of": "2026-12-15",
+    "purpose": "KYCBOT test registry. All entries are fictional.",
+    "note": "Not connected to any government system."
+  },
+  "entities": {
+    "SYNTF0001R": {
+      "pan": "SYNTF0001R",
+      "legal_name": "Lakeshore Sample Traders",
+      "trade_name": "Lakeshore Traders",
+      "registered_address": "12 MG Road, Sample Nagar, Testville 000001",
+      "entity_status": "Active",
+      "gstin": "29SYNTF0001R1ZI",
+      "gst_status": "Active",
+      "udyam_number": "UDYAM-XX-00-0000001",
+      "udyam_status": "Active",
+      "shop_act_licence_no": "SA-TEST-0001",
+      "shop_act_valid_to": "2028-03-31",
+      "shop_act_status": "Active"
+    },
+    "SYNTF0002Q": {
+      "pan": "SYNTF0002Q",
+      "legal_name": "Northgate Sample Stores",
+      "trade_name": "Northgate Stores",
+      "registered_address": "12 MG Road, Sample Nagar, Testville 000002",
+      "entity_status": "Active",
+      "gstin": "29SYNTF0002Q1ZJ",
+      "gst_status": "Active",
+      "udyam_number": "UDYAM-XX-00-0000002",
+      "udyam_status": "Active",
+      "shop_act_licence_no": "SA-TEST-0002",
+      "shop_act_valid_to": "2028-06-30",
+      "shop_act_status": "Active"
+    },
+    "SYNTF0003S": {
+      "pan": "SYNTF0003S",
+      "legal_name": "Redfern Sample Crafts",
+      "trade_name": "Redfern Crafts",
+      "registered_address": "7 Hill Crest, Sample Nagar, Testville 000003",
+      "entity_status": "Active",
+      "gstin": "29SYNTF0003S1ZE",
+      "gst_status": "Active",
+      "udyam_number": "UDYAM-XX-00-0000003",
+      "udyam_status": "Active",
+      "shop_act_licence_no": "SA-TEST-0003",
+      "shop_act_valid_to": "2026-08-15",
+      "shop_act_status": "Expired"
+    },
+    "SYNTF0004P": {
+      "pan": "SYNTF0004P",
+      "legal_name": "Bluestone Sample Electricals",
+      "trade_name": "Bluestone Electricals",
+      "registered_address": "45 Lake View, Sample Nagar, Testville 000004",
+      "entity_status": "Active",
+      "gstin": "29SYNTF0004P1ZJ",
+      "gst_status": "Active",
+      "udyam_number": "UDYAM-XX-00-0000004",
+      "udyam_status": "Active",
+      "shop_act_licence_no": "SA-TEST-0004",
+      "shop_act_valid_to": "2027-12-31",
+      "shop_act_status": "Active"
+    },
+    "SYNTF0005N": {
+      "pan": "SYNTF0005N",
+      "legal_name": "Copperleaf Sample Bakers",
+      "trade_name": "Copperleaf Sample Bakers",
+      "registered_address": "3 Oak Lane, Sample Nagar, Testville 000005",
+      "entity_status": "Active",
+      "gstin": "29SYNTF0005N1ZM",
+      "gst_status": "Active",
+      "udyam_number": "UDYAM-XX-00-0000005",
+      "udyam_status": "Active",
+      "shop_act_licence_no": "SA-TEST-0005",
+      "shop_act_valid_to": "2028-01-31",
+      "shop_act_status": "Active"
+    },
+    "SYNTF0006M": {
+      "pan": "SYNTF0006M",
+      "legal_name": "Harbor Sample Tailors",
+      "trade_name": "Harbor Tailors",
+      "registered_address": "9 Quay Street, Sample Nagar, Testville 000006",
+      "entity_status": "Active",
+      "gstin": "29SYNTF0006M1ZN",
+      "gst_status": "Active",
+      "udyam_number": "UDYAM-XX-00-0000006",
+      "udyam_status": "Active",
+      "shop_act_licence_no": "SA-TEST-0006",
+      "shop_act_valid_to": "2027-09-30",
+      "shop_act_status": "Active"
+    }
+  }
+}

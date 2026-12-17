@@ -1,0 +1,27 @@
+{
+  "document": "Shop Act licence and Partnership Deed (combined extract)",
+  "synthetic": true,
+  "shop_act_licence": {
+    "licence_no": "SA-TEST-0004",
+    "issuing_authority": "Testville Labour Office (synthetic)",
+    "valid_from": "2023-04-01",
+    "valid_to": "2027-12-31",
+    "status": "Active"
+  },
+  "partnership_deed": {
+    "firm_name": "Bluestone Sample Electricals",
+    "trade_name": "Bluestone Electricals",
+    "registered_office": "45 Lake View, Sample Nagar, Testville 000004",
+    "date_of_deed": "2017-07-20",
+    "partners": [
+      {
+        "name": "Test Partner Alpha",
+        "share_percent": 50
+      },
+      {
+        "name": "Test Partner Beta",
+        "share_percent": 50
+      }
+    ]
+  }
+}

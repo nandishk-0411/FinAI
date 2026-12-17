@@ -1,0 +1,27 @@
+{
+  "document": "Shop Act licence and Partnership Deed (combined extract)",
+  "synthetic": true,
+  "shop_act_licence": {
+    "licence_no": "SA-TEST-0003",
+    "issuing_authority": "Testville Labour Office (synthetic)",
+    "valid_from": "2023-04-01",
+    "valid_to": "2026-08-15",
+    "status": "Expired"
+  },
+  "partnership_deed": {
+    "firm_name": "Redfern Sample Crafts",
+    "trade_name": "Redfern Crafts",
+    "registered_office": "7 Hill Crest, Sample Nagar, Testville 000003",
+    "date_of_deed": "2020-02-10",
+    "partners": [
+      {
+        "name": "Test Partner Alpha",
+        "share_percent": 50
+      },
+      {
+        "name": "Test Partner Beta",
+        "share_percent": 50
+      }
+    ]
+  }
+}
