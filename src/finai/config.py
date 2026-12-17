@@ -2,6 +2,7 @@
 
 import os
 import secrets
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -46,9 +47,15 @@ class Settings:
         load_dotenv()
         e = os.environ.get
         demo = _flag("FINAI_DEMO_MODE")
-        # TODO(security-pass): a random per-process secret signs out every user on restart;
-        # production must set FINAI_JWT_SECRET from a secret manager.
+        # A random per-process secret signs everyone out on restart and breaks multi-worker runs.
         extra = {"jwt_secret": e("FINAI_JWT_SECRET")} if e("FINAI_JWT_SECRET") else {}
+        if not extra and not demo:
+            warnings.warn(
+                "FINAI_JWT_SECRET is not set: using a random per-process secret, so sessions end "
+                "on every restart and fail across workers. Set it from a secret manager.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         return cls(
             db_path=e("FINAI_DB_PATH", str(ROOT / "data" / "finai.db")),
             demo_mode=demo,

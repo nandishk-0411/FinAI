@@ -12,3 +12,7 @@ data/*.db
 data/*.db-journal
 web/dist/
 web/node_modules/
+data/uploads/
+data/*.sqlite*
+web/.env
+.claude/

@@ -8,9 +8,19 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Response, UploadFile
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from finai.agent1.cli import NoSupportedFiles
 from finai.agent1.ocr_reader import DoclingOcrBackend, OcrBackend
@@ -27,6 +37,7 @@ from finai.api.store import (
 )
 from finai.api.views import client_view, officer_summary, officer_view
 from finai.auth import AuthError, AuthService, Mailer, SqliteUserRepository, User, make_mailer
+from finai.auth.security import Throttle
 from finai.config import DEMO_BANNER, Settings
 from finai.db import Database
 from finai.forecast import TurnoverForecaster, forecast_packet, get_forecaster, series_name
@@ -82,9 +93,20 @@ class TotpDisableIn(BaseModel):
     code: str
 
 
+REASON_MIN = 10  # maker-checker rule; the UI enforces the same minimum
+
+
 class DecisionIn(BaseModel):
     decision: Literal["APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL"]
-    reason: str = Field(min_length=1, max_length=1000)
+    reason: str = Field(max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_long_enough(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < REASON_MIN:
+            raise ValueError(f"Give a reason of at least {REASON_MIN} characters.")
+        return v
 
 
 def _looks_real(name: str, data: bytes) -> bool:
@@ -192,7 +214,17 @@ def create_app(
     def auth_config():
         return {**auth.config(), "banner": DEMO_BANNER}
 
-    @app.post("/api/auth/register")
+    ip_hits = Throttle(30, 60)
+
+    def per_ip(
+        request: Request,
+    ) -> None:  # blunt cap on sign-up/sign-in/OTP traffic from one client
+        key = request.client.host if request.client else "unknown"
+        if ip_hits.blocked(key):
+            raise AuthError(429, "Too many requests. Slow down and try again shortly.")
+        ip_hits.hit(key)
+
+    @app.post("/api/auth/register", dependencies=[Depends(per_ip)])
     def register(b: RegisterIn):
         return auth.register(
             full_name=b.full_name,
@@ -204,15 +236,15 @@ def create_app(
             invite=b.invite_code,
         )
 
-    @app.post("/api/auth/login")
+    @app.post("/api/auth/login", dependencies=[Depends(per_ip)])
     def login(b: LoginIn):
         return auth.login(b.email, b.password)
 
-    @app.post("/api/auth/verify")
+    @app.post("/api/auth/verify", dependencies=[Depends(per_ip)])
     def verify(b: VerifyIn):
         return auth.verify(b.challenge, b.code)
 
-    @app.post("/api/auth/resend-otp")
+    @app.post("/api/auth/resend-otp", dependencies=[Depends(per_ip)])
     def resend(b: ChallengeIn):
         return auth.resend(b.challenge)
 

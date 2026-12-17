@@ -21,7 +21,7 @@ where = ["src"]
 
 [tool.ruff]
 line-length = 100
-extend-exclude = [".scratch"]
+extend-exclude = [".scratch", ".claude"]
 src = ["src", "tests"]
 
 [tool.ruff.lint]

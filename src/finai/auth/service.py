@@ -2,8 +2,9 @@
 
 Sign-in is a short state machine: the password check yields either a session token or an MFA
 challenge token listing the steps still owed (`email_otp`, then `totp`). Each `verify` call
-clears one step. TODO(security-pass): rate-limit register/login/verify/resend per IP and email,
-add CSRF and HTTPS-only cookie transport if tokens move out of the Authorization header.
+clears one step. Failed sign-ins are throttled per email (5 per 15 minutes) and every auth call
+per client IP (see the API layer). TODO(security-pass): add CSRF and HTTPS-only cookie transport
+if tokens move out of the Authorization header.
 """
 
 import hmac
@@ -19,6 +20,7 @@ from finai.config import Settings
 
 OTP_MINUTES, OTP_MAX_ATTEMPTS = 10, 5
 BAD_LOGIN = "Invalid email or password."
+LOGIN_FAILS, LOGIN_WINDOW_S = 5, 15 * 60
 
 
 def _clean(v: str | None, label: str, maxlen: int, required: bool = True) -> str | None:
@@ -33,6 +35,7 @@ def _clean(v: str | None, label: str, maxlen: int, required: bool = True) -> str
 class AuthService:
     def __init__(self, cfg: Settings, users: UserRepository, mailer: Mailer):
         self.cfg, self.users, self.mailer = cfg, users, mailer
+        self.fails = sec.Throttle(LOGIN_FAILS, LOGIN_WINDOW_S)
 
     def config(self) -> dict:
         return {
@@ -117,9 +120,14 @@ class AuthService:
         return self._next(u, ["email_otp"] if self.cfg.email_otp else [])
 
     def login(self, email: str, password: str) -> dict:
-        u = self.users.by_email((email or "").strip().lower())
+        key = (email or "").strip().lower()
+        if self.fails.blocked(key):
+            raise AuthError(429, "Too many failed sign-ins. Try again in 15 minutes.")
+        u = self.users.by_email(key)
         if not sec.verify_password(password or "", u.password_hash if u else None) or u is None:
+            self.fails.hit(key)
             raise AuthError(401, BAD_LOGIN)
+        self.fails.clear(key)
         need = (["email_otp"] if self.cfg.email_otp else []) + (["totp"] if u.totp_enabled else [])
         return self._next(u, need)
 
