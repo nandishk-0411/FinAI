@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -60,6 +61,12 @@ def create_app(
     decisions = decisions or MemoryDecisionStore()
     root = workspace or Path(tempfile.mkdtemp(prefix="finai-"))
     app = FastAPI(title="KYCBOT demo bridge")
+    app.add_middleware(  # the Vite dev/preview UI only; demo-grade, see ADR-0008
+        CORSMiddleware,
+        allow_origin_regex=r"^http://(127\.0\.0\.1|localhost):(5173|4173)$",
+        allow_methods=["GET", "POST"],
+        allow_headers=["X-Demo-Session", "Content-Type"],
+    )
 
     def who(x_demo_session: Annotated[str | None, Header()] = None) -> Identity:
         ident = auth.resolve(x_demo_session)
