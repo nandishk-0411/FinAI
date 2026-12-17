@@ -128,7 +128,7 @@ class RedactionLog(Strict):
 
 class SkippedFile(Strict):
     source_file: str
-    reason: Literal["UNSUPPORTED_EXTENSION", "UNPARSEABLE"]
+    reason: Literal["UNSUPPORTED_EXTENSION", "UNPARSEABLE", "OCR_UNAVAILABLE"]
 
 
 class SanitizedPacket(Strict):

@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from finai.agent1.extract import extract_packet
 from finai.agent1.ingest import Ingested, read_packet
+from finai.agent1.ocr_reader import OcrBackend
 from finai.agent1.redact import CATEGORIES, Detector, RedactionOutput, detect, redact_packet
 from finai.agent1.schema import SanitizedPacket
 from finai.agent1.synthetic import synthetic_client
@@ -46,7 +47,34 @@ def build_packet(
         return SanitizedPacket(status="NEEDS_ATTENTION", **parts)
 
 
-def main(argv=None, make_client=synthetic_client, detector: Detector = detect) -> int:
+class NoSupportedFiles(Exception):
+    pass
+
+
+_UNREAD = ("UNSUPPORTED_EXTENSION", "OCR_UNAVAILABLE")
+
+
+def run_agent1(
+    folder: Path,
+    make_client=synthetic_client,
+    detector: Detector = detect,
+    ocr: OcrBackend | None = None,
+) -> SanitizedPacket:
+    """Read, redact, extract. OCR text goes through the same redaction as any other text."""
+    ing = read_packet(folder, ocr)
+    if not ing.files and all(r in _UNREAD for _, r in ing.skipped):
+        raise NoSupportedFiles
+    red = redact_packet(ing.lines(), detector=detector)
+    docs = extract_packet(ing, red, make_client(ing))
+    return build_packet(folder.resolve().name, ing, red, docs)
+
+
+def main(
+    argv=None,
+    make_client=synthetic_client,
+    detector: Detector = detect,
+    ocr: OcrBackend | None = None,
+) -> int:
     ap = argparse.ArgumentParser(prog="python -m finai.agent1")
     ap.add_argument("packet_dir", type=Path)
     ap.add_argument("--out", type=Path)
@@ -62,14 +90,11 @@ def main(argv=None, make_client=synthetic_client, detector: Detector = detect) -
         print("error: refusing to write under data/", file=sys.stderr)
         return 2
     try:
-        ing = read_packet(folder)
-        if not ing.files and all(r == "UNSUPPORTED_EXTENSION" for _, r in ing.skipped):
-            print("error: no supported files", file=sys.stderr)
-            return 2
-        red = redact_packet(ing.lines(), detector=detector)
-        docs = extract_packet(ing, red, make_client(ing))
-        packet = build_packet(packet_id, ing, red, docs)
+        packet = run_agent1(folder, make_client, detector, ocr)
         data = (packet.model_dump_json(indent=2) + "\n").encode()
+    except NoSupportedFiles:
+        print("error: no supported files", file=sys.stderr)
+        return 2
     except Exception as e:  # never print e: it could carry document text
         print(f"error: {type(e).__name__}", file=sys.stderr)
         return 3

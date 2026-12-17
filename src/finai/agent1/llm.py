@@ -9,7 +9,7 @@ EXPECTED_FIELDS: dict[str, tuple[str, ...]] = {
     "UDYAM": ("trade_name", "pan", "udyam_number", "business_address"),
     "SHOP_ACT_LICENCE": ("issue_date", "expiry_date"),
     "PARTNERSHIP_DEED": ("legal_name", "trade_name", "business_address", "authorized_signatories"),
-    "UTILITY_BILL": ("business_address", "issue_date"),
+    "UTILITY_BILL": ("trade_name", "business_address", "issue_date"),
     "UNKNOWN": (),
 }
 

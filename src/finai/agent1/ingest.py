@@ -7,7 +7,8 @@ from typing import Any
 
 from pypdf import PdfReader
 
-from finai.agent1.constants import NON_PRINTABLE_MAX_RATIO
+from finai.agent1.constants import LEGIBILITY_MIN, NON_PRINTABLE_MAX_RATIO
+from finai.agent1.ocr_reader import IMAGE_SUFFIXES, OcrBackend, OcrPage, OcrUnavailable
 
 MISSING = object()
 
@@ -87,30 +88,62 @@ def _read_json(f: Path) -> RawFile:
     return RawFile("json", [RawPage(1, _dump(root), _unreadable(_dump(root), _marked(root)))], root)
 
 
-def _read_pdf(f: Path) -> RawFile:
+def _ocr_file(ocr_pages: list[OcrPage]) -> RawFile:
+    if not ocr_pages:
+        raise ValueError("no pages")
+    return RawFile(
+        "text",
+        [
+            RawPage(
+                n,
+                p.lines,
+                _unreadable(p.lines)
+                or (p.confidence is not None and p.confidence < LEGIBILITY_MIN),
+            )
+            for n, p in enumerate(ocr_pages, 1)
+        ],
+    )
+
+
+def _read_pdf(f: Path, ocr: OcrBackend | None = None) -> RawFile:
     pages = []
     for n, p in enumerate(PdfReader(f).pages, 1):
         lines = (p.extract_text() or "").splitlines()
         pages.append(RawPage(n, lines, _unreadable(lines)))
     if not pages:
         raise ValueError("no pages")
+    # image-only PDF: OCR it if a backend is set; without one the pages stay UNREADABLE
+    if ocr is not None and all(not "".join(p.lines).strip() for p in pages):
+        try:
+            return _ocr_file(ocr.read(f))
+        except OcrUnavailable:
+            pass
     return RawFile("text", pages)
 
 
-_READERS = {".txt": _read_txt, ".json": _read_json, ".pdf": _read_pdf}
+_READERS = {".txt": _read_txt, ".json": _read_json}
 
 
-def read_packet(folder: Path) -> Ingested:
+def read_packet(folder: Path, ocr: OcrBackend | None = None) -> Ingested:
+    """`ocr=None` keeps the reader text-only: images are then an unsupported extension."""
     out = Ingested()
     for f in sorted(folder.iterdir()):
         if f.name.startswith(".") or not f.is_file():
             continue
-        reader = _READERS.get(f.suffix.lower())
+        suffix = f.suffix.lower()
+        if suffix == ".pdf":
+            reader = lambda p: _read_pdf(p, ocr)  # noqa: E731
+        elif suffix in IMAGE_SUFFIXES and ocr is not None:
+            reader = lambda p: _ocr_file(ocr.read(p))  # noqa: E731
+        else:
+            reader = _READERS.get(suffix)
         if reader is None:
             out.skipped.append((f.name, "UNSUPPORTED_EXTENSION"))
             continue
         try:
             out.files[f.name] = reader(f)
+        except OcrUnavailable:
+            out.skipped.append((f.name, "OCR_UNAVAILABLE"))
         except Exception:  # any read or parse failure is UNPARSEABLE, never a crash
             out.skipped.append((f.name, "UNPARSEABLE"))
     return out

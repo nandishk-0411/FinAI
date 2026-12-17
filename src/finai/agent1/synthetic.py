@@ -56,7 +56,11 @@ RECIPES = {
         (
             "UTILITY_BILL",
             "",
-            {"business_address": "{b}/service_address", "issue_date": "{b}/bill_date"},
+            {
+                "trade_name": "{b}/consumer_name",
+                "business_address": "{b}/service_address",
+                "issue_date": "{b}/bill_date",
+            },
         )
     ],
 }

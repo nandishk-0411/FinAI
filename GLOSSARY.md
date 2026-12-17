@@ -83,3 +83,11 @@ _Avoid_: Warning, partial
 **Agent 1 / Agent 2**:
 Agent 1 reads and protects; Agent 2 judges. Agent 1 reports what documents say, Agent 2 decides whether they agree and are valid.
 _Avoid_: Extractor / checker as role names
+
+## Verification and brief (Agents 2 and 3)
+
+**Ledger**: Agent 2's `verification_ledger.json`: Findings with rule ids, statuses (PASS, SOFT_FLAG, UNVERIFIED_TIMEOUT, MISSING_OR_UNVERIFIED, HARD_FAIL) and carried-forward Citations. Byte-deterministic; no timestamp.
+
+**HARD_FAIL**: a compliance red line (expired licence, bad PAN or GSTIN format or checksum, GSTIN/PAN mismatch, Cancelled registry status). Neither Agent 3 nor the UI can override it.
+
+**Case brief**: Agent 3's `case_brief.json`: reconciliation findings, a cited officer brief and a client checklist. It never approves an applicant.
