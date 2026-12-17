@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KYCBOT demo</title>
+<style>
+:root{--ink:#1d2433;--mut:#5c6578;--line:#d9dde6;--bg:#f6f7fa;--acc:#1f4fd8;--bad:#b42318;--warn:#b54708;--ok:#067647}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+.banner{background:#fff4e5;color:var(--warn);padding:8px 16px;font-size:13px;border-bottom:1px solid #f5d9b0}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;background:#fff;border-bottom:1px solid var(--line)}
+main{max-width:980px;margin:24px auto;padding:0 16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:16px}
+h1,h2,h3{margin:0 0 12px}button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer}
+button.alt{background:#fff;color:var(--acc)}input[type=text],textarea,select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;width:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);font-size:14px}
+.pill{padding:2px 8px;border-radius:99px;font-size:12px;background:#eef0f5}.HARD_FAIL{background:#fee4e2;color:var(--bad)}.PASS,.APPROVED{background:#d1fadf;color:var(--ok)}
+.SOFT_FLAG,.ACTION_NEEDED,.MISSING_OR_UNVERIFIED,.UNVERIFIED_TIMEOUT{background:#fef0c7;color:var(--warn)}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.step{padding:6px 10px;border-radius:8px;background:#eef0f5;font-size:13px}.step.done{background:#d1fadf;color:var(--ok)}
+.err{color:var(--bad);margin-top:8px}.mut{color:var(--mut)}.hide{display:none}
+</style></head><body>
+<div class="banner" id="banner">DEMO ONLY: upload synthetic documents only.</div>
+<header><strong>KYCBOT</strong><div class="row"><span id="who" class="mut"></span><button class="alt hide" id="out">Log out</button></div></header>
+<main>
+<section id="login" class="card">
+  <h2>Log in to start</h2>
+  <p class="mut">Demo access only. Pick a demo role or type a demo id. Uploading and checking unlock after login.</p>
+  <div class="row"><button data-id="CLIENT-DEMO-01">Client (CLIENT-DEMO-01)</button><button data-id="OFFICER-DEMO-01">Branch officer (OFFICER-DEMO-01)</button></div>
+  <div class="row" style="margin-top:12px"><input type="text" id="did" placeholder="e.g. CLIENT-DEMO-02" style="max-width:300px"><button class="alt" id="go">Log in</button></div>
+  <div class="err" id="lerr"></div>
+</section>
+
+<section id="client" class="hide">
+  <div class="card"><h2>Upload your documents</h2>
+    <input type="file" id="files" multiple accept=".pdf,.png,.jpg,.jpeg,.txt,.json"><br><br>
+    <label><input type="checkbox" id="ack"> I confirm these are synthetic demo documents, not real KYC data.</label><br><br>
+    <button id="up">Upload and check</button><div class="err" id="uerr"></div></div>
+  <div class="card hide" id="cres"></div>
+</section>
+
+<section id="officer" class="hide">
+  <div class="card"><div class="row" style="justify-content:space-between"><h2>Packets</h2><button class="alt" id="ref">Refresh</button></div>
+    <table><thead><tr><th>Packet</th><th>Owner</th><th>Verdict</th><th>Intake</th><th>Decision</th></tr></thead><tbody id="plist"></tbody></table>
+    <p class="mut" id="empty">No packets yet. Clients upload from their own login.</p></div>
+  <div class="card hide" id="odet"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let sid=sessionStorage.getItem('sid'),role=sessionStorage.getItem('role'),lastPid=null;
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const pill=s=>el('span',s,'pill '+s);
+async function api(path,opt={}){opt.headers={...(opt.headers||{}),'X-Demo-Session':sid};const r=await fetch(path,opt);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'Request failed ('+r.status+')');return j}
+function show(){const on=!!sid;$('login').classList.toggle('hide',on);$('client').classList.toggle('hide',!(on&&role==='client'));$('officer').classList.toggle('hide',!(on&&role==='officer'));$('out').classList.toggle('hide',!on);$('who').textContent=on?role+' · '+sid:'';if(on&&role==='officer')loadList()}
+async function login(id){$('lerr').textContent='';try{const r=await fetch('/api/auth/dev-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({demo_id:id})});const j=await r.json();if(!r.ok)throw new Error(j.detail);sid=j.session_label;role=j.role;sessionStorage.setItem('sid',sid);sessionStorage.setItem('role',role);$('banner').textContent=j.banner;show()}catch(e){$('lerr').textContent=e.message}}
+document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>login(b.dataset.id));$('go').onclick=()=>login($('did').value.trim());
+$('out').onclick=()=>{sessionStorage.clear();sid=role=null;$('cres').classList.add('hide');$('odet').classList.add('hide');show()};
+
+function renderClient(v){const c=$('cres');c.replaceChildren(el('h2','Your application: '),);c.firstChild.append(pill(v.status));
+ const st=el('div',null,'steps');v.tracker.forEach(s=>st.append(el('div',(s.done?'✓ ':'')+s.step,'step'+(s.done?' done':''))));c.append(st,el('p',v.message));
+ if(v.actions.length){const ul=el('ul');v.actions.forEach(a=>ul.append(el('li',a)));c.append(ul)}
+ const b=el('button','Refresh status','alt');b.onclick=async()=>renderClient(await api('/api/client/packets/'+v.packet_id));c.append(b);c.classList.remove('hide')}
+$('up').onclick=async()=>{$('uerr').textContent='';const fs=$('files').files;if(!fs.length){$('uerr').textContent='Choose at least one file.';return}
+ const fd=new FormData();for(const f of fs)fd.append('files',f);fd.append('demo_ack',$('ack').checked);fd.append('eval_date',new Date().toISOString().slice(0,10));
+ $('up').disabled=true;try{renderClient(await api('/api/packets/upload',{method:'POST',body:fd}))}catch(e){$('uerr').textContent=e.message}$('up').disabled=false};
+
+async function loadList(){const rows=await api('/api/officer/packets');const tb=$('plist');tb.replaceChildren();$('empty').classList.toggle('hide',rows.length>0);
+ rows.forEach(r=>{const tr=el('tr');tr.style.cursor='pointer';const td=x=>{const d=el('td');d.append(x);tr.append(d)};td(el('span',r.packet_id));td(el('span',r.owner));td(pill(r.overall));td(pill(r.packet_status));td(el('span',r.latest_decision||'—'));tr.onclick=()=>detail(r.packet_id);tb.append(tr)})}
+$('ref').onclick=loadList;
+function table(head,rows){const t=el('table'),h=el('tr');head.forEach(x=>h.append(el('th',x)));t.append(h);rows.forEach(r=>{const tr=el('tr');r.forEach(x=>{const d=el('td');d.append(x instanceof Node?x:document.createTextNode(x));tr.append(d)});t.append(tr)});return t}
+async function detail(pid){lastPid=pid;const d=await api('/api/officer/packets/'+pid),c=$('odet');c.replaceChildren(el('h2',pid+' '));c.firstChild.append(pill(d.overall));
+ c.append(el('h3','Compliance ledger'),table(['ID','Rule','Status','Finding'],d.ledger.findings.filter(f=>f.status!=='PASS').map(f=>[f.id,f.rule_id,pill(f.status),f.message])),
+  el('p',d.ledger.findings.filter(f=>f.status==='PASS').length+' checks passed.','mut'));
+ c.append(el('h3','Case brief'),table(['Claim','Cites'],d.case_brief.officer_brief.map(x=>[x.text,[...x.refs,...x.citations.map(k=>k.source_file+' p'+k.page)].join(', ')])));
+ if(d.case_brief.reconciliation.length)c.append(el('h3','Cross-document checks'),table(['ID','Rule','Status','Result'],d.case_brief.reconciliation.map(f=>[f.id,f.rule_id,pill(f.status),f.message])));
+ const n=d.pii_log.counts;c.append(el('h3','PII log (counts only)'),el('p','Aadhaar '+n.aadhaar+' · phone '+n.phone+' · email '+n.email+' · other PAN '+n.non_business_pan+' · pre-masked '+d.pii_log.pre_masked));
+ const docs=[];d.documents.forEach(x=>Object.entries(x.fields).forEach(([k,f])=>docs.push([x.type,k,f.status,f.value==null?'':[].concat(f.value).join(', '),f.citation?(f.citation.json_pointer||'line '+f.citation.line):''])));
+ c.append(el('h3','Extracted fields'),table(['Document','Field','Status','Value','Cited at'],docs));
+ c.append(el('h3','Client checklist'));const ul=el('ul');d.case_brief.client_checklist.items.forEach(i=>ul.append(el('li',i.text)));c.append(ul);
+ c.append(el('h3','Your decision'));const sel=el('select');['APPROVE','REQUEST_RESCAN','ESCALATE_HARD_FAIL'].forEach(o=>sel.append(new Option(o,o)));
+ const why=el('textarea');why.placeholder='Reason (required)';why.rows=2;const go=el('button','Record decision'),er=el('div',null,'err');
+ go.onclick=async()=>{er.textContent='';try{await api('/api/officer/packets/'+pid+'/decision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision:sel.value,reason:why.value})});await loadList();detail(pid)}catch(e){er.textContent=e.message}};
+ c.append(sel,why,go,er);
+ if(d.decisions.length)c.append(el('h3','Decision log'),table(['#','Decision','Reason','By'],d.decisions.map(x=>[x.seq,x.decision,x.reason,x.officer])));
+ c.classList.remove('hide');c.scrollIntoView()}
+show();
+</script></body></html>

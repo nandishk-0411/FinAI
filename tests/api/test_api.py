@@ -119,3 +119,9 @@ def test_decisions(client):
     assert client.get(f"/api/client/packets/{good}", headers=C).json()["status"] == "APPROVED"
     log = client.get(f"/api/officer/packets/{bad}", headers=O).json()["decisions"]
     assert [d["decision"] for d in log] == ["ESCALATE_HARD_FAIL"]
+
+
+def test_home_page_starts_at_login(client):
+    r = client.get("/")
+    assert r.status_code == 200 and 'id="login"' in r.text
+    assert 'id="client" class="hide"' in r.text and 'id="officer" class="hide"' in r.text

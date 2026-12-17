@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from finai.agent1.ocr_reader import DoclingOcrBackend, OcrBackend
@@ -79,6 +80,10 @@ def create_app(
         if rec is None:
             raise HTTPException(404, "Unknown packet.")
         return rec
+
+    @app.get("/", response_class=HTMLResponse)
+    def home():
+        return (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
 
     @app.post("/api/auth/dev-login")
     def dev_login(body: LoginIn):  # TODO(security-pass): real authentication
