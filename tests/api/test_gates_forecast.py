@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from apihelp import make_settings, with_users
 from fastapi.testclient import TestClient
 
 from finai.agent1.ocr_reader import OcrPage
@@ -8,9 +9,6 @@ from finai.api.app import create_app
 from finai.api.seed import NAMES
 from finai.forecast import SeasonalNaiveBand, forecast_packet
 from finai.gates import GateError, output_gate, pii_guard
-
-C = {"X-Demo-Session": "CLIENT-DEMO-01"}
-O = {"X-Demo-Session": "OFFICER-DEMO-01"}  # noqa: E741
 
 
 class FakeOcr:
@@ -20,11 +18,13 @@ class FakeOcr:
 
 @pytest.fixture(scope="module")
 def seeded(tmp_path_factory):
-    return TestClient(create_app(workspace=tmp_path_factory.mktemp("w"), ocr=FakeOcr(), seed=True))
+    w = tmp_path_factory.mktemp("w")
+    app = create_app(settings=make_settings(w), workspace=w, ocr=FakeOcr(), seed=True)
+    return with_users(TestClient(app))
 
 
 def test_seed_loads_all_six_with_names(seeded):
-    rows = seeded.get("/api/officer/packets", headers=O).json()
+    rows = seeded.get("/api/officer/packets", headers=seeded.O).json()
     assert {r["name"] for r in rows} == set(NAMES.values())
     assert {r["overall"] for r in rows} >= {
         "SOFT_FLAG",
@@ -33,13 +33,14 @@ def test_seed_loads_all_six_with_names(seeded):
 
 
 def test_no_seed_by_default(tmp_path):
-    c = TestClient(create_app(workspace=tmp_path, ocr=FakeOcr()))
-    assert c.get("/api/officer/packets", headers=O).json() == []
+    app = create_app(settings=make_settings(tmp_path), workspace=tmp_path, ocr=FakeOcr())
+    c = with_users(TestClient(app))
+    assert c.get("/api/officer/packets", headers=c.O).json() == []
 
 
 def test_gate_does_not_withhold_clean_fixtures(seeded):
-    for r in seeded.get("/api/officer/packets", headers=O).json():
-        body = seeded.get(f"/api/officer/packets/{r['packet_id']}", headers=O).text
+    for r in seeded.get("/api/officer/packets", headers=seeded.O).json():
+        body = seeded.get(f"/api/officer/packets/{r['packet_id']}", headers=seeded.O).text
         assert "WITHHELD" not in body, r["packet_id"]
 
 
@@ -67,7 +68,14 @@ def test_officer_payload_leak_is_withheld(tmp_path, caplog):
     from finai.api.store import MemoryPacketStore
 
     store = MemoryPacketStore()
-    c = TestClient(create_app(workspace=tmp_path, ocr=FakeOcr(), seed=True, packets=store))
+    app = create_app(
+        settings=make_settings(tmp_path),
+        workspace=tmp_path,
+        ocr=FakeOcr(),
+        seed=True,
+        packets=store,
+    )
+    c = with_users(TestClient(app))
     rec = store.get("packet_01_clean")
     brief = rec.result.brief
     rec.result.brief = brief.model_copy(
@@ -80,7 +88,7 @@ def test_officer_payload_leak_is_withheld(tmp_path, caplog):
             ],
         }
     )
-    body = c.get("/api/officer/packets/packet_01_clean", headers=O).text
+    body = c.get("/api/officer/packets/packet_01_clean", headers=c.O).text
     assert "WITHHELD" in body
     assert not any(v in body + caplog.text for v in ("9876543210", "2345 6789", "a@b.in"))
 
@@ -89,19 +97,26 @@ def test_client_payload_leak_is_withheld(tmp_path):
     from finai.api.store import MemoryPacketStore
 
     store = MemoryPacketStore()
-    c = TestClient(create_app(workspace=tmp_path, ocr=FakeOcr(), seed=True, packets=store))
+    app = create_app(
+        settings=make_settings(tmp_path),
+        workspace=tmp_path,
+        ocr=FakeOcr(),
+        seed=True,
+        packets=store,
+    )
+    c = with_users(TestClient(app))
     rec = store.get("packet_01_clean")
-    rec.owner = "CLIENT-DEMO-01"
+    rec.owner = c.get("/api/profile", headers=c.C).json()["id"]
     cl = rec.result.brief.client_checklist.model_copy(update={"message": "Ring 9876543210"})
     rec.result.brief = rec.result.brief.model_copy(update={"client_checklist": cl})
-    r = c.get("/api/client/packets/packet_01_clean", headers=C)
+    r = c.get("/api/client/packets/packet_01_clean", headers=c.C)
     assert "9876543210" not in r.text and "WITHHELD" in r.text
 
 
 def test_citation_returns_redacted_snippet(seeded):
     r = seeded.get(
         "/api/officer/packets/packet_06_pii_and_unreadable/citation",
-        headers=O,
+        headers=seeded.O,
         params={"source_file": "pan_extract.json", "page": 1, "json_pointer": "/pan"},
     )
     assert r.status_code == 200
@@ -113,7 +128,7 @@ def test_citation_masks_personal_identifiers(seeded):
     for f in sorted((Path(__file__).parents[2] / "data/synthetic_packets" / pk).iterdir()):
         r = seeded.get(
             f"/api/officer/packets/{pk}/citation",
-            headers=O,
+            headers=seeded.O,
             params={"source_file": f.name, "page": 1, "line": 3},
         )
         if r.status_code == 200:
@@ -126,7 +141,9 @@ def test_citation_masks_personal_identifiers(seeded):
 )
 def test_citation_blocks_traversal(seeded, name):
     r = seeded.get(
-        "/api/officer/packets/packet_01_clean/citation", headers=O, params={"source_file": name}
+        "/api/officer/packets/packet_01_clean/citation",
+        headers=seeded.O,
+        params={"source_file": name},
     )
     assert r.status_code == 422
 
@@ -134,29 +151,32 @@ def test_citation_blocks_traversal(seeded, name):
 def test_citation_requires_officer(seeded):
     r = seeded.get(
         "/api/officer/packets/packet_01_clean/citation",
-        headers=C,
+        headers=seeded.C,
         params={"source_file": "pan_extract.json"},
     )
     assert r.status_code == 403
 
 
 def test_forecast_endpoint_labels_baseline(seeded):
-    r = seeded.get("/api/officer/packets/packet_04_bad_gstin_checksum/forecast", headers=O).json()
+    r = seeded.get(
+        "/api/officer/packets/packet_04_bad_gstin_checksum/forecast", headers=seeded.O
+    ).json()
     assert r["method"] == "baseline_fallback" and "not installed" in r["method_label"]
     assert r["flagged_months"] == ["2026-09"]
     assert (
-        seeded.get("/api/officer/packets/packet_01_clean/forecast", headers=O).json()[
+        seeded.get("/api/officer/packets/packet_01_clean/forecast", headers=seeded.O).json()[
             "flagged_months"
         ]
         == []
     )
-    assert len(seeded.get("/api/officer/forecasts", headers=O).json()) == 6
+    assert len(seeded.get("/api/officer/forecasts", headers=seeded.O).json()) == 6
 
 
 def test_forecast_unknown_series_is_404(tmp_path):
-    c = TestClient(create_app(workspace=tmp_path, ocr=FakeOcr()))
+    app = create_app(settings=make_settings(tmp_path), workspace=tmp_path, ocr=FakeOcr())
+    c = with_users(TestClient(app))
     assert forecast_packet("PKT-none", SeasonalNaiveBand()) is None
-    assert c.get("/api/officer/packets/PKT-none/forecast", headers=O).status_code == 404
+    assert c.get("/api/officer/packets/PKT-none/forecast", headers=c.O).status_code == 404
 
 
 def test_baseline_needs_24_months():

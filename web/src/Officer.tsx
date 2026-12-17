@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Copy, FileText, Gavel, ShieldCheck, Upload } from "lucide-react";
+import { AlertTriangle, Copy, FileText, Gavel, ShieldCheck } from "lucide-react";
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, ApiError, OfflineError, type Cite, type Doc, type Finding, type Forecast, type OfficerView, type Session, type Snippet, type Summary } from "./api";
 import { Drawer, Status, where } from "./ui";
-import Shell from "./Shell";
-import { useEntrance } from "./anim";
+import type { View } from "./Layout";
 
 const DOC_LABEL: Record<string, string> = {
   PAN: "PAN", GST_CERTIFICATE: "GST", UDYAM: "Udyam", SHOP_ACT_LICENCE: "Shop Act",
@@ -20,10 +19,10 @@ function SnippetView({ s, id, c }: { s: Session; id: string; c: Cite }) {
   useEffect(() => { api.citation(s, id, c).then(setSn).catch((x) => setE(x instanceof ApiError ? x.message : "Snippet unavailable.")); }, [s, id, c]);
   return (
     <div style={{ marginBottom: 14 }}>
-      <code style={{ color: "#cfd8ff" }}>{where(c)}</code>
+      <code style={{ color: "var(--primary)" }}>{where(c)}</code>
       {e && <p className="t2" style={{ fontSize: 13 }}>{e}</p>}
-      {sn && <pre style={{ margin: "8px 0 0", padding: 10, borderRadius: 10, background: "var(--glass)", fontSize: 12, overflowX: "auto" }}>{sn.excerpt.map((l) => (
-        <div key={l.n} style={{ background: l.cited ? "rgba(47,107,255,.2)" : "none" }}>{String(l.n).padStart(3)}  {l.text}</div>))}</pre>}
+      {sn && <pre style={{ margin: "8px 0 0", padding: 10, borderRadius: 10, background: "#F1F5F9", fontSize: 12, overflowX: "auto" }}>{sn.excerpt.map((l) => (
+        <div key={l.n} style={{ background: l.cited ? "#DBEAFE" : "none" }}>{String(l.n).padStart(3)}  {l.text}</div>))}</pre>}
       {sn && <p className="t3" style={{ fontSize: 11, margin: "4px 0 0" }}>{sn.note}</p>}
     </div>
   );
@@ -43,16 +42,16 @@ function ForecastChart({ s, id }: { s: Session; id: string }) {
         <div style={{ height: 240 }} role="img" aria-label={`Monthly sales with 80% range. Flagged months: ${fc.flagged_months.join(", ") || "none"}.`}>
           <ResponsiveContainer>
             <ComposedChart data={fc.points} margin={{ left: 0, right: 8 }}>
-              <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#5a4cf5" stopOpacity={0.55} /><stop offset="1" stopColor="#2f6bff" stopOpacity={0.2} /></linearGradient></defs>
-              <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
-              <XAxis dataKey="month" stroke="#8c8c8c" tick={{ fontSize: 11 }} interval={2} /><YAxis stroke="#8c8c8c" tick={{ fontSize: 12 }} />
-              <Tooltip contentStyle={{ background: "#1d1d1d", border: "1px solid #333" }} />
+              <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#1D4ED8" stopOpacity={0.35} /><stop offset="1" stopColor="#1D4ED8" stopOpacity={0.12} /></linearGradient></defs>
+              <CartesianGrid stroke="#E2E8F0" vertical={false} />
+              <XAxis dataKey="month" stroke="#64748B" tick={{ fontSize: 11 }} interval={2} /><YAxis stroke="#64748B" tick={{ fontSize: 12 }} />
+              <Tooltip contentStyle={{ background: "#fff", border: "1px solid #E2E8F0" }} />
               <Area dataKey="lo" stackId="b" stroke="none" fill="transparent" isAnimationActive={false} name="Range floor" />
               <Area dataKey="band" stackId="b" stroke="none" fill="url(#g)" isAnimationActive={false} name="80% band" />
-              <Line dataKey="expected" stroke="#9db8ff" strokeDasharray="4 3" dot={false} isAnimationActive={false} name="Expected" />
-              <Line dataKey="actual" stroke="#fff" strokeWidth={2} isAnimationActive={false} name="Actual"
+              <Line dataKey="expected" stroke="#1D4ED8" strokeDasharray="4 3" dot={false} isAnimationActive={false} name="Expected" />
+              <Line dataKey="actual" stroke="#0F172A" strokeWidth={2} isAnimationActive={false} name="Actual"
                 dot={(p: { cx?: number; cy?: number; payload: { flag: string | null } }) => p.payload.flag
-                  ? <circle key={`${p.cx}-${p.cy}`} cx={p.cx} cy={p.cy} r={6} fill="#5a4cf5" stroke="#fff" strokeWidth={2} />
+                  ? <circle key={`${p.cx}-${p.cy}`} cx={p.cx} cy={p.cy} r={6} fill="#BE123C" stroke="#fff" strokeWidth={2} />
                   : <circle key={`${p.cx}-${p.cy}`} cx={p.cx} cy={p.cy} r={0} />} />
             </ComposedChart>
           </ResponsiveContainer>
@@ -70,32 +69,19 @@ function ForecastChart({ s, id }: { s: Session; id: string }) {
 const err = (x: unknown) => (x instanceof OfflineError ? "Service offline." : x instanceof ApiError ? x.message : "Something went wrong.");
 const title = (r: string) => r.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
-export default function Officer({ s, offline, onLogout }: { s: Session; offline: boolean; onLogout: () => void }) {
-  const ref = useEntrance("officer");
-  const [tab, setTab] = useState("overview");
+export default function Officer({ s, offline, tab, setView }: { s: Session; offline: boolean; tab: "overview" | "workbench"; setView: (v: View) => void }) {
+  const setTab = (t: string) => setView(t === "workbench" ? "workbench" : "home");
   const [list, setList] = useState<Summary[]>([]);
   const [sel, setSel] = useState<string | null>(null);
   const [pkt, setPkt] = useState<OfficerView | null>(null);
   const [msg, setMsg] = useState("");
   const [filter, setFilter] = useState("ALL");
-  const [over, setOver] = useState(false);
-  const [ack, setAck] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [cite, setCite] = useState<{ title: string; items: Cite[]; finding?: Finding } | null>(null);
 
   const refresh = useCallback(() => api.officerList(s).then(setList).catch((x) => setMsg(err(x))), [s]);
   const open = useCallback((id: string) => api.officerPacket(s, id).then(setPkt).catch((x) => setMsg(err(x))), [s]);
-  useEffect(() => { if (!offline) refresh(); }, [refresh, offline]);
+  useEffect(() => { if (!offline) refresh(); }, [refresh, offline, tab]);
   useEffect(() => { if (sel) open(sel); }, [sel, open]);
-
-  async function drop(files: File[]) {
-    if (!files.length) return;
-    setMsg(""); setBusy(true);
-    try {
-      const v = await api.upload(s, files);
-      await refresh(); setSel(v.packet_id); setTab("workbench");
-    } catch (x) { setMsg(err(x)); } finally { setBusy(false); }
-  }
 
   const rows = list.filter((r) => filter === "ALL" || r.overall === filter);
   const kpi = useMemo(() => [
@@ -104,28 +90,13 @@ export default function Officer({ s, offline, onLogout }: { s: Session; offline:
   ], [list]);
 
   return (
-    <Shell entranceRef={ref} view={tab === "overview" ? "Overview" : "Workbench"} offline={offline}
-      tabs={[{ id: "workbench", label: "Workbench" }, { id: "overview", label: "Overview" }]} tab={tab} onTab={setTab}
-      agents={offline ? 0 : 3} agentLabel="AI Agents Active" initials="BO" onLogout={onLogout}>
+    <>
       <div className="ogrid">
         <div className="err" role="alert">{msg}</div>
         {tab === "overview" ? (
           <>
-            <div className="kpis">{kpi.map(([k, v]) => <div key={k as string} className="card" data-a="settle"><span className="t2" style={{ fontSize: 13 }}>{k}</span><div className="kpi"><b>{v}</b></div></div>)}</div>
-            <div className={`dropzone ${over ? "over" : ""}`} data-a="settle"
-              onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
-              onDrop={(e) => { e.preventDefault(); setOver(false); if (ack) drop(Array.from(e.dataTransfer.files)); else setMsg("Tick the synthetic-files box first."); }}>
-              <Upload size={20} aria-hidden="true" />
-              <p style={{ margin: "6px 0" }}>{busy ? "Running agents…" : "Drop a packet's files here, or"}</p>
-              <label className="btn" style={{ cursor: "pointer" }}>Choose files
-                <input type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.json,.txt" disabled={!ack || busy}
-                  onChange={(e) => { drop(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
-              </label>
-              <label className="t2" style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 10, fontSize: 13 }}>
-                <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> These are synthetic demo files only.
-              </label>
-            </div>
-            <section className="card" data-a="settle">
+            <div className="kpis">{kpi.map(([k, v]) => <div key={k as string} className="card"><span className="t2" style={{ fontSize: 13 }}>{k}</span><div className="kpi"><b>{v}</b></div></div>)}</div>
+            <section className="card">
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <h2>Packet queue</h2>
                 <label className="t2" style={{ fontSize: 13 }}>Filter{" "}
@@ -145,14 +116,14 @@ export default function Officer({ s, offline, onLogout }: { s: Session; offline:
                       <td><button className="btn" style={{ minHeight: 32 }} onClick={() => { setSel(r.packet_id); setTab("workbench"); }}>Open</button></td>
                     </tr>
                   ))}
-                  {!rows.length && <tr><td colSpan={6} className="t2">No packets yet. Upload a packet to run the agents.</td></tr>}
+                  {!rows.length && <tr><td colSpan={6} className="t2">No packets yet. Client uploads appear here after the agents run.</td></tr>}
                 </tbody>
               </table></div>
             </section>
           </>
         ) : !pkt ? (
-          <div className="card" data-a="settle"><p className="t2" style={{ margin: 0 }}>Select a packet from the Overview queue to open it here.</p>
-            <button className="btn" style={{ marginTop: 10 }} onClick={() => setTab("overview")}>Go to Overview</button></div>
+          <div className="card"><p className="t2" style={{ margin: 0 }}>Select a packet from the Packet queue to open it here.</p>
+            <button className="btn" style={{ marginTop: 10 }} onClick={() => setTab("overview")}>Go to Packet queue</button></div>
         ) : (
           <Workbench key={pkt.packet_id} s={s} pkt={pkt} reload={() => { open(pkt.packet_id); refresh(); }} setCite={setCite} />
         )}
@@ -163,7 +134,7 @@ export default function Officer({ s, offline, onLogout }: { s: Session; offline:
           {cite.items.length ? cite.items.map((c, i) => <SnippetView key={i} s={s} id={pkt!.packet_id} c={c} />) : <p className="t2">Packet-level finding: no single source location.</p>}
         </Drawer>
       )}
-    </Shell>
+    </>
   );
 }
 
@@ -193,7 +164,7 @@ function Workbench({ s, pkt, reload, setCite }: { s: Session; pkt: OfficerView; 
 
   return (
     <>
-      <div className="card" data-a="settle" style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+      <div className="card" style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <div><code>{pkt.packet_id}</code> <Status v={pkt.overall} />{" "}
           <span className="t2" style={{ fontSize: 13 }}>{pkt.packet_status === "COMPLETE" ? "Intake complete. A verdict covers the named checks only." : "Needs attention: this packet is not clean."}</span></div>
         <div className="seg" role="group" aria-label="Workbench panel">
@@ -201,17 +172,17 @@ function Workbench({ s, pkt, reload, setCite }: { s: Session; pkt: OfficerView; 
         </div>
       </div>
       {panel === "inspector" && <>
-      <section className="card" data-a="settle" aria-label="PII Shield">
+      <section className="card" aria-label="PII Shield">
         <h2 style={{ display: "flex", gap: 8, alignItems: "center" }}><ShieldCheck size={16} aria-hidden="true" /> PII Shield · Agent 1 <span className="t2" style={{ fontWeight: 400 }}>· {pkt.packet_id}</span></h2>
         <div className="bar" role="img" aria-label={`${total} personal identifiers masked`}>
-          {Object.entries(c).map(([k, v], i) => v > 0 && <span key={k} title={k} style={{ flex: v, background: ["#2f6bff", "#5a4cf5", "#7c48f0", "#4a54f0"][i % 4] }} />)}
+          {Object.entries(c).map(([k, v], i) => v > 0 && <span key={k} title={k} style={{ flex: v, background: ["#1D4ED8", "#0F172A", "#0E7490", "#64748B"][i % 4] }} />)}
         </div>
         <p className="t2" style={{ fontSize: 13, margin: "8px 0 0" }}>
           Counts only, values never shown: {Object.entries(c).map(([k, v]) => `${k.replace(/_/g, " ")} ${v}`).join(" · ")} · pre-masked {pkt.pii_log.pre_masked}
         </p>
       </section>
 
-      <section className="card" data-a="settle" aria-label="Document inspector">
+      <section className="card" aria-label="Document inspector">
         <h2 style={{ display: "flex", gap: 8, alignItems: "center" }}><FileText size={16} aria-hidden="true" /> Document Inspector</h2>
         {injected.length > 0 && <div className="alert" role="alert"><AlertTriangle size={16} aria-hidden="true" /><span><b>SUSPECTED_INJECTION</b> on {injected.join(", ")}. Text there was treated as data, never as instructions.</span></div>}
         {pkt.skipped_files.length > 0 && <p className="t2" style={{ fontSize: 13 }}>Skipped: {pkt.skipped_files.map((f) => `${f.source_file} (${f.reason})`).join(", ")}</p>}
@@ -243,7 +214,7 @@ function Workbench({ s, pkt, reload, setCite }: { s: Session; pkt: OfficerView; 
 
       </>}
       {panel === "ledger" &&
-      <section className="card" data-a="settle" aria-label="Compliance ledger">
+      <section className="card" aria-label="Compliance ledger">
         <h2>Compliance Ledger · Agent 2 <Status v={pkt.overall} /></h2>
         <div className="chk">
           {pkt.ledger.findings.map((f) => (
@@ -258,14 +229,14 @@ function Workbench({ s, pkt, reload, setCite }: { s: Session; pkt: OfficerView; 
       </section>}
 
       {panel === "brief" &&
-      <section className="card" data-a="settle" aria-label="Case brief">
+      <section className="card" aria-label="Case brief">
         <h2 style={{ display: "flex", gap: 8, alignItems: "center" }}><Gavel size={16} aria-hidden="true" /> Cited Case Brief · Agent 3</h2>
         <ul style={{ paddingLeft: 18, lineHeight: 1.7, margin: 0 }}>
           {pkt.case_brief.officer_brief.map((b, i) => <li key={i}>{b.text}{badges(b.refs)}</li>)}
         </ul>
         {pkt.case_brief.flagged_claims.length > 0 && <p className="t2" style={{ fontSize: 13 }}>{pkt.case_brief.flagged_claims.length} claim(s) withheld by the citation gate.</p>}
         <h3 style={{ marginTop: 16 }}>Client follow-up message</h3>
-        <pre style={{ whiteSpace: "pre-wrap", font: "inherit", fontSize: 13, background: "var(--glass)", padding: 12, borderRadius: 10, margin: 0 }}>{followUp}</pre>
+        <pre style={{ whiteSpace: "pre-wrap", font: "inherit", fontSize: 13, background: "#F1F5F9", padding: 12, borderRadius: 10, margin: 0 }}>{followUp}</pre>
         <button className="btn" style={{ marginTop: 8 }} onClick={() => navigator.clipboard.writeText(followUp).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}><Copy size={14} /> {copied ? "Copied" : "Copy message"}</button>
 
         <h3 style={{ marginTop: 18 }}>Officer decision</h3>
@@ -296,21 +267,21 @@ const TOOLS: [string, "read-only" | "request-only", string][] = [
 function Governance({ pkt }: { pkt: OfficerView }) {
   return (
     <>
-      <section className="card" data-a="settle" aria-label="MCP tools">
+      <section className="card" aria-label="MCP tools">
         <h2>MCP Tools &amp; Governance</h2>
         <p className="t2" style={{ fontSize: 13, marginTop: 0 }}>Implemented in <code>src/finai/mcp_server.py</code> (stdio, FastMCP). Input and output gates run in code. A decision request is only recorded as pending: approval happens in this UI, by a human. Run it with <code>python -m finai.mcp_server</code>.</p>
         <div className="chk">
           {TOOLS.map(([n, k, d]) => (
             <div key={n}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}><code style={{ color: "#cfd8ff", overflowWrap: "anywhere" }}>{n}</code><span className="stat s-NEUTRAL">{k}</span></div>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}><code style={{ color: "var(--primary)", overflowWrap: "anywhere" }}>{n}</code><span className="stat s-NEUTRAL">{k}</span></div>
               <div className="t2">{d}</div>
             </div>
           ))}
         </div>
       </section>
-      <section className="card" data-a="settle" aria-label="Audit log">
+      <section className="card" aria-label="Audit log">
         <h2>Audit log · {pkt.packet_id}</h2>
-        <p className="t2" style={{ fontSize: 13, marginTop: 0 }}>Officer decisions are append-only but held in memory: they are lost on restart and not tamper-evident. <code>TODO(security-pass)</code>, ADR-0008. Maker-checker, persistence and export are not built. MCP decision requests live in the MCP process, not in this log.</p>
+        <p className="t2" style={{ fontSize: 13, marginTop: 0 }}>Officer decisions are append-only and stored in SQLite, so they survive restarts, but they are not yet tamper-evident or encrypted. <code>TODO(security-pass)</code>, ADR-0008. Maker-checker and export are not built. MCP decision requests live in the MCP process, not in this log.</p>
         <div className="tscroll"><table>
           <thead><tr><th>#</th><th>Decision</th><th>Officer</th><th>Reason</th><th>Recorded</th></tr></thead>
           <tbody>

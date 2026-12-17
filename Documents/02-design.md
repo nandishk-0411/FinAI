@@ -55,6 +55,9 @@ A citation reads `file · page N · line L` (or `file · /json/pointer`). Clicki
 - Hi-fi Penpot mockups, copy deck with banned words ("clean", "verified"), empty/loading states beyond the basics.
 - Decision reason minimum is 10 characters in the UI (blueprint); the API only requires 1.
 
+## Banking portal theme (replaces Glass Iris, ADR-0013)
+Light-first and plain: slate canvas `#F8FAFC`, white cards with `#E2E8F0` borders, navy `#0F172A` sidebar and text, royal-blue `#1D4ED8` for the single primary action per screen. Inter Tight with tabular lining figures; IDs, PAN, GSTIN and amounts use a monospace stack with `tabular-nums`. Status pills carry text as well as colour: PASS emerald, SOFT_FLAG amber, HARD_FAIL rose, UNREADABLE_NEEDS_RESCAN slate (client packet status reuses blue, amber and emerald). No orb, glow, or entrance choreography; only 150 to 200 ms colour and slide transitions, all removed under `prefers-reduced-motion`. Layout: split sign-in/register page; navy sidebar that becomes a slide-over menu under 860 px; top bar with an avatar menu (User Profile, Security & 2FA, Sign Out); Profile page (details, edit, activity) and Security page (change password, authenticator 2FA with QR). The client portal is "My Documents" (upload plus the user's own packets); the officer portal is the packet queue and workbench.
+
 ## Checklist
 - [x] Badge component with text; [ ] contrast audit with a browser tool
 - [x] Offline banner and error states for API calls

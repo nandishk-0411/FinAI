@@ -32,6 +32,7 @@ def seed_synthetic(
                 result,
                 folder,
                 NAMES.get(folder.name, folder.name),
+                "Preloaded fixture",
             )
         )
         n += 1

@@ -2,11 +2,16 @@
 
 ## Implemented today
 ```
-web/ (React, Vite :5173)  --fetch + X-Demo-Session-->  FastAPI (src/finai/api, :8000)
-                                                        └─ run_pipeline: Agent 1 → Agent 2 → Agent 3
+web/ (React, Vite :5173) --/api proxy, Bearer JWT--> FastAPI (src/finai/api, :8000)
+                                                      ├─ finai/auth: users (SQLite), Argon2id, JWT, email OTP, TOTP
+                                                      ├─ run_pipeline: Agent 1 → Agent 2 → Agent 3
+                                                      ├─ finai/db.py: SQLite (users, packets, decisions, documents)
+                                                      └─ finai/storage: DocumentStorage (local | supabase)
 ```
-- `web/src/api.ts` is the only network layer. `useOnline` pings `/openapi.json` every 5s and the shell shows an offline banner.
-- Endpoints: `POST /api/auth/dev-login`, `POST /api/packets/upload`, `GET /api/client/packets/{id}`, `GET /api/officer/packets`, `GET /api/officer/packets/{id}`, `GET /api/officer/packets/{id}/citation` (redacted excerpt), `GET /api/officer/packets/{id}/forecast`, `GET /api/officer/forecasts`, `POST /api/officer/packets/{id}/decision`.
+- `web/src/api.ts` is the only network layer. `useOnline` pings `/api/health` every 5s; Vite proxies `/api` to FastAPI (`FINAI_API` overrides the target), so the browser is same-origin and needs no CORS in dev and the shell shows an offline banner.
+- Endpoints: `POST /api/auth/{register,login,verify,resend-otp}`, `GET /api/auth/config`, `GET|PATCH /api/profile`, `POST /api/profile/password`, `POST /api/profile/2fa/{setup,enable,disable}`, `POST|GET /api/client/packets`, `GET /api/client/packets/{id}[/files/{name}]`, `GET /api/officer/packets[/{id}[/citation|/forecast]]`, `POST /api/officer/packets/{id}/decision`. Every `/api/officer/*` route needs a valid JWT with `role == officer`; every `/api/client/*` route needs `role == client` and filters to the caller's own packets (another user's id returns 404).
+- **Auth** (`finai/auth`, ADR-0013): `UserRepository` protocol with a SQLite implementation; Argon2id via `pwdlib`; 30 minute access JWT (`pyjwt`, HS256). Sign-in is a small state machine: password, then optional email OTP (`FINAI_EMAIL_OTP=1`), then TOTP if the user enabled it; each step is carried by a short-lived `mfa` challenge token. OTPs are HMAC-hashed, single-use, 10 minutes, 5 attempts. Without SMTP the code is written to the server console and the API only returns a `dev_note`.
+- **Storage** (`finai/storage`, ADR-0013): `DocumentStorage` with `local` (`data/uploads/<owner_user_id>/<packet_id>/<file>`, git-ignored) and `supabase` (private bucket, service-role key, server-proxied download). The `documents` table links every file to `owner_user_id` and `packet_id`. Packets and officer decisions are in SQLite too, so everything survives a restart.
 - **Outbound gate** (`finai/gates.py`, ADR-0012): every client/officer payload passes `output_gate` in `api/app.py`: strings with an Aadhaar, phone, email or a PAN outside the packet's business PANs are replaced by a `WITHHELD` marker and logged by category and JSON path only; impossible numbers fail with a 500. Applies to the REST API and the MCP tools.
 - **Seed** (`api/seed.py`): `default_app` runs the six fixtures through the pipeline at startup unless `FINAI_SEED_SYNTHETIC=0`; `create_app(seed=False)` is the default, so tests start empty.
 - **Citation snippet** (`api/citation.py`): file name must be a bare name directly inside the packet folder; text goes through Agent 1's redactor and a re-scan before leaving; PDFs/images without a text layer return 422.

@@ -1,7 +1,16 @@
-export const BASE: string = import.meta.env.VITE_API ?? "http://127.0.0.1:8000";
+// Same-origin by default: Vite proxies /api to FastAPI. Set VITE_API only for a split deployment.
+export const BASE: string = import.meta.env.VITE_API ?? "";
 
 export type Role = "client" | "officer";
-export type Session = { role: Role; label: string };
+export type User = {
+  id: string; email: string; full_name: string; role: Role; organization: string; phone: string | null;
+  email_verified: boolean; totp_enabled: boolean; member_since: string; packets_uploaded?: number;
+};
+export type Session = { token: string; user: User };
+export type AuthStep =
+  | { step: "ok"; token: string; user: User }
+  | { step: "email_otp" | "totp"; challenge: string; dev_note?: string | null };
+export type AuthConfig = { demo_mode: boolean; email_otp: boolean; officer_registration: boolean; otp_dev_note: string | null; banner: string };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -14,32 +23,36 @@ export class OfflineError extends Error {
   }
 }
 
-async function req<T>(path: string, s: Session | null, init: RequestInit = {}): Promise<T> {
+function detail(d: unknown): string {
+  if (typeof d === "string") return d;
+  // FastAPI validation errors arrive as a list of {loc, msg}
+  if (Array.isArray(d) && d[0]?.msg) return `${String(d[0].loc?.slice(-1)[0] ?? "Field")}: ${d[0].msg}`;
+  return "Request could not be completed.";
+}
+
+async function raw(path: string, s: Pick<Session, "token"> | null, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  if (s) headers.set("X-Demo-Session", s.label);
+  if (s) headers.set("Authorization", `Bearer ${s.token}`);
   let r: Response;
   try {
-    r = await fetch(BASE + path, { ...init, headers });
+    r = await fetch(BASE + path, { ...init, headers }); // FormData: the browser sets the multipart boundary
   } catch {
     throw new OfflineError();
   }
   if (!r.ok) {
-    let msg = r.statusText;
-    try {
-      const d = (await r.json()).detail;
-      msg = typeof d === "string" ? d : "Request could not be completed.";
-    } catch {
-      /* non-JSON error body */
-    }
+    let msg = r.statusText || `Error ${r.status}`;
+    try { msg = detail((await r.json()).detail); } catch { /* non-JSON error body */ }
+    if (r.status === 401 && s) window.dispatchEvent(new Event("kycbot:expired"));
     throw new ApiError(r.status, msg);
   }
-  return r.json() as Promise<T>;
+  return r;
 }
-const json = (body: unknown): RequestInit => ({
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
+const req = async <T,>(path: string, s: Pick<Session, "token"> | null, init: RequestInit = {}) =>
+  (await raw(path, s, init)).json() as Promise<T>;
+const send = (method: string, body: unknown): RequestInit => ({
+  method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
+const json = (body: unknown) => send("POST", body);
 
 export type Cite = { source_file: string; page: number; line?: number | null; json_pointer?: string | null };
 export type Field = { value: string | string[] | null; status: string; citation: Cite | null };
@@ -69,18 +82,37 @@ export type Forecast = { packet_id: string; method: string; method_label: string
 export type ClientView = {
   packet_id: string; status: "UNDER_REVIEW" | "ACTION_NEEDED" | "APPROVED";
   tracker: { step: string; done: boolean }[]; message: string; actions: string[]; banner: string;
+  created_at: string; files: string[];
+};
+export type Enrolment = { secret: string; otpauth_uri: string; qr: string };
+export type RegisterBody = {
+  full_name: string; email: string; password: string; account_type: Role; organization: string;
+  phone?: string; invite_code?: string;
 };
 
 export const api = {
-  ping: () => req<unknown>("/openapi.json", null),
-  login: (demo_id: string) => req<{ role: Role; session_label: string; banner: string }>("/api/auth/dev-login", null, json({ demo_id })),
+  ping: () => req<unknown>("/api/health", null),
+  config: () => req<AuthConfig>("/api/auth/config", null),
+  register: (b: RegisterBody) => req<AuthStep>("/api/auth/register", null, json(b)),
+  login: (email: string, password: string) => req<AuthStep>("/api/auth/login", null, json({ email, password })),
+  verify: (challenge: string, code: string) => req<AuthStep>("/api/auth/verify", null, json({ challenge, code })),
+  resend: (challenge: string) => req<{ sent: boolean }>("/api/auth/resend-otp", null, json({ challenge })),
+  profile: (s: Pick<Session, "token">) => req<User>("/api/profile", s),
+  updateProfile: (s: Session, b: { full_name: string; organization: string; phone: string }) => req<User>("/api/profile", s, send("PATCH", b)),
+  changePassword: (s: Session, current_password: string, new_password: string) => req<unknown>("/api/profile/password", s, json({ current_password, new_password })),
+  totpSetup: (s: Session) => req<Enrolment>("/api/profile/2fa/setup", s, { method: "POST" }),
+  totpEnable: (s: Session, code: string) => req<unknown>("/api/profile/2fa/enable", s, json({ code })),
+  totpDisable: (s: Session, password: string, code: string) => req<unknown>("/api/profile/2fa/disable", s, json({ password, code })),
   upload: (s: Session, files: File[]) => {
-    const fd = new FormData();
+    const fd = new FormData(); // never set Content-Type by hand: the boundary comes from the browser
     files.forEach((f) => fd.append("files", f));
     fd.append("demo_ack", "true");
-    return req<ClientView>("/api/packets/upload", s, { method: "POST", body: fd });
+    return req<ClientView>("/api/client/packets", s, { method: "POST", body: fd });
   },
+  myPackets: (s: Session) => req<ClientView[]>("/api/client/packets", s),
   clientPacket: (s: Session, id: string) => req<ClientView>(`/api/client/packets/${id}`, s),
+  download: async (s: Session, id: string, name: string) =>
+    (await raw(`/api/client/packets/${id}/files/${encodeURIComponent(name)}`, s)).blob(),
   officerList: (s: Session) => req<Summary[]>("/api/officer/packets", s),
   officerPacket: (s: Session, id: string) => req<OfficerView>(`/api/officer/packets/${id}`, s),
   citation: (s: Session, id: string, c: Cite) => {

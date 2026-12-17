@@ -6,8 +6,8 @@ requires-python = ">=3.11"
 dependencies = ["pydantic>=2", "pypdf"]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "httpx"]
-api = ["fastapi", "python-multipart", "uvicorn"]
+dev = ["pytest", "ruff", "httpx", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "fastapi", "python-multipart"]
+api = ["fastapi", "python-multipart", "uvicorn", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "httpx"]
 ocr = ["docling", "onnxruntime"]
 mcp = ["fastmcp"]
 forecast = ["timesfm[torch]==2.0.2"]  # ADR-0010; weights download only with FINAI_TIMESFM=1

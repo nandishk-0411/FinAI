@@ -25,6 +25,10 @@ ADR files live in `docs/adr/`. Add the next free number as a new file; never edi
 | 0011 | FastMCP server with read-only tools, a request-only decision tool, input and output gates, no approve/reject tool | MCP authentication; persisted, tamper-evident request and audit log; maker-checker |
 | 0012 | Outbound PII gate on all client/officer payloads and MCP outputs; redacted citation excerpts for JSON/text | Excerpts for PDF/image sources; response re-scan is pattern based, so it cannot catch names or addresses |
 
+| 0013 | Banking-portal redesign; Argon2id + JWT accounts; optional email OTP and TOTP; `DocumentStorage` local/supabase seam; SQLite persistence | Rate limits, CSRF/cookie transport, token revocation, encrypted secrets, production SMTP, Supabase Postgres repositories, live Supabase run |
+
+**ADR-0013** (`docs/adr/0013-banking-portal-auth-storage.md`) supersedes the glass theme of ADR-0009 and the demo-id resolver of ADR-0008. Context, decision and consequences are in that file.
+
 ## Checklist
 - [ ] ADR for the product question (checker vs hand-run review)
 - [x] Original-file viewer: redacted excerpt endpoint (ADR-0012)

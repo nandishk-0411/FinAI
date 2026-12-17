@@ -36,6 +36,14 @@ TimesFM: `pip install -e ".[forecast]"` (`timesfm[torch]==2.0.2`, ADR-0010) and 
 
 ## Layout
 `web/src`: `api.ts` (types, fetch), `anim.ts` (entrance timeline, online hook), `ui.tsx` (GlassOrb, verdict pill, drawer), `Shell.tsx`, `Login.tsx`, `Client.tsx`, `Officer.tsx`, `index.css` (tokens, `--u` scale).
+## Auth, database and storage
+- Config: `.env` at the repo root (copy `.env.example`; `.env` and `data/uploads/` are git-ignored). `finai/config.py` reads it without overriding real env vars.
+- Dev run: set `FINAI_DEMO_MODE=1`, start `uvicorn finai.api.app:default_app --factory --port 8000`, then `npm run dev` in `web/` (proxy target `FINAI_API`, default `http://127.0.0.1:8000`). Officer sign-up needs `FINAI_OFFICER_INVITE`; in demo mode only, the default is the clearly marked `OFFICER-INVITE-DEV`.
+- SQLite file `data/finai.db` (`FINAI_DB_PATH`). Moving to Supabase Postgres means writing Postgres versions of `SqliteUserRepository`, `SqlitePacketStore`, `SqliteDecisionStore` and `DocumentIndex`; routes do not change.
+- `STORAGE_BACKEND=local|supabase`. Supabase needs `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET` and a bucket created as **private**. Tests mock it with `httpx.MockTransport`.
+- Upload notes: filenames are sanitised, not rejected; scanned PDFs and images need `pip install 'finai[ocr]'` (otherwise a clear 422 says so); client download is a server proxy after an owner check.
+- Open items (`TODO(security-pass)`): rate limits, HTTPS-only cookies and CSRF (tokens are Bearer headers today), token revocation after password change, TOTP replay protection and secret encryption, encrypted `result_json`, production SMTP and secret-manager review.
+
 ## Known gaps
 No front-end unit tests yet; the bundle is one ~590 kB chunk (Recharts); sign-in is demo-only.
 

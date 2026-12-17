@@ -4,8 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from finai.api.auth import DEMO_BANNER
 from finai.api.store import Decision, PacketRecord
+from finai.config import DEMO_BANNER
 
 
 class Step(BaseModel):
@@ -22,9 +22,13 @@ class ClientView(BaseModel):
     message: str
     actions: list[str]
     banner: str = DEMO_BANNER
+    created_at: str = ""
+    files: list[str] = []
 
 
-def client_view(rec: PacketRecord, decisions: list[Decision]) -> ClientView:
+def client_view(
+    rec: PacketRecord, decisions: list[Decision], files: list[str] | None = None
+) -> ClientView:
     brief = rec.result.brief
     last = decisions[-1].decision if decisions else None
     actions = [i.text for i in brief.client_checklist.items]
@@ -45,6 +49,8 @@ def client_view(rec: PacketRecord, decisions: list[Decision]) -> ClientView:
         ],
         message=brief.client_checklist.message,
         actions=actions,
+        created_at=rec.created_at,
+        files=files or [],
     )
 
 
@@ -52,7 +58,7 @@ def officer_summary(rec: PacketRecord, decisions: list[Decision]) -> dict:
     return {
         "packet_id": rec.packet_id,
         "name": rec.name or rec.packet_id,
-        "owner": rec.owner,
+        "owner": rec.owner_label or rec.owner,
         "overall": rec.result.brief.overall,
         "packet_status": rec.result.packet.status,
         "latest_decision": decisions[-1].decision if decisions else None,
