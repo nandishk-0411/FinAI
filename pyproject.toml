@@ -3,7 +3,7 @@ name = "finai"
 version = "0.0.1"
 description = "AI-assisted KYB onboarding checker for Indian financial institutions"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["sarvamai", "python-dotenv"]
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
