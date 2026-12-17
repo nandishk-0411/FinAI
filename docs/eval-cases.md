@@ -69,3 +69,21 @@ The probes ran `finai.gates.pii_guard` (the output gate) and `finai.agent1.redac
 ## Blueprint PNGs
 
 I opened all six files in `Documents/design/exports/` (`00-full-blueprint.png` to `05-screen-5.png`). None shows browser tabs, an address bar, an email, a username or a local folder path, and none has embedded text metadata. Two optional fixes: the mockups use real-sounding business names ("Shree Balaji Industries", "Bharat Traders", "Kavita Ent.") where the synthetic fixture names would be safer, and the MCP tool names shown (`days_to_pay`, `forecast_turnover`) no longer match `mcp_server.py`.
+
+## Second-pass additions (independent re-run, 17 Dec 2026)
+
+A second tester re-ran the same flows with the API and Playwright. Results agree with the tables above: all six packets match, client payloads carry no rule ids, officer notes or PII, and the six PNGs are clean. New findings only:
+
+| Case | Expected | Actual | Pass/fail |
+|---|---|---|---|
+| Real-looking PAN + Aadhaar inside a text-layer **PDF** upload | 422 like `.txt`/`.json` | 200; raw PDF stored and downloadable by the client | Fail (#51) |
+| `ESCALATE_HARD_FAIL` on a SOFT_FLAG packet; ESCALATE then APPROVE by one officer | blocked / needs a second person | 200 / 200 | Fail (comment on #44) |
+| Whitespace-only `.txt` upload | 4xx | 200, empty file stored | Fail (comment on #46) |
+| Citation on `.png` / scanned PDF | clear "no preview" state | 422 "No text layer available" (OCR output not exercised, docling not installed) | Pass |
+| Citation on an unclassified upload showing its own synthetic PAN | shown | `[WITHHELD]` (no allowed business PAN for non-classified files) | Fail (#55) |
+| Aadhaar as `2345.6789.0123` / `2345/6789/0123` / two spaces, spelled-out phone, `name @ domain.com`, 15-digit account, driving licence, address and DOB in a citation excerpt | masked | not masked | Fail (comment on #47) |
+| Client portal at 390 px | no sideways scroll | `scrollWidth` 492 | Fail (#54) |
+| Officer queue at 768 px | no sideways scroll | main column 857 px, `scrollWidth` 871 | Fail (comment on #39) |
+| Client "My packets" after 24 uploads | rows distinguishable | identical `PKT-<hex>` rows, no names or filter | Fail (#54) |
+
+Not covered: real OCR (docling absent), TimesFM weights, OTP/2FA flows.
