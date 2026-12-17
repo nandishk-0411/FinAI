@@ -1,4 +1,4 @@
-# 02 · Design: Glass Iris
+# 02 Design: Glass Iris (implemented) on the blueprint
 
 Source of truth for the web UI in `web/`. Decision record: `docs/adr/0009-glass-iris-web-ui.md`.
 
@@ -19,3 +19,43 @@ One Web Animations timeline (`anim.ts`): rail/top bar rise → orb clip-path 0.9
 Tablet: cards and splits stack. Phone: top bar wraps to two rows, cards full width, timestamps under titles.
 ## Accessibility
 Global `:focus-visible` ring, semantic buttons/labels, drawer closes on Escape and returns focus, 30–34px minimum targets.
+
+## UX rules
+1. The officer decides; the UI never auto-approves. Approve / Request Rescan are human-only.
+2. Every flag shows its evidence: source file, page, line or JSON pointer, plus the rule it relates to.
+3. Never say "clean" or "verified". Say "No Mismatch Found for: <named checks>".
+4. Show NEEDS_ATTENTION packets as not clean, never as no mismatch.
+5. Keyboard reachable, colour never the only signal (badge text always present).
+
+## Document Inspector & PII Shield: two-pane document cards
+Left pane: list of Documents in the packet (card per Document with type, status badge, redaction counts). Right pane: the selected Document's Fields with status, value, citation link, plus a redaction summary and warnings.
+
+
+## Blueprint screens vs implementation
+| # | Blueprint screen | Where in `web/` | Backend |
+|---|---|---|---|
+| 1 | Packet Queue & Upload | Officer > Overview (KPIs, drop zone, filter table) | `GET /api/officer/packets`, `POST /api/packets/upload` |
+| 2 | Document Inspector & PII Shield | Workbench > Document Inspector | `GET /api/officer/packets/{id}` (counts only) |
+| 3 | Compliance Ledger & TimesFM Range | Workbench > Ledger & Forecast | ledger live; **forecast chart empty, labelled "awaiting backend"** |
+| 4 | Cited Case Brief & Officer Sign-Off | Workbench > Case Brief & Sign-Off | brief live; `POST .../decision` |
+| 5 | MCP Tools & Audit Governance | Workbench > MCP & Audit | tool cards are **spec only, no MCP server**; audit log shows in-memory decisions |
+
+Screen names are exactly these; no internal prototype labels are rendered.
+
+## Verdict pills
+Glass Iris keeps colour for the four verdicts only (emerald, amber, rose, slate); text is always in the pill. The blueprint hex values are superseded. Other statuses (FOUND, NEEDS_ATTENTION wording, SUSPECTED_INJECTION) use a neutral violet pill.
+## Zero raw PII display
+The browser receives only the sanitized packet: counts and masked placeholders (`[Aadhaar Redacted]`), never raw Aadhaar, personal PAN, phone or email. Original files are inspected by following a citation to the source file in the officer's own controlled viewer, not by sending raw text through the UI payload (ADR-0007).
+
+## Clickable citations
+A citation reads `file · page N · line L` (or `file · /json/pointer`). Clicking opens the source file at that location in a side viewer and highlights the cited span. Missing source = badge `UNREADABLE_NEEDS_RESCAN`, not a silent blank.
+
+## Still pending (design)
+- Source-text citation viewer (API returns locations only; drawer says so).
+- Hi-fi Penpot mockups, copy deck with banned words ("clean", "verified"), empty/loading states beyond the basics.
+- Decision reason minimum is 10 characters in the UI (blueprint); the API only requires 1.
+
+## Checklist
+- [x] Badge component with text; [ ] contrast audit with a browser tool
+- [x] Offline banner and error states for API calls
+- [ ] Citation source viewer, forecast chart data, audit export

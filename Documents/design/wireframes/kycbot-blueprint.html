@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>KYCBOT UX Blueprint</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef1f5;font:12px/1.35 "Segoe UI",Arial,sans-serif;color:#1e293b}
+#bar{position:sticky;top:0;z-index:9;display:flex;gap:6px;align-items:center;padding:8px 16px;background:#0b1b34}
+#bar button{border:0;padding:6px 12px;border-radius:6px;background:#1b3562;color:#fff;cursor:pointer;font:inherit}
+#bar button.on{background:#10b981;color:#06281d}
+#bar span{color:#94a3b8;margin-left:auto;font-size:11px}
+@media print{#bar{display:none}}
+body.clean #bar{display:none}
+#canvas{position:relative;width:1800px;height:1160px;margin:0 auto;background:#fff;background-image:linear-gradient(#f1f5f9 1px,transparent 1px),linear-gradient(90deg,#f1f5f9 1px,transparent 1px);background-size:20px 20px}
+h1{position:absolute;left:40px;top:14px;margin:0;font-size:24px}
+.sub{position:absolute;left:40px;top:50px;color:#64748b;font-size:13px}
+svg#arrows{position:absolute;inset:0;pointer-events:none}
+.scr{position:absolute;width:540px;height:430px;background:#f8fafc;border:2px solid #0b1b34;border-radius:8px;padding:12px}
+.scr>h2{margin:0 0 8px;font-size:14px}
+.scr>h2 i{font-style:normal;display:inline-block;background:#0b1b34;color:#fff;border-radius:50%;width:22px;height:22px;text-align:center;line-height:22px;margin-right:6px}
+.shell{position:absolute;left:40px;top:100px;width:380px;height:430px;border:2px solid #0b1b34;border-radius:8px;background:#f8fafc;padding:12px}
+.shell h2{margin:0 0 8px;font-size:14px}
+.b{border:1.5px solid #94a3b8;border-radius:6px;background:#fff;padding:6px 8px;color:#475569}
+.b.d{border-style:dashed}.b.dark{background:#0b1b34;color:#cbd5e1;border-color:#0b1b34}
+.b.g{background:#ecfdf5;border-color:#10b981;color:#065f46}.b.r{background:#fef2f2;border-color:#dc2626;color:#991b1b}
+.b.a{background:#fffbeb;border-color:#d97706;color:#92400e}.b.v{background:#f5f3ff;border-color:#7c3aed;color:#5b21b6}.b.s{background:#eff6ff;border-color:#2563eb;color:#1e40af}
+.row{display:flex;gap:8px}.col{display:flex;flex-direction:column;gap:8px}.f1{flex:1}
+.z{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#64748b;font-weight:700;margin-bottom:3px}
+.ln{height:7px;background:#e2e8f0;border-radius:3px;margin:5px 0}
+.pill{display:inline-block;padding:1px 8px;border-radius:9px;font-size:10px;font-weight:700;color:#fff}
+.PASS{background:#059669}.HARD{background:#dc2626}.SOFT{background:#b45309}.UNR{background:#64748b}.NA{background:#c2410c}
+.chart{height:150px;position:relative;border-left:2px solid #1e293b;border-bottom:2px solid #1e293b;background:repeating-linear-gradient(#fff 0 29px,#e2e8f0 29px 30px)}
+.chart .band{position:absolute;left:0;right:0;top:50px;height:50px;background:#bfdbfe;clip-path:polygon(0 25%,100% 0,100% 70%,0 100%)}
+.chart svg{position:absolute;inset:0;width:100%;height:100%}
+/* single-screen zoom */
+body[data-view]:not([data-view="all"]) #canvas{width:auto;height:auto;background:#fff;padding:30px 0}
+body[data-view]:not([data-view="all"]) .shell,body[data-view]:not([data-view="all"]) #arrows,body[data-view]:not([data-view="all"]) h1,body[data-view]:not([data-view="all"]) .sub,body[data-view]:not([data-view="all"]) .scr{display:none}
+body:not([data-view="all"]) .scr.show{display:block;position:relative;left:auto!important;top:auto!important;margin:0 auto;zoom:2}
+</style></head>
+<body data-view="all">
+<div id="bar">
+<button data-v="all" class="on">Full Blueprint Overview</button>
+<button data-v="1">Screen 1</button><button data-v="2">Screen 2</button><button data-v="3">Screen 3</button><button data-v="4">Screen 4</button><button data-v="5">Screen 5</button>
+<button id="hide">Hide bar</button><span>Press H to toggle this bar · hidden when printing</span>
+</div>
+
+<div id="canvas">
+<h1>KYCBOT: Website UX Blueprint</h1>
+<div class="sub">Structural wireframe · Shared Portal Shell feeds five screens · solid arrows = officer flow, dashed = shared shell</div>
+
+<svg id="arrows" viewBox="0 0 1800 1160" width="1800" height="1160">
+<defs><marker id="h" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#0b1b34"/></marker></defs>
+<g fill="none" stroke="#0b1b34" stroke-width="2.5" marker-end="url(#h)">
+<path d="M1020 315H1060"/><path d="M1330 530V585H310V640" /><path d="M580 855H620"/><path d="M1160 855H1200"/>
+</g>
+<g fill="none" stroke="#64748b" stroke-width="1.8" stroke-dasharray="7 5" marker-end="url(#h)">
+<path d="M420 200H480"/><path d="M230 100V80H1330V100"/><path d="M230 530V610H90V640"/><path d="M300 530V622H890V640"/><path d="M360 530V634H1470V640"/>
+</g></svg>
+
+<div class="shell"><h2>Shared Portal Shell</h2>
+<div class="row" style="height:370px">
+ <div class="b dark" style="width:150px"><div class="z" style="color:#94a3b8">Left sidebar</div>
+  <div class="b" style="background:#10b981;border:0;color:#06281d;margin-bottom:6px">KYCBOT logo</div>
+  <div class="b" style="background:#12264a;border:0;color:#cbd5e1;margin-bottom:6px">Branch badge<br>Ahmedabad MSME Hub</div>
+  <div class="z" style="color:#94a3b8">Navigation</div>
+  <div class="ln" style="background:#1b3562"></div><div class="ln" style="background:#1b3562"></div><div class="ln" style="background:#1b3562"></div><div class="ln" style="background:#1b3562"></div><div class="ln" style="background:#1b3562"></div>
+  <div style="font-size:10px;margin-top:8px">1 Queue · 2 Inspector · 3 Ledger · 4 Brief · 5 Tools</div></div>
+ <div class="f1 col">
+  <div class="b s"><div class="z">Top applicant switcher</div>Packet 04 — Shree Balaji Industries <span class="pill HARD">HARD_FAIL</span> ▾</div>
+  <div class="b d f1"><div class="z">Active packet context</div>Selected packet loads across all 5 screens.<br><br>Packets in switcher:<br>01 Bharat Traders <span class="pill PASS">PASS</span><br>04 Shree Balaji <span class="pill HARD">HARD_FAIL</span><br>06 Kavita Ent. <span class="pill NA">NEEDS_ATTENTION</span></div>
+ </div></div></div>
+
+<div class="scr show" data-s="1" style="left:480px;top:100px"><h2><i>1</i>Packet Queue &amp; Upload</h2>
+<div class="z">KPI summary strip</div>
+<div class="row"><div class="b f1">Active packets<br><b style="font-size:18px">3</b></div><div class="b f1">Avg review<br><b style="font-size:18px">4m 12s</b></div><div class="b f1">PII masked<br><b style="font-size:18px">13</b></div><div class="b f1">Blockers<br><b style="font-size:18px">1</b></div></div>
+<div class="z" style="margin-top:10px">Drag-and-drop upload zone</div>
+<div class="b d" style="height:70px;text-align:center;padding-top:22px">Drop .pdf · .json · .txt here</div>
+<div class="z" style="margin-top:10px">Applicant status table</div>
+<div class="row" style="margin-bottom:6px"><div class="b f1">Search applicant</div><div class="b" style="width:120px">Status ▾</div></div>
+<div class="b"><div class="row"><b class="f1">Packet</b><b class="f1">Applicant</b><b style="width:110px">Status</b></div><hr>
+<div class="row"><span class="f1">PKT-01</span><span class="f1">Bharat Traders</span><span style="width:110px"><span class="pill PASS">PASS</span></span></div>
+<div class="row"><span class="f1">PKT-04</span><span class="f1">Shree Balaji</span><span style="width:110px"><span class="pill HARD">HARD_FAIL</span></span></div>
+<div class="row"><span class="f1">PKT-06</span><span class="f1">Kavita Ent.</span><span style="width:110px"><span class="pill NA">NEEDS_ATTN</span></span></div></div></div>
+
+<div class="scr show" data-s="2" style="left:1060px;top:100px"><h2><i>2</i>Document Inspector &amp; PII Shield</h2>
+<div class="b g"><div class="z">Top PII redaction counter bar (counts only)</div>Aadhaar 1 · Non-business PAN 1 · Phones 2 · Emails 1 · Pre-masked 0</div>
+<div class="b r" style="margin-top:6px">SUSPECTED_INJECTION alert (shown when detected)</div>
+<div class="row" style="margin-top:8px"><div class="col" style="width:170px"><div class="z">Classified document cards</div>
+<div class="b">PAN Card <span class="pill PASS">PASS</span></div><div class="b" style="border-width:3px;border-color:#1b3562">GST Certificate <span class="pill HARD">HARD_FAIL</span></div><div class="b">Udyam <span class="pill PASS">PASS</span></div><div class="b">Shop Act <span class="pill PASS">PASS</span></div><div class="b">Partnership Deed <span class="pill SOFT">SOFT_FLAG</span></div><div class="b">Utility Bill <span class="pill UNR">RESCAN</span></div></div>
+<div class="f1 col"><div class="z">Extracted fields</div><div class="b"><div class="row"><b class="f1">Field</b><b class="f1">Status</b><b class="f1">Citation</b></div><hr>
+<div class="row"><span class="f1">GSTIN</span><span class="f1">FOUND</span><span class="f1" style="color:#0369a1">gst.json /gstin</span></div>
+<div class="row"><span class="f1">Phone</span><span class="f1">NOT_PRESENT</span><span class="f1">—</span></div>
+<div class="row"><span class="f1">Date</span><span class="f1">UNGROUNDED</span><span class="f1" style="color:#0369a1">deed.txt l.9</span></div>
+<div class="row"><span class="f1">Address</span><span class="f1">UNREADABLE</span><span class="f1">bill p2</span></div></div>
+<div class="b d s" style="flex:1"><div class="z">Citation drawer (on click)</div>source_file · page · line / json_pointer<br>cited text (redacted)</div></div></div></div>
+
+<div class="scr show" data-s="3" style="left:40px;top:640px"><h2><i>3</i>Compliance Ledger &amp; TimesFM Range</h2>
+<div class="z">Deterministic rule table (Agent 2)</div>
+<div class="b"><div class="row"><span class="f1">10-char PAN regex</span><span class="pill PASS">PASS</span></div><div class="row"><span class="f1">GSTIN checksum + embedded PAN</span><span class="pill HARD">HARD_FAIL</span></div><div class="row"><span class="f1">Udyam format</span><span class="pill PASS">PASS</span></div><div class="row"><span class="f1">Licence expiry</span><span class="pill PASS">PASS</span></div><div class="row"><span class="f1">Mock registry lookup</span><span class="pill SOFT">SOFT_FLAG</span></div></div>
+<div class="z" style="margin-top:10px">Monthly sales range forecast block</div>
+<div class="chart"><div class="band"></div><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="0,62 9,60 18,64 27,58 36,62 45,60 54,58 63,60 72,57 81,59 90,56 100,12" fill="none" stroke="#0b1b34" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg><span class="pill SOFT" style="position:absolute;right:6px;top:2px">+47% quarter-end surprise</span></div>
+<div style="font-size:10px;color:#64748b;margin-top:4px">Shaded = TimesFM 2.5 80% range · Apr … Mar · advisory only</div></div>
+
+<div class="scr show" data-s="4" style="left:620px;top:640px"><h2><i>4</i>Cited Case Brief &amp; Officer Sign-Off</h2>
+<div class="z">Cited reconciliation bullets</div>
+<div class="b">• GSTIN fails checksum, embeds different PAN <span class="pill s" style="background:#0369a1">F-001</span><br>• March sales 47% above range <span class="pill" style="background:#0369a1">F-003</span><br>• Deed date ambiguous <span class="pill" style="background:#0369a1">F-004</span></div>
+<div class="row" style="margin-top:8px"><div class="f1 col"><div class="z">Borrower follow-up draft</div><div class="b" style="height:120px"><div class="ln"></div><div class="ln"></div><div class="ln" style="width:60%"></div></div><div class="b" style="width:70px;text-align:center">Copy</div></div>
+<div class="f1 col"><div class="z">Human-gated decision controls</div><div class="b v">Mandatory reason<div class="ln" style="height:30px"></div></div>
+<div class="b" style="background:#e2e8f0">🔒 Approve Onboarding</div><div class="b" style="background:#e2e8f0">🔒 Request Rescan</div><div class="b" style="background:#e2e8f0">🔒 Reject / Escalate</div></div></div></div>
+
+<div class="scr show" data-s="5" style="left:1200px;top:640px"><h2><i>5</i>MCP Tools &amp; Audit Governance</h2>
+<div class="row"><div class="f1 col"><div class="z">Read-only tools</div>
+<div class="b s">days_to_pay</div><div class="b s">verify_gstin_checksum</div><div class="b s">lookup_mock_registry</div><div class="b s">forecast_turnover</div></div>
+<div class="f1 col"><div class="z">Human-gated tool</div><div class="b v" style="height:80px">request_officer_decision<br><small>officer UI only · reason required</small></div>
+<div class="z">Input / output gates</div><div class="b d">schema in → schema out<br>PII re-scan</div></div></div>
+<div class="z" style="margin-top:10px">Immutable audit trail</div>
+<div class="b"><div class="row"><span style="width:110px">11:42</span><span class="f1">PKT-04 · Request Rescan</span><span>reason ✓</span></div><div class="row"><span style="width:110px">11:05</span><span class="f1">PKT-06 · Packet received</span></div><div class="ln"></div></div></div>
+</div>
+
+<script>
+var bs=document.querySelectorAll("#bar button[data-v]"),sc=document.querySelectorAll(".scr");
+function view(v){document.body.dataset.view=v;bs.forEach(function(b){b.classList.toggle("on",b.dataset.v==v)});sc.forEach(function(s){s.classList.toggle("show",v=="all"||s.dataset.s==v)});scrollTo(0,0)}
+bs.forEach(function(b){b.onclick=function(){view(b.dataset.v)}});
+document.getElementById("hide").onclick=function(){document.body.classList.add("clean")};
+addEventListener("keydown",function(e){if(e.key=="h"||e.key=="H")document.body.classList.toggle("clean")});
+</script></body></html>

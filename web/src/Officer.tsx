@@ -13,6 +13,7 @@ const DOC_LABEL: Record<string, string> = {
 const DECISIONS = [
   ["APPROVE", "Approve"], ["REQUEST_RESCAN", "Request Rescan"], ["ESCALATE_HARD_FAIL", "Escalate Hard Fail"],
 ] as const;
+const PANELS = [["inspector", "Document Inspector"], ["ledger", "Ledger & Forecast"], ["brief", "Case Brief & Sign-Off"], ["governance", "MCP & Audit"]] as const;
 const err = (x: unknown) => (x instanceof OfflineError ? "Service offline." : x instanceof ApiError ? x.message : "Something went wrong.");
 const title = (r: string) => r.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
@@ -106,6 +107,7 @@ export default function Officer({ s, offline, onLogout }: { s: Session; offline:
       {cite && (
         <Drawer title={cite.title} onClose={() => setCite(null)}>
           {cite.finding && <><Status v={cite.finding.status} /><p>{cite.finding.message}</p><p className="t2"><code>{cite.finding.rule_id}</code></p></>}
+          <p className="t3" style={{ fontSize: 12 }}>Source text viewer awaiting backend: the API returns locations only, never raw text.</p>
           {cite.items.length ? <ul style={{ paddingLeft: 18, lineHeight: 1.8 }}>{cite.items.map((c, i) => <li key={i}><code style={{ color: "#cfd8ff" }}>{where(c)}</code></li>)}</ul> : <p className="t2">Packet-level finding: no single source location.</p>}
         </Drawer>
       )}
@@ -114,6 +116,7 @@ export default function Officer({ s, offline, onLogout }: { s: Session; offline:
 }
 
 function Workbench({ s, pkt, reload, setCite }: { s: Session; pkt: OfficerView; reload: () => void; setCite: (c: { title: string; items: Cite[]; finding?: Finding }) => void }) {
+  const [panel, setPanel] = useState("inspector");
   const [di, setDi] = useState(0);
   const [dec, setDec] = useState<string>("REQUEST_RESCAN");
   const [reason, setReason] = useState("");
@@ -138,6 +141,14 @@ function Workbench({ s, pkt, reload, setCite }: { s: Session; pkt: OfficerView; 
 
   return (
     <>
+      <div className="card" data-a="settle" style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+        <div><code>{pkt.packet_id}</code> <Status v={pkt.overall} />{" "}
+          <span className="t2" style={{ fontSize: 13 }}>{pkt.packet_status === "COMPLETE" ? "Intake complete. A verdict covers the named checks only." : "Needs attention: this packet is not clean."}</span></div>
+        <div className="seg" role="group" aria-label="Workbench panel">
+          {PANELS.map(([v, l]) => <button key={v} aria-pressed={panel === v} onClick={() => setPanel(v)}>{l}</button>)}
+        </div>
+      </div>
+      {panel === "inspector" && <>
       <section className="card" data-a="settle" aria-label="PII Shield">
         <h2 style={{ display: "flex", gap: 8, alignItems: "center" }}><ShieldCheck size={16} aria-hidden="true" /> PII Shield · Agent 1 <span className="t2" style={{ fontWeight: 400 }}>· {pkt.packet_id}</span></h2>
         <div className="bar" role="img" aria-label={`${total} personal identifiers masked`}>
@@ -178,6 +189,8 @@ function Workbench({ s, pkt, reload, setCite }: { s: Session; pkt: OfficerView; 
         </div>
       </section>
 
+      </>}
+      {panel === "ledger" &&
       <section className="card" data-a="settle" aria-label="Compliance ledger">
         <h2>Compliance Ledger · Agent 2 <Status v={pkt.overall} /></h2>
         <div className="chk">
@@ -201,11 +214,13 @@ function Workbench({ s, pkt, reload, setCite }: { s: Session; pkt: OfficerView; 
             </AreaChart>
           </ResponsiveContainer>
           <p className="t2" style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", margin: 0, fontSize: 13, textAlign: "center" }}>
-            Awaiting forecast feed: this packet carries no monthly sales series yet.
+            Awaiting backend: no forecast endpoint or monthly sales series exists yet (TimesFM 2.5 band not computed).
           </p>
         </div>
-      </section>
+        <p className="t2" style={{ fontSize: 12, marginBottom: 0 }}>A month outside the forecast band will become a SOFT_FLAG for the officer to question, never a fraud verdict.</p>
+      </section>}
 
+      {panel === "brief" &&
       <section className="card" data-a="settle" aria-label="Case brief">
         <h2 style={{ display: "flex", gap: 8, alignItems: "center" }}><Gavel size={16} aria-hidden="true" /> Cited Case Brief · Agent 3</h2>
         <ul style={{ paddingLeft: 18, lineHeight: 1.7, margin: 0 }}>
@@ -221,11 +236,59 @@ function Workbench({ s, pkt, reload, setCite }: { s: Session; pkt: OfficerView; 
           {DECISIONS.map(([v, l]) => <button key={v} aria-pressed={dec === v} onClick={() => setDec(v)} disabled={v === "APPROVE" && hard}>{l}</button>)}
         </div>
         {hard && <p className="t2" style={{ fontSize: 13 }}>HARD_FAIL cannot be approved: request a rescan or escalate.</p>}
-        <label htmlFor="why" className="t2" style={{ display: "block", fontSize: 12, margin: "12px 0 6px" }}>Reason (required)</label>
+        <label htmlFor="why" className="t2" style={{ display: "block", fontSize: 12, margin: "12px 0 6px" }}>Reason (required, at least 10 characters)</label>
         <textarea id="why" className="reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Why are you taking this decision?" />
-        <button className="btn primary" style={{ marginTop: 10 }} disabled={!reason.trim()} onClick={submit}>Record decision</button>
+        <button className="btn primary" style={{ marginTop: 10 }} disabled={reason.trim().length < 10} onClick={submit}>Record decision</button>
         <span role="status" className="t2" style={{ marginLeft: 12, fontSize: 13 }}>{note}</span>
         {pkt.decisions.length > 0 && <ul className="t2" style={{ fontSize: 13, paddingLeft: 18 }}>{pkt.decisions.map((d) => <li key={d.seq}>{d.decision} · {d.officer} · {d.reason}</li>)}</ul>}
+      </section>}
+      {panel === "governance" && <Governance pkt={pkt} />}
+    </>
+  );
+}
+
+const TOOLS: [string, "read-only" | "human-gated", string, boolean][] = [
+  ["list_packets", "read-only", "Queue metadata", true],
+  ["get_sanitized_packet", "read-only", "Sanitized packet, no raw PII", true],
+  ["get_findings", "read-only", "Agent 2 ledger with citations", true],
+  ["get_forecast_range", "read-only", "TimesFM 2.5 band for a series", false],
+  ["get_case_brief", "read-only", "Agent 3 cited brief", true],
+  ["request_rescan", "human-gated", "Officer session and reason required", true],
+  ["approve_case / reject_case", "human-gated", "UI only, never exposed to an LLM client (ADR-0006)", true],
+];
+
+function Governance({ pkt }: { pkt: OfficerView }) {
+  return (
+    <>
+      <section className="card" data-a="settle" aria-label="MCP tools">
+        <h2>MCP Tools &amp; Governance</h2>
+        <p className="t2" style={{ fontSize: 13, marginTop: 0 }}>Design spec from the blueprint. <b>No MCP server exists yet</b>: the cards below show the planned tools. "Backed by REST" means the same data is already served by FastAPI.</p>
+        <div className="chk">
+          {TOOLS.map(([n, k, d, rest]) => (
+            <div key={n}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}><code style={{ color: "#cfd8ff" }}>{n}</code><span className="stat s-NEUTRAL">{k}</span></div>
+              <div className="t2">{d}</div>
+              <div className="t3" style={{ fontSize: 12, marginTop: 6 }}>{rest ? "Backed by REST" : "Awaiting TimesFM backend"}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="card" data-a="settle" aria-label="Audit log">
+        <h2>Audit log · {pkt.packet_id}</h2>
+        <p className="t2" style={{ fontSize: 13, marginTop: 0 }}>Officer decisions are append-only but held in memory: they are lost on restart and not tamper-evident. <code>TODO(security-pass)</code>, ADR-0008. Maker-checker and export are not built.</p>
+        <div className="tscroll"><table>
+          <thead><tr><th>#</th><th>Decision</th><th>Officer</th><th>Reason</th><th>Recorded</th></tr></thead>
+          <tbody>
+            {pkt.decisions.map((d) => <tr key={d.seq}><td>{d.seq}</td><td>{d.decision}</td><td>{d.officer}</td><td>{d.reason}</td><td>{new Date(d.recorded_at).toLocaleString()}</td></tr>)}
+            {!pkt.decisions.length && <tr><td colSpan={5} className="t2">No decisions recorded for this packet.</td></tr>}
+          </tbody>
+        </table></div>
+        <h3 style={{ marginTop: 16 }}>Gates (enforced in code)</h3>
+        <ul className="t2" style={{ fontSize: 13, paddingLeft: 18, lineHeight: 1.7, margin: 0 }}>
+          <li>Upload gate: file allowlist, size limit, synthetic-data check, demo acknowledgement.</li>
+          <li>Citation gate: Agent 3 sentences without a valid finding id are withheld ({pkt.case_brief.flagged_claims.length} in this packet).</li>
+          <li>HARD_FAIL cannot be approved through the API.</li>
+        </ul>
       </section>
     </>
   );
