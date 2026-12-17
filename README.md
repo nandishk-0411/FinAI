@@ -16,7 +16,7 @@ RBI's November 2025 KYC Directions require regulated entities to verify PAN and 
 - OCR the fields from the uploaded documents.
 - Pull GSTIN status, PAN, Udyam and MCA master data through a licensed pay-per-use API (for example Cashfree or Surepass).
 - Reconcile legal name, trade name, constitution, address, PAN and directors across sources.
-- Run the per-constitution document checklist (KYC Directions paras 31-35) and beneficial-owner thresholds (10% for companies, 15% for unincorporated entities).
+- Run the per-constitution document checklist (KYC Directions paras 30-37; see `Documents/01-products.md`) and beneficial-owner thresholds (para 5(1)(iv): more than 10% for companies and partnerships, more than 15% for unincorporated bodies).
 
 **Output**
 - A mismatch report where each flag links to its source record, a timestamp and the RBI paragraph it relates to.
