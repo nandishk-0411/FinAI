@@ -16,6 +16,28 @@ _hasher = PasswordHash.recommended()  # Argon2id
 _DUMMY = _hasher.hash("not-a-real-password")
 
 
+class Throttle:
+    """Sliding-window counter per key. In-memory, so per process; share a store if scaled out."""
+
+    def __init__(self, limit: int, window_s: int):
+        self.limit, self.window, self.hits = limit, window_s, {}
+
+    def _recent(self, key: str) -> list[float]:
+        now = time.monotonic()
+        recent = [t for t in self.hits.get(key, []) if now - t < self.window]
+        self.hits[key] = recent
+        return recent
+
+    def blocked(self, key: str) -> bool:
+        return len(self._recent(key)) >= self.limit
+
+    def hit(self, key: str) -> None:
+        self._recent(key).append(time.monotonic())
+
+    def clear(self, key: str) -> None:
+        self.hits.pop(key, None)
+
+
 class AuthError(Exception):
     def __init__(self, status: int, message: str):
         super().__init__(message)

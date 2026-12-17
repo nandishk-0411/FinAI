@@ -2,7 +2,7 @@
 
 AI-assisted compliance tooling for Indian financial institutions. Our first product is a **branch KYB onboarding checker**: a workbench that helps bank and NBFC officers verify small-business customers against official registries, with every flag traceable to its source record and the RBI KYC Directions paragraph it fails.
 
-> Status: research complete, MVP not yet started.
+> Status: working demo (synthetic data only). Accounts with optional 2FA, three agents (intake and PII guard, registry verifier, case brief), a FastAPI backend, a read-only MCP server and a React web app with client and officer portals. Not production-ready: see [Security notes](#security-notes).
 
 ## Why this exists
 
@@ -57,13 +57,63 @@ In order of pilot priority:
 
 The full market and competitor analysis (scoring, sizing, comparables and unverified items) is in the "FinAI idea research" report dated 11 Dec 2026. Figures marked as estimates or assumptions there are ours and are not verified.
 
+## Architecture
+
+| Part | Where | What it does |
+|---|---|---|
+| Agent 1 | `src/finai/agent1/` | Reads documents (Docling OCR behind a reader interface), masks PII, extracts fields with grounding checks |
+| Agent 2 | `src/finai/agent2/` | Verifies GSTIN/PAN format and checksum against a mock registry and reconciles names |
+| Agent 3 | `src/finai/agent3/` | Writes the cited case brief; a Python citation gate drops ungrounded claims |
+| API | `src/finai/api/`, `src/finai/auth/` | FastAPI: accounts (Argon2, JWT, optional email OTP and TOTP), client uploads, officer review, decisions |
+| Forecast | `src/finai/forecast/` | Monthly turnover range for GST anomaly flags (TimesFM 2.5 when installed, otherwise a labelled baseline) |
+| MCP server | `src/finai/mcp_server.py` | Read-only tools; approvals stay human-gated |
+| Web app | `web/` | React, Vite and Tailwind: sign-in, client portal, officer queue and workbench |
+
+Decisions are recorded in `docs/adr/`; terms are in `GLOSSARY.md`; design docs are in `Documents/`.
+
+## Quick start
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev,api,mcp]"
+FINAI_DEMO_MODE=1 uvicorn finai.api.app:default_app --factory --port 8000
+
+cd web && npm install && npm run dev                # http://127.0.0.1:5173, proxies /api to :8000
+```
+
+In demo mode a Bank Officer account can be created with the invite code `OFFICER-INVITE-DEV`; any client can sign up freely. Upload only synthetic files (see `data/synthetic_packets/`).
+
+If port 5173 or 8000 is taken, set `FINAI_API=http://127.0.0.1:PORT` for Vite and pass `--port` to both servers.
+
+### Configuration
+
+| Variable | Purpose |
+|---|---|
+| `FINAI_DEMO_MODE=1` | Demo banner and dev officer invite code |
+| `FINAI_SEED_SYNTHETIC` | `1` (default) preloads the six synthetic sample packets; set `0` to start empty |
+| `FINAI_JWT_SECRET` | Token signing key. Required outside demo mode (a random per-process key is used otherwise, with a warning) |
+| `FINAI_OFFICER_INVITE` | Invite code needed to create Bank Officer accounts |
+| `FINAI_EMAIL_OTP=1` | Require an emailed code at sign-in (configure `SMTP_*`) |
+| `FINAI_DB_PATH`, `FINAI_UPLOADS_DIR` | SQLite file and upload folder (default under `data/`, git-ignored) |
+| `STORAGE_BACKEND=supabase` | Store documents in Supabase (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) |
+
+Settings are read from the environment or a root `.env` file.
+
 ## Development
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
 ruff check . && ruff format --check . && pytest
+cd web && npm run build        # typecheck + production build
 ```
+
+CI (`.github/workflows/ci.yml`) runs the same Python and web checks on every pull request.
+
+## Security notes
+
+- Sign-in is limited to 5 failed attempts per email per 15 minutes and 30 auth requests per minute per IP. Limits are in memory, per process.
+- The browser only ever receives masked placeholders, never raw PII (ADR-0012).
+- Officer decisions need a reason of at least 10 characters, enforced by the API, and a `HARD_FAIL` cannot be approved.
+- Still open (`TODO(security-pass)` in `src/finai/auth/service.py`): CSRF and cookie transport if tokens move out of the Authorization header; shared rate-limit store for multi-worker deployments.
 
 ## Build log
 

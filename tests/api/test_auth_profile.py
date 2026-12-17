@@ -315,7 +315,7 @@ def test_upload_persists_across_restart_and_is_owner_scoped(tmp_path):
     dr = c2.post(
         f"/api/officer/packets/{pid}/decision",
         headers=oh,
-        json={"decision": "REQUEST_RESCAN", "reason": "need more"},
+        json={"decision": "REQUEST_RESCAN", "reason": "Need more documents"},
     )
     assert dr.status_code == 200
     assert (
@@ -361,3 +361,24 @@ def test_upload_errors_are_clear(tmp_path):
         ).status_code
         == 403
     )
+
+
+def test_login_locks_out_after_repeated_failures(tmp_path):
+    c = TestClient(create_app(settings=make_settings(tmp_path), seed=False))
+    signup(c, email="lock@example.com")
+    bad = {"email": "lock@example.com", "password": "wrong-password"}
+    assert [c.post("/api/auth/login", json=bad).status_code for _ in range(5)] == [401] * 5
+    assert c.post("/api/auth/login", json=bad).status_code == 429
+    good = {"email": "lock@example.com", "password": PW}
+    assert (
+        c.post("/api/auth/login", json=good).status_code == 429
+    )  # locked even for the right password
+
+
+def test_auth_endpoints_are_capped_per_ip(tmp_path):
+    c = TestClient(create_app(settings=make_settings(tmp_path), seed=False))
+    codes = [
+        c.post("/api/auth/login", json={"email": f"u{i}@example.com", "password": "x"}).status_code
+        for i in range(31)
+    ]
+    assert codes[:30] == [401] * 30 and codes[30] == 429

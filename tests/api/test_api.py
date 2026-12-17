@@ -95,11 +95,19 @@ def test_decisions(client):
     bad = upload(client, "packet_03_expired_license").json()["packet_id"]
     good = upload(client, "packet_01_clean").json()["packet_id"]
     url = lambda p: f"/api/officer/packets/{p}/decision"  # noqa: E731
-    r = client.post(url(bad), json={"decision": "APPROVE", "reason": "ok"}, headers=client.O)
+    r = client.post(
+        url(bad), json={"decision": "APPROVE", "reason": "Reviewed evidence, ok"}, headers=client.O
+    )
     assert r.status_code == 409
     assert (
         client.post(
             url(good), json={"decision": "APPROVE", "reason": "  "}, headers=client.O
+        ).status_code
+        == 422
+    )
+    assert (  # shorter than the 10-character maker-checker minimum
+        client.post(
+            url(good), json={"decision": "APPROVE", "reason": "too short"}, headers=client.O
         ).status_code
         == 422
     )
@@ -111,19 +119,25 @@ def test_decisions(client):
     )
     assert (
         client.post(
-            url(good), json={"decision": "APPROVE", "reason": "ok"}, headers=client.C
+            url(good),
+            json={"decision": "APPROVE", "reason": "Reviewed evidence, ok"},
+            headers=client.C,
         ).status_code
         == 403
     )
     assert (
         client.post(
-            url(bad), json={"decision": "ESCALATE_HARD_FAIL", "reason": "expired"}, headers=client.O
+            url(bad),
+            json={"decision": "ESCALATE_HARD_FAIL", "reason": "Licence expired on file"},
+            headers=client.O,
         ).status_code
         == 200
     )
     assert (
         client.post(
-            url(good), json={"decision": "APPROVE", "reason": "fine"}, headers=client.O
+            url(good),
+            json={"decision": "APPROVE", "reason": "Reviewed evidence, fine"},
+            headers=client.O,
         ).status_code
         == 200
     )
