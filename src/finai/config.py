@@ -39,6 +39,8 @@ class Settings:
     supabase_bucket: str = "pannadesk-documents"
     database_url: str = ""  # Supabase Postgres connection string; empty = local SQLite (offline)
     seed_demo: bool = False
+    seed_demo_cases: bool = True
+    require_persistence: bool = False
     seed_password: str = ""
     direct_upload_max: int = 4 * 1024 * 1024  # safe direct serverless upload
     signed_upload_max: int = 10 * 1024 * 1024  # via a signed Supabase upload URL
@@ -90,6 +92,8 @@ class Settings:
             supabase_bucket=e("SUPABASE_STORAGE_BUCKET", "pannadesk-documents"),
             database_url=e("SUPABASE_DB_URL", "") if e("SUPABASE_URL") else "",
             seed_demo=_flag("FINAI_SEED_DEMO"),
+            seed_demo_cases=e("FINAI_SEED_DEMO_CASES", "1") == "1",
+            require_persistence=_flag("FINAI_REQUIRE_PERSISTENCE"),
             seed_password=e("FINAI_SEED_PASSWORD", ""),
             direct_upload_max=int(e("FINAI_DIRECT_UPLOAD_MAX_MB", "4")) * 1024 * 1024,
             decision_backend=e("FINAI_DECISION_BACKEND", ""),

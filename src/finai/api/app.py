@@ -143,9 +143,15 @@ def create_app(
 ) -> FastAPI:
     root = workspace or Path(tempfile.mkdtemp(prefix="finai-"))
     cfg = settings or Settings(uploads_dir=root / "uploads")
+    if cfg.require_persistence and not (
+        cfg.use_supabase and cfg.database_url and cfg.storage_backend == "supabase"
+    ):
+        raise RuntimeError("Persistent mode requires Supabase database and private storage.")
     db = db or (make_database(cfg))
     auth = AuthService(cfg, SqliteUserRepository(db), mailer or make_mailer(cfg))
     storage = storage or make_storage(cfg)
+    if cfg.require_persistence and (not db.is_pg or storage.backend != "supabase"):
+        raise RuntimeError("Persistent mode cannot use local database or storage.")
     packets, decisions = packets or SqlitePacketStore(db), decisions or SqliteDecisionStore(db)
     docs = DocumentIndex(db)
     forecaster = forecaster or get_forecaster()

@@ -97,7 +97,7 @@ def seed_extra_demo_manager(cfg, users) -> None:
 
 
 def seed_demo(cfg, auth, svc) -> dict:
-    """FINAI_SEED_DEMO=1: 1 manager, 1 credit officer, 1 owner and 7 synthetic business files.
+    """Create demo accounts and, only if enabled, seven synthetic business files.
     The password comes from FINAI_SEED_PASSWORD, else a random one is printed to the server console
     once. It is never written into any frontend file."""
     import secrets
@@ -133,6 +133,8 @@ def seed_demo(cfg, auth, svc) -> dict:
             file=sys.stderr,
             flush=True,
         )
+    if not cfg.seed_demo_cases:
+        return {"password_set": bool(cfg.seed_password)}
     owner = made["owner"]
     folders = [
         *sorted(p for p in FIXTURES.iterdir() if p.is_dir()),
