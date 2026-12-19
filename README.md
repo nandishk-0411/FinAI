@@ -99,6 +99,12 @@ If port 5173 or 8000 is taken, set `FINAI_API=http://127.0.0.1:PORT` for Vite an
 
 Settings are read from the environment or a root `.env` file.
 
+## Vercel deployment
+
+The repository root is the Vercel project root. The FastAPI preset uses `main.py`, and the build script in `pyproject.toml` installs and builds the existing React app in `web/dist`. The portal and `/api/*` use the same origin.
+
+**Demo only:** the function filesystem is read-only except for temporary storage, so Vercel defaults the SQLite database and uploads to instance-local temporary paths. Accounts, uploads and decisions can disappear on cold starts or be unavailable in other instances. Configure a stable `FINAI_JWT_SECRET` through Vercel's environment variables and a private officer invite if needed; durable shared database/storage and security review are required before real customer data. OCR and TimesFM remain optional and are not installed by the Vercel build.
+
 ## Development
 
 ```bash

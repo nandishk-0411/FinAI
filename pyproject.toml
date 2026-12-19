@@ -3,11 +3,22 @@ name = "finai"
 version = "0.0.1"
 description = "AI-assisted KYB onboarding checker for Indian financial institutions"
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2", "pypdf"]
+dependencies = [
+    "pydantic>=2",
+    "pypdf",
+    "fastapi",
+    "python-multipart",
+    "pwdlib[argon2]",
+    "pyjwt",
+    "pyotp",
+    "segno",
+    "email-validator",
+    "httpx",
+]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "httpx", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "fastapi", "python-multipart"]
-api = ["fastapi", "python-multipart", "uvicorn", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "httpx"]
+dev = ["pytest", "ruff"]
+api = ["uvicorn"]
 ocr = ["docling", "onnxruntime"]
 mcp = ["fastmcp"]
 forecast = ["timesfm[torch]==2.0.2"]  # ADR-0010; weights download only with FINAI_TIMESFM=1
@@ -33,3 +44,9 @@ testpaths = ["tests"]
 [tool.ruff.lint.per-file-ignores]
 "src/finai/api/app.py" = ["B008"]  # FastAPI Depends() idiom
 "tests/**" = ["E731"]
+
+[tool.vercel]
+entrypoint = "main:app"
+
+[tool.vercel.scripts]
+build = "npm --prefix web ci --include=dev && npm --prefix web run build"
