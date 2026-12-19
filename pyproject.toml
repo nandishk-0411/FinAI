@@ -33,6 +33,7 @@ select = ["E", "F", "I", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # lets tests import `tests.api.apihelp` when run via the `pytest` script (CI)
 
 [tool.ruff.lint.per-file-ignores]
 "src/finai/api/app.py" = ["B008"]  # FastAPI Depends() idiom
