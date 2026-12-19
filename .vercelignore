@@ -1,0 +1,8 @@
+.env
+.env.*
+.venv
+data/*.db
+data/uploads*
+Documents
+web/node_modules
+tests

@@ -1,0 +1,15 @@
+# Vercel / serverless bundle: light dependencies only. No torch, docling, timesfm or presidio here;
+# those stay optional extras behind env flags (FINAI_TIMESFM, FINAI_PRESIDIO, FINAI_EMBEDDER).
+pydantic>=2
+pypdf
+fastapi
+python-multipart
+uvicorn
+pwdlib[argon2]
+pyjwt
+pyotp
+segno
+email-validator
+httpx
+fastmcp
+psycopg[binary]

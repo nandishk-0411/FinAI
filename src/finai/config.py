@@ -36,12 +36,28 @@ class Settings:
     uploads_dir: Path = ROOT / "data" / "uploads"
     supabase_url: str = ""
     supabase_key: str = ""
-    supabase_bucket: str = "documents"
+    supabase_bucket: str = "pannadesk-documents"
+    database_url: str = ""  # Supabase Postgres connection string; empty = local SQLite (offline)
+    seed_demo: bool = False
+    seed_password: str = ""
+    direct_upload_max: int = 4 * 1024 * 1024  # safe direct serverless upload
+    signed_upload_max: int = 10 * 1024 * 1024  # via a signed Supabase upload URL
+    decision_backend: str = ""  # sample | jev | clef | claude | local ("" = claude if a key is set)
+    anthropic_key: str = ""
+    claude_model: str = "claude-sonnet-5-5"
+    decision_url: str = ""
+    decision_key: str = ""
+    presidio: bool = False
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "no-reply@kycbot.invalid"
+
+    @property
+    def use_supabase(self) -> bool:
+        """Dev/production with a real project; unset means offline SQLite + local vault."""
+        return bool(self.supabase_url and self.supabase_key)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -65,11 +81,22 @@ class Settings:
             email_otp=_flag("FINAI_EMAIL_OTP"),
             officer_invite=e("FINAI_OFFICER_INVITE") or (DEV_OFFICER_INVITE if demo else None),
             jwt_minutes=int(e("FINAI_JWT_MINUTES", "30")),
-            storage_backend=e("STORAGE_BACKEND", "local"),
+            storage_backend=e("STORAGE_BACKEND")
+            or ("supabase" if e("SUPABASE_URL") and e("SUPABASE_SERVICE_ROLE_KEY") else "local"),
             uploads_dir=Path(e("FINAI_UPLOADS_DIR", str(data_dir / "uploads"))),
             supabase_url=e("SUPABASE_URL", ""),
             supabase_key=e("SUPABASE_SERVICE_ROLE_KEY", ""),
-            supabase_bucket=e("SUPABASE_STORAGE_BUCKET", "documents"),
+            supabase_bucket=e("SUPABASE_STORAGE_BUCKET", "pannadesk-documents"),
+            database_url=e("SUPABASE_DB_URL", "") if e("SUPABASE_URL") else "",
+            seed_demo=_flag("FINAI_SEED_DEMO"),
+            seed_password=e("FINAI_SEED_PASSWORD", ""),
+            direct_upload_max=int(e("FINAI_DIRECT_UPLOAD_MAX_MB", "4")) * 1024 * 1024,
+            decision_backend=e("FINAI_DECISION_BACKEND", ""),
+            anthropic_key=e("ANTHROPIC_API_KEY", ""),
+            claude_model=e("FINAI_CLAUDE_MODEL", "claude-sonnet-5-5"),
+            decision_url=e("FINAI_DECISION_URL", ""),
+            decision_key=e("FINAI_DECISION_KEY", ""),
+            presidio=_flag("FINAI_PRESIDIO"),
             smtp_host=e("SMTP_HOST", ""),
             smtp_port=int(e("SMTP_PORT", "587")),
             smtp_user=e("SMTP_USER", ""),

@@ -1,10 +1,34 @@
 # 04 Engineering: Claude Code Implementation
 
+## KYCBOT quick start
+```powershell
+$env:FINAI_SEED_DEMO="1"; $env:FINAI_SEED_PASSWORD="<choose one>"; $env:FINAI_JWT_SECRET="<48+ random chars>"
+.venv\Scripts\python.exe -m uvicorn finai.api.app:default_app --factory --port 8000
+cd web; npm install; npm run dev        # http://127.0.0.1:5173 (proxy /api to :8000)
+```
+Seeded accounts (only when `FINAI_SEED_DEMO=1`): `manager@kycbot.test`, `officer@kycbot.test`, `owner@kycbot.test`, all sharing `FINAI_SEED_PASSWORD` (a random one is printed to stderr if unset). The password is never in the client bundle.
+
+## Environment variables (server only)
+| Variable | Purpose |
+|---|---|
+| `FINAI_JWT_SECRET` | Signs sessions (required in production) |
+| `FINAI_SEED_DEMO`, `FINAI_SEED_PASSWORD` | Demo accounts and sample applications |
+| `FINAI_DEMO_MODE` | Demo banner and dev officer invite |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`, `SUPABASE_STORAGE_BUCKET` | Real Postgres + private vault; unset = offline SQLite and local files |
+| `STORAGE_BACKEND` | `local` or `supabase` (auto when URL + key are set) |
+| `FINAI_DECISION_BACKEND` / `_URL` / `_KEY` | `sample` (default), `jev`, `clef`, `local` |
+| `FINAI_DB_PATH`, `FINAI_UPLOADS_DIR` | Offline paths (`/tmp` on Vercel) |
+
+Never commit `.env`; the service-role key must never reach the browser.
+
+## Deploying to Vercel
+`vercel.json` builds `web/` (`npm ci && npm run build`, output `web/dist`), bundles `api/index.py` with `src/` and the synthetic data, rewrites `/api/*` to FastAPI and everything else to `index.html`. Python deps come from `pyproject.toml`. Set the variables above in the project (mark secrets Sensitive). Without Supabase variables the function uses `/tmp`, so uploads and accounts reset on cold start. Check `/api/health`: it reports the database and storage kind.
+
 ## Stack
 - Python 3.11+, Pydantic, `pypdf`
 - `fastmcp` (plus FastAPI for the web API)
 - `timesfm[torch]==2.0.2` (Apache 2.0; the TimesFM 2.5 model weights; see ADR-0005)
-- Frontend: `web/`, React 18 + Vite + TypeScript + Tailwind 3 + Lucide + Recharts, Inter Tight via `@fontsource`
+- Frontend: `web/`, React 18 + Vite + TypeScript + Tailwind 3 + Lucide + Recharts, `motion`, `gsap`, `lenis`, `three` + `@react-three/fiber` v8 + `drei` v9, Plus Jakarta Sans and Inter via `@fontsource`
 - `pytest`, `ruff`
 
 

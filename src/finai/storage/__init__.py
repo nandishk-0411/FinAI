@@ -34,6 +34,9 @@ class DocumentStorage(Protocol):
 
     def get(self, owner_user_id: str, packet_id: str, filename: str) -> bytes: ...
 
+    def delete(self, owner_user_id: str, packet_id: str, filename: str) -> None:
+        """Remove one object; a missing object is not an error."""
+
     def signed_url(
         self, owner_user_id: str, packet_id: str, filename: str, expires_in: int = 300
     ) -> str | None:

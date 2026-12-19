@@ -1,4 +1,28 @@
-# 03 Architecture: Spec-Driven Development on Claude
+# 03 Architecture: KYCBOT
+
+## KYCBOT today (ADR-0014 to 0017)
+```
+web/ (React SPA)  --/api, Bearer JWT-->  FastAPI (src/finai/api: app.py + pd.py)
+   Zone 1 front door                      |- auth: Argon2id, JWT, email OTP, TOTP, invite codes, roles
+   Zone 2 owner | officer | manager       |- ApplicationService (applications.py)
+                                          |    upload -> validate -> private vault
+                                          |    analyze:
+                                          |      Reader (AI) -> Privacy Shield -> Smart Checker (no AI)
+                                          |      -> Investigator -> Case Partner (RAG) -> Reply Assistant
+                                          |- McpGateway (fastmcp.Client) -> FastMCP server, Gate 1 / Gate 2, mcp_traces
+                                          |- AuditLog (hash chain)
+                                          '- Database: Supabase Postgres (+pgvector) | SQLite offline
+                                             Storage: private bucket pannadesk-documents | local vault
+```
+- **Smart Checker** (`smart_checker.py`): GSTIN/PAN checks, invoice maths, expiry, registry match, sales-trend range. Sole source of the overall verdict. No model.
+- **Agents** reach data only through the live MCP gateway. **Gate 1** validates inputs (ids, enums, 10 to 1000 char reason, no APPROVE on HARD_FAIL); **Gate 2** withholds personal data and unsupported numbers. Every call lands in `mcp_traces` (ADR-0016).
+- **Decision engine** (`agents/decision.py`): `sample` (default), Jev, Clef, local Laya/Strands stub; typed `Choice` / `Score` / `Noul`; falls back to sample on error (ADR-0015).
+- **Case memory**: `case_memory_chunks`, 384-dim vectors, pgvector on Postgres, always filtered by `business_key`.
+- **RBAC**: owner, officer (junior_reviewer, credit_officer, auditor), manager; officer codes are manager-issued and expiring (ADR-0017).
+- **Key routes**: `/api/applications` (+ `/documents`, `/analyze`, `/chat`), `/api/officer/applications/{id}/{override,decision,snippet,forecast,safety}`, `/api/officer/mcp/{invoke,traces}`, `/api/manager/{invite-codes,staff,system,audit}`, `/api/health` (reports database and storage kind).
+- **Hosting**: Vercel serves `web/dist` and `api/index.py` (FastAPI); `/api/*` rewrites to the function, everything else to the SPA.
+
+## Earlier implementation notes (packet checker, still in the repo)
 
 ## Implemented today
 ```

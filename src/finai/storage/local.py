@@ -31,6 +31,20 @@ class LocalStorage:
             raise StorageError("Document not found.")
         return p.read_bytes()
 
+    def delete(self, owner_user_id, packet_id, filename):
+        self._path(owner_user_id, packet_id, filename).unlink(missing_ok=True)
+
+    def signed_upload(self, owner_user_id, packet_id, filename):
+        return None  # no direct-to-bucket path locally: uploads go through the API
+
+    def usage(self):
+        files = [p for p in self.root.rglob("*") if p.is_file()] if self.root.exists() else []
+        return {
+            "backend": "local",
+            "objects": len(files),
+            "bytes": sum(p.stat().st_size for p in files),
+        }
+
     def signed_url(self, owner_user_id, packet_id, filename, expires_in=300):
         return None
 

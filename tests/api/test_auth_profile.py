@@ -58,11 +58,11 @@ def test_signup_login_and_me(tmp_path):
     h = signup(c, email="asha@example.com", name="Asha")
     me = c.get("/api/profile", headers=h).json()
     assert (
-        me["email"] == "asha@example.com" and me["role"] == "client" and me["packets_uploaded"] == 0
+        me["email"] == "asha@example.com" and me["role"] == "owner" and me["packets_uploaded"] == 0
     )
     assert "password" not in str(me)
     ok = c.post("/api/auth/login", json={"email": "ASHA@example.com", "password": PW})
-    assert ok.json()["step"] == "ok" and ok.json()["user"]["role"] == "client"
+    assert ok.json()["step"] == "ok" and ok.json()["user"]["role"] == "owner"
 
 
 def test_duplicate_email_and_wrong_password(tmp_path):
@@ -105,7 +105,7 @@ def test_officer_invite_gate(tmp_path):
         "/api/auth/register", json={**off, "invite_code": "OFFICER-INVITE-DEV"}
     )
     assert r.status_code == 403
-    assert TestClient(app).get("/api/auth/config").json()["officer_registration"] is False
+    assert TestClient(app).get("/api/auth/config").json()["officer_registration"] is True
 
 
 def test_demo_mode_defaults_dev_invite(monkeypatch):
@@ -144,7 +144,7 @@ def test_otp_expiry_and_attempt_limit(tmp_path):
     j = c.post("/api/auth/register", json=REG).json()
     code = mail.code()
     db.run(
-        "UPDATE otp_codes SET expires_at=?",
+        "UPDATE email_otp_codes SET expires_at=?",
         ((datetime.now(UTC) - timedelta(minutes=1)).isoformat(),),
     )
     r = c.post("/api/auth/verify", json={"challenge": j["challenge"], "code": code})

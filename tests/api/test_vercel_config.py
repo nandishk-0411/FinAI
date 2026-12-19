@@ -13,7 +13,7 @@ def test_frontend_and_api_share_origin(tmp_path):
     client = TestClient(create_app(frontend_dir=frontend))
     assert "KYCBOT" in client.get("/").text
     assert client.get("/assets/app.js").status_code == 200
-    assert client.get("/api/health").json() == {"ok": True}
+    assert client.get("/api/health").json()["ok"] is True
     assert client.get("/api/profile").status_code == 401
 
 

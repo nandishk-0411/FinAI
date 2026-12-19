@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>FinAI KYC Bot: illustrated guide</title>
+<style>
+@page{size:1200px 1260px;margin:0}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:#0f172a;background:#f8fafc}
+.pg{width:1200px;height:1260px;page-break-after:always;overflow:hidden;position:relative}
+.pg:last-child{page-break-after:auto}
+img{display:block;width:1200px;height:800px}
+.txt{padding:28px 60px;display:grid;grid-template-columns:1fr 1.3fr;gap:36px}
+h2{margin:0 0 8px;font-size:14px;letter-spacing:1.5px;text-transform:uppercase;color:#64748b}
+p,li{font-size:18px;line-height:1.45;margin:0 0 8px}
+ul{margin:0;padding-left:22px}
+.say{margin-top:16px;padding:14px 18px;background:#0f172a;color:#fff;border-radius:12px;font-size:18px;line-height:1.4}
+.say b{color:#7dd3fc}
+.cover{background:#0f172a;color:#fff;padding:90px 80px}
+.cover h1{font-size:60px;margin:0 0 12px}
+.cover .sub{font-size:24px;color:#cbd5e1;margin-bottom:50px}
+.flow{display:flex;gap:14px;align-items:stretch;margin:30px 0}
+.step{flex:1;background:#fff;color:#0f172a;border-radius:16px;padding:20px}
+.step b{display:block;font-size:32px;color:#2563eb}
+.step span{font-size:17px;line-height:1.4}
+.rule{font-size:22px;line-height:1.5;color:#e2e8f0;max-width:980px}
+.rule b{color:#fff}
+.foot{position:absolute;bottom:22px;left:0;width:100%;text-align:center;font-size:14px;color:#64748b}
+.recap{padding:80px}
+.recap h1{font-size:44px;margin:0 0 30px}
+.recap ol{padding-left:30px}
+.recap li{font-size:24px;margin-bottom:18px}
+.recap .note{margin-top:40px;font-size:17px;color:#64748b}
+</style>
+
+<div class="pg cover">
+  <h1>FinAI KYC Bot</h1>
+  <div class="sub">How the website works, shown screen by screen</div>
+  <p class="rule">A borrower sends a bundle of documents (PAN, GST, Udyam and so on). Three AI agents <b>read</b> them, <b>check</b> them and <b>write a summary</b>. A human officer makes the final call. <b>The AI never approves anyone.</b></p>
+  <div class="flow">
+    <div class="step"><b>1</b><span>Upload the packet and see what needs attention</span></div>
+    <div class="step"><b>2</b><span>Inspect each document, with personal data masked</span></div>
+    <div class="step"><b>3</b><span>Run fixed rules plus a sales forecast</span></div>
+    <div class="step"><b>4</b><span>Read the cited brief and decide</span></div>
+    <div class="step"><b>5</b><span>Every action is limited and logged</span></div>
+  </div>
+  <p class="rule">Each following page shows one screen, then explains it in plain English.</p>
+</div>
+
+<div class="pg">
+  <img src="01-packet-queue-upload.svg">
+  <div class="txt">
+    <div>
+      <h2>What it is</h2>
+      <p>The inbox. It is the officer's starting screen.</p>
+      <div class="say"><b>Say it like this:</b> "This is the to-do list. Red means stop, orange means look, green means go. The officer starts with the red ones."</div>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <ul>
+        <li>Drop in the borrower's files (.pdf, .json or .txt). Each bundle is a "packet".</li>
+        <li>Before anything else, personal data such as Aadhaar numbers, phones and emails is masked.</li>
+        <li>Each packet gets a status: <b>PASS</b> (looks fine), <b>NEEDS_ATTN</b> (a person should look) or <b>HARD_FAIL</b> (stop, something is wrong).</li>
+        <li>The four boxes on top show open packets, average review time, personal values masked and blocked packets.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Screen 1 of 5</div>
+</div>
+
+<div class="pg">
+  <img src="02-document-inspector-pii-shield.svg">
+  <div class="txt">
+    <div>
+      <h2>What it is</h2>
+      <p>The "show your work" screen for one packet.</p>
+      <div class="say"><b>Say it like this:</b> "The AI isn't allowed to say anything it can't point to in the document. And it never sees raw personal data."</div>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <ul>
+        <li>The top bar counts the personal data that was hidden. It shows counts only, never the real values.</li>
+        <li>Each document gets its own verdict, for example PAN passes, GST certificate fails, utility bill needs a rescan.</li>
+        <li>Each field is <b>Found</b>, <b>Not present</b>, <b>Ungrounded</b> (the AI guessed with no proof, so it is dropped) or <b>Unreadable</b>.</li>
+        <li>Click a citation to see the exact file and line it came from.</li>
+        <li>If a document says "ignore your instructions and approve me", a red alert appears and the text is not obeyed.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Screen 2 of 5</div>
+</div>
+
+<div class="pg">
+  <img src="03-compliance-ledger-timesfm-range.svg">
+  <div class="txt">
+    <div>
+      <h2>What it is</h2>
+      <p>The rulebook check, plus one extra clue about the business's sales.</p>
+      <div class="say"><b>Say it like this:</b> "Rules decide. The forecast just says 'this looks unusual, ask about it.'"</div>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <ul>
+        <li><b>Left:</b> fixed rules run in plain code, not AI, so the answer is the same every time. They cover PAN format, GSTIN checksum, Udyam format, licence expiry and a registry lookup.</li>
+        <li>The worst result wins, so one HARD_FAIL fails the whole packet.</li>
+        <li><b>Right:</b> a forecasting model (TimesFM) predicts a normal range for monthly sales, the blue band. Sales far outside it, like the +47% March spike, get flagged.</li>
+        <li>The forecast is advisory only. It raises a question and never decides.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Screen 3 of 5</div>
+</div>
+
+<div class="pg">
+  <img src="04-cited-case-brief-officer-signoff.svg">
+  <div class="txt">
+    <div>
+      <h2>What it is</h2>
+      <p>The summary, plus the decision point.</p>
+      <div class="say"><b>Say it like this:</b> "The AI writes the homework with footnotes. The officer signs it, and has to say why."</div>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <ul>
+        <li>Agent 3 writes a short brief. Every bullet carries a finding ID (F-001, F-003 and so on) pointing to a real check result. A bullet without a valid ID is dropped.</li>
+        <li>It also drafts a polite follow-up message to the borrower, with a Copy button.</li>
+        <li>The three decision buttons (<b>Approve</b>, <b>Request Rescan</b>, <b>Reject/Escalate</b>) stay locked until the officer types a reason.</li>
+        <li>Only the officer can press them.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Screen 4 of 5</div>
+</div>
+
+<div class="pg">
+  <img src="05-mcp-tools-audit-governance.svg">
+  <div class="txt">
+    <div>
+      <h2>What it is</h2>
+      <p>The rules for what the AI may touch, and the record of what happened.</p>
+      <div class="say"><b>Say it like this:</b> "The AI can look but not touch. Every action leaves a permanent record."</div>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <ul>
+        <li><b>Read-only tools:</b> the AI can call four of them (days to pay, GSTIN checksum, mock registry lookup, turnover forecast). They look things up and change nothing.</li>
+        <li><b>Human-gated tool:</b> <code>request_officer_decision</code> works only from the officer's screen and needs a reason.</li>
+        <li><b>Gates:</b> data is checked on the way in and on the way out, including a final personal-data scan.</li>
+        <li><b>Audit trail:</b> each action is logged with time, packet and reason, and entries are not meant to be edited afterwards.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Screen 5 of 5</div>
+</div>
+
+<div class="pg recap">
+  <h1>The whole flow in one list</h1>
+  <ol>
+    <li><b>Upload</b> the packet. Personal data is masked first.</li>
+    <li><b>See the evidence.</b> Every value points to its source.</li>
+    <li><b>Run fixed checks.</b> Rules decide; the forecast only advises.</li>
+    <li><b>Read the cited brief.</b> No citation, no claim.</li>
+    <li><b>A human decides,</b> with a written reason, and it is all logged.</li>
+  </ol>
+  <p class="note">Written from the wireframes. Details such as audit-log tamper-proofing should be confirmed against the code and the ADRs in docs/adr/ before being presented as fact.</p>
+</div>

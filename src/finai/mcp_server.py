@@ -7,12 +7,16 @@ request that waits for a human in the officer UI. TODO(security-pass): the reque
 memory, and the stdio transport has no authentication (ADR-0008).
 """
 
+import functools
+import inspect
+import json
 import re
 import tempfile
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from finai.agent1.redact import PAN
 from finai.agent2.identifiers import gstin_check_char, gstin_checksum_ok, gstin_format_ok
@@ -20,7 +24,10 @@ from finai.agent2.registry import MockRegistry, RegistryDataSource
 from finai.api.seed import seed_synthetic
 from finai.api.store import MemoryPacketStore, PacketStore
 from finai.forecast import TurnoverForecaster, forecast_packet, get_forecaster
-from finai.gates import GateError, business_pans_of, check_packet_id, output_gate
+from finai.gates import GateError, business_pans_of, check_packet_id, output_gate, pii_guard
+
+if TYPE_CHECKING:
+    from finai.applications import ApplicationService
 
 Decision = Literal["APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL"]
 DECISIONS = ("APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL")
@@ -34,7 +41,10 @@ class KycbotTools:
         packets: PacketStore,
         registry: RegistryDataSource | None = None,
         forecaster: TurnoverForecaster | None = None,
+        apps: "ApplicationService | None" = None,
+        traces: "TraceStore | None" = None,
     ):
+        self.apps, self.traces = apps, traces
         self.packets = packets
         self.registry = registry or MockRegistry()
         self.forecaster = forecaster or get_forecaster()
@@ -45,6 +55,32 @@ class KycbotTools:
         if rec is None:
             raise GateError("Unknown packet.")
         return rec
+
+    def _overall(self, ident: str) -> str:
+        """Verdict for a packet or an application; the Smart Checker's result for the latter."""
+        check_packet_id(ident)
+        if self.packets.get(ident) is not None:
+            return self.packets.get(ident).result.brief.overall  # type: ignore[union-attr]
+        if self.apps is not None:
+            try:
+                run = self.apps.run_row(self.apps.row(ident)["id"])
+            except Exception:
+                raise GateError("Unknown packet.") from None
+            return (
+                (run or {}).get("smart", {}).get("overall", "MISSING_OR_UNVERIFIED")
+                if run
+                else "MISSING_OR_UNVERIFIED"
+            )
+        raise GateError("Unknown packet.")
+
+    def _app(self, application_id: str) -> dict:
+        check_packet_id(application_id)
+        if self.apps is None:
+            raise GateError("Applications are not available on this server.")
+        try:
+            return self.apps.row(application_id)
+        except Exception:
+            raise GateError("Unknown application.") from None
 
     # ---- read-only ----
     def list_packets(self) -> list[dict]:
@@ -111,16 +147,75 @@ class KycbotTools:
             | {"review_points": [p for p in fc["points"] if p["phase"] == "review"]}
         )
 
+    # ---- application tools (live agents and the officer workbench) ----
+    def get_application_context(self, application_id: str, audience: str = "officer") -> dict:
+        """Masked facts for one application. Owner audience gets a plain checklist only."""
+        from finai.agents.facts import build_facts
+
+        app = self._app(application_id)
+        if audience not in ("owner", "officer"):
+            raise GateError("audience must be owner or officer.")
+        if audience == "owner":
+            v = self.apps.owner_view(application_id)  # type: ignore[union-attr]
+            return {
+                "application_id": application_id,
+                "status": app["status"],
+                "checklist": v["checklist"],
+                "documents": [d["original_filename"] for d in v["documents"]],
+            }
+        ctx = self.apps.officer_context(application_id)  # type: ignore[union-attr]
+        run = self.apps.run_row(application_id) or {}  # type: ignore[union-attr]
+        facts = None
+        if run.get("reader") and run.get("smart"):
+            eff = self.apps.effective_reader(run["reader"], run["overrides"])  # type: ignore[union-attr]
+            facts = build_facts(eff, run["smart"])
+        return {
+            "application_id": application_id,
+            "status": app["status"],
+            "business_name": app["business_name"],
+            "smart": ctx["smart"],
+            "facts": facts,
+            "investigator": ctx["investigator"],
+            "case_partner": ctx["case_partner"],
+            "overrides": [
+                {k: o[k] for k in ("field", "source_file", "line", "reason", "at")}
+                for o in ctx["overrides"]
+            ],
+            "documents": [d["original_filename"] for d in ctx["documents"]],
+            "masked": self.apps.masked_counts(application_id),  # type: ignore[union-attr]
+        }
+
+    def search_case_memory(self, application_id: str, query: str, k: int = 5) -> dict:
+        """RAG over this business's masked visit memory only (the key comes from the application)."""
+        app = self._app(application_id)
+        if not isinstance(query, str) or not 1 <= len(query) <= 500:
+            raise GateError("query must be 1 to 500 characters.")
+        if not isinstance(k, int) or not 1 <= k <= 20:
+            raise GateError("k must be 1 to 20.")
+        return {"chunks": self.apps.memory.search(app["business_key"], query, k)}  # type: ignore[union-attr]
+
+    def get_smart_check_results(self, application_id: str) -> dict:
+        """The plain-Python Smart Checker's results for an application. Read-only."""
+        self._app(application_id)
+        run = self.apps.run_row(application_id) or {}  # type: ignore[union-attr]
+        return run.get("smart") or {"overall": "MISSING_OR_UNVERIFIED", "checks": []}
+
+    def get_investigator_report(self, application_id: str) -> dict:
+        """The Investigator's typed flags and explanations. Read-only."""
+        self._app(application_id)
+        run = self.apps.run_row(application_id) or {}  # type: ignore[union-attr]
+        return run.get("investigator") or {"flags": [], "issues": []}
+
     # ---- human-gated, request only ----
     def request_officer_decision(self, packet_id: str, decision: Decision, reason: str) -> dict:
         """Ask a human officer to decide. Records a PENDING request; never approves anything."""
-        rec = self._rec(packet_id)
+        overall = self._overall(packet_id)
         if decision not in DECISIONS:
             raise GateError(f"decision must be one of {', '.join(DECISIONS)}.")
         reason = reason.strip() if isinstance(reason, str) else ""
         if not MIN_REASON <= len(reason) <= MAX_REASON:
             raise GateError(f"reason must be {MIN_REASON} to {MAX_REASON} characters.")
-        if decision == "APPROVE" and rec.result.brief.overall == "HARD_FAIL":
+        if decision == "APPROVE" and overall == "HARD_FAIL":
             raise GateError("A HARD_FAIL cannot be approved; request a rescan or escalate.")
         req = {
             "request_id": f"REQ-{uuid.uuid4().hex[:8]}",
@@ -144,7 +239,106 @@ READ_ONLY = (
     "verify_gstin_checksum",
     "lookup_mock_registry",
     "get_forecast_summary",
+    "get_application_context",
+    "search_case_memory",
+    "get_smart_check_results",
+    "get_investigator_report",
 )
+
+
+class TraceStore:
+    """Every live tool slip, allowed or blocked, lands in `mcp_traces`."""
+
+    def __init__(self, db):
+        self.db = db
+
+    def record(self, **t) -> None:
+        self.db.run(
+            "INSERT INTO mcp_traces(id,application_id,caller,tool_name,inputs_json,gate_1_result,"
+            "gate_2_result,status,output_preview,duration_ms,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                uuid.uuid4().hex,
+                t["application_id"],
+                t["caller"],
+                t["tool"],
+                t["inputs"],
+                t["g1"],
+                t["g2"],
+                t["status"],
+                t["preview"],
+                t["ms"],
+                datetime.now(UTC).isoformat(),
+            ),
+        )
+
+    def list(self, application_id: str | None = None, limit: int = 100) -> list[dict]:
+        sql, args = "SELECT * FROM mcp_traces", ()
+        if application_id:
+            sql, args = sql + " WHERE application_id=?", (application_id,)
+        rows = self.db.run(
+            sql + " ORDER BY created_at DESC LIMIT ?", (*args, max(1, min(limit, 500)))
+        )
+        return [{**dict(r), "inputs": json.loads(r["inputs_json"] or "{}")} for r in rows]
+
+
+def gate1(tools: "KycbotTools", tool: str, args: dict) -> None:
+    """Input Gate: valid ids and enums, a 10 to 1000 character reason, no APPROVE on a HARD_FAIL."""
+    for k, v in args.items():
+        if k in ("packet_id", "application_id"):
+            check_packet_id(v)
+        elif k == "audience" and v not in ("owner", "officer"):
+            raise GateError("audience must be owner or officer.")
+    if tool == "request_officer_decision":
+        if args.get("decision") not in DECISIONS:
+            raise GateError(f"decision must be one of {', '.join(DECISIONS)}.")
+        reason = args.get("reason")
+        reason = reason.strip() if isinstance(reason, str) else ""
+        if not MIN_REASON <= len(reason) <= MAX_REASON:
+            raise GateError(f"reason must be {MIN_REASON} to {MAX_REASON} characters.")
+        if args["decision"] == "APPROVE" and tools._overall(args["packet_id"]) == "HARD_FAIL":
+            raise GateError("A HARD_FAIL cannot be approved; request a rescan or escalate.")
+
+
+def _traced(tools: "KycbotTools", name: str, fn):
+    sig = inspect.signature(fn)
+
+    @functools.wraps(fn)
+    def wrapper(*a, caller: str = "mcp-client", **kw):
+        args = dict(sig.bind(*a, **kw).arguments)
+        t0, g1, g2, status = time.perf_counter(), "PASS", "N/A", "OK"
+        out: Any = None
+        try:
+            gate1(tools, name, args)
+            out = fn(*a, **kw)
+            g2 = "WITHHELD_PARTS" if "WITHHELD" in json.dumps(out, default=str) else "PASS"
+            return out
+        except GateError as e:
+            g1, status = (f"BLOCKED: {e}", "BLOCKED_GATE1") if g1 == "PASS" else (g1, "ERROR")
+            raise
+        finally:
+            if tools.traces is not None:
+                preview = json.dumps(out, default=str)[:300] if out is not None else ""
+                tools.traces.record(
+                    application_id=args.get("application_id") or args.get("packet_id"),
+                    caller=str(caller)[:60],
+                    tool=name,
+                    inputs=json.dumps(pii_guard(args), default=str)[:2000],
+                    g1=g1,
+                    g2=g2,
+                    status=status,
+                    preview=preview,
+                    ms=int((time.perf_counter() - t0) * 1000),
+                )
+
+    params = [
+        *sig.parameters.values(),
+        inspect.Parameter(
+            "caller", inspect.Parameter.KEYWORD_ONLY, default="mcp-client", annotation=str
+        ),
+    ]
+    wrapper.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
+    wrapper.__annotations__ = {**getattr(fn, "__annotations__", {}), "caller": str}
+    return wrapper
 
 
 def build_server(tools: KycbotTools | None = None) -> Any:
@@ -156,9 +350,14 @@ def build_server(tools: KycbotTools | None = None) -> Any:
         tools = KycbotTools(store)
     mcp = FastMCP("kycbot")
     for name in READ_ONLY:
-        mcp.tool(getattr(tools, name), annotations={"readOnlyHint": True, "destructiveHint": False})
+        mcp.tool(
+            _traced(tools, name, getattr(tools, name)),
+            name=name,
+            annotations={"readOnlyHint": True, "destructiveHint": False},
+        )
     mcp.tool(
-        tools.request_officer_decision,
+        _traced(tools, "request_officer_decision", tools.request_officer_decision),
+        name="request_officer_decision",
         annotations={"readOnlyHint": False, "destructiveHint": False},
     )
     return mcp

@@ -1,102 +1,89 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, ShieldAlert } from "lucide-react";
-import { api, ApiError, type Enrolment, type Session, type User } from "./api";
-import { fmtDate } from "./ui";
-import { roleLabel } from "./Layout";
+import { CheckCircle2, LogOut, ShieldAlert } from "lucide-react";
+import { api, errText, type Enrolment, type Session, type User } from "./api";
+import { LEVEL, ROLE, fmtDate } from "./plain";
 
-const msg = (x: unknown) => (x instanceof ApiError ? x.message : "Service offline or request failed.");
-
-export default function Profile({ s, section, onUser }: { s: Session; section: "profile" | "security"; onUser: (u: User) => void }) {
+export default function Profile({ s, section, onUser, onSignOut }: { s: Session; section: "profile" | "security"; onUser: (u: User) => void; onSignOut: () => void }) {
   const [u, setU] = useState<User>(s.user);
   useEffect(() => { api.profile(s).then((x) => { setU(x); onUser(x); }).catch(() => undefined); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [section]);
   const upd = (x: User) => { setU(x); onUser(x); };
-  return section === "profile" ? <Details s={s} u={u} onUser={upd} /> : <Security s={s} u={u} onUser={upd} />;
+  return section === "profile" ? <Details s={s} u={u} onUser={upd} onSignOut={onSignOut} /> : <Security s={s} u={u} onUser={upd} />;
 }
 
-function Details({ s, u, onUser }: { s: Session; u: User; onUser: (u: User) => void }) {
+function Details({ s, u, onUser, onSignOut }: { s: Session; u: User; onUser: (u: User) => void; onSignOut: () => void }) {
   const [f, setF] = useState({ full_name: u.full_name, organization: u.organization, phone: u.phone ?? "" });
   const [note, setNote] = useState(""); const [err, setErr] = useState("");
   async function save(e: React.FormEvent) {
     e.preventDefault(); setNote(""); setErr("");
-    try { onUser({ ...u, ...(await api.updateProfile(s, f)) }); setNote("Profile saved."); } catch (x) { setErr(msg(x)); }
+    try { onUser({ ...u, ...(await api.updateProfile(s, f)) }); setNote("Saved."); } catch (x) { setErr(errText(x)); }
   }
   return (
     <div className="grid2">
       <section className="card">
-        <h2>Account</h2>
+        <h2>Your account</h2>
         <dl className="kv">
-          <dt>Full name</dt><dd>{u.full_name}</dd>
-          <dt>Email</dt><dd>{u.email}</dd>
-          <dt>Role</dt><dd><span className="stat s-NEUTRAL">{roleLabel(u.role)}</span></dd>
-          <dt>Organization / Branch</dt><dd>{u.organization}</dd>
+          <dt>Name</dt><dd>{u.full_name}</dd><dt>Email</dt><dd>{u.email}</dd>
+          <dt>Role</dt><dd>{ROLE[u.role]}{u.staff_level ? ` · ${LEVEL[u.staff_level] ?? u.staff_level}` : ""}</dd>
+          {u.branch && <><dt>Branch</dt><dd>{u.branch}</dd></>}
           <dt>Member since</dt><dd>{fmtDate(u.member_since)}</dd>
-          <dt>Verification</dt><dd>{u.email_verified ? <span className="ok-t"><CheckCircle2 size={15} aria-hidden="true" /> Email verified</span> : "Email not verified"}</dd>
-          <dt>Authenticator 2FA</dt><dd>{u.totp_enabled ? <span className="ok-t"><CheckCircle2 size={15} aria-hidden="true" /> Enabled</span> : "Off"}</dd>
+          {u.role === "owner" && <><dt>Saved files</dt><dd>{u.files_saved ?? 0}</dd></>}
+          <dt>Two-step sign-in</dt><dd>{u.totp_enabled ? <span className="pill ok">On</span> : <span className="pill idle">Off</span>}</dd>
         </dl>
+        <button className="btn danger" onClick={onSignOut}><LogOut size={15} aria-hidden="true" /> Sign Out</button>
       </section>
-      <section className="card">
-        <h2>Account activity</h2>
-        <p className="kpi-big num">{u.packets_uploaded ?? 0}</p>
-        <p className="t2">{u.role === "client" ? "Packets you have uploaded" : "Packets uploaded by this account (officers review client packets)"}</p>
-      </section>
-      <form className="card span2" onSubmit={save}>
-        <h2>Edit profile</h2>
-        <div className="formgrid">
-          <div><label htmlFor="pn">Full name</label><input id="pn" className="field" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} required /></div>
-          <div><label htmlFor="po">Organization / Branch</label><input id="po" className="field" value={f.organization} onChange={(e) => setF({ ...f, organization: e.target.value })} required /></div>
-          <div><label htmlFor="pp">Phone (optional)</label><input id="pp" className="field" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
-        </div>
-        <div className="err" role="alert">{err}</div>
-        <button className="btn primary">Save changes</button> <span className="t2" role="status">{note}</span>
+      <form className="card" onSubmit={save}>
+        <h2>Edit details</h2>
+        <label htmlFor="pn">Full name</label><input id="pn" className="field" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} required />
+        <label htmlFor="po">{u.role === "owner" ? "Business name" : "Branch / organization"}</label><input id="po" className="field" value={f.organization} onChange={(e) => setF({ ...f, organization: e.target.value })} required />
+        <label htmlFor="pp">Phone</label><input id="pp" className="field" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+        <div className="err" role="alert">{err}</div><div className="okmsg" role="status">{note}</div>
+        <button className="btn primary">Save changes</button>
       </form>
     </div>
   );
 }
 
 function Security({ s, u, onUser }: { s: Session; u: User; onUser: (u: User) => void }) {
-  const [pw, setPw] = useState({ cur: "", next: "" }); const [pn, setPn] = useState(""); const [pe, setPe] = useState("");
-  const [en, setEn] = useState<Enrolment | null>(null); const [code, setCode] = useState(""); const [dpw, setDpw] = useState("");
-  const [te, setTe] = useState(""); const [tn, setTn] = useState("");
-
+  const [cur, setCur] = useState(""); const [nw, setNw] = useState(""); const [pn, setPn] = useState({ ok: "", err: "" });
+  const [enrol, setEnrol] = useState<Enrolment | null>(null);
+  const [code, setCode] = useState(""); const [pwd, setPwd] = useState(""); const [tn, setTn] = useState({ ok: "", err: "" });
   async function change(e: React.FormEvent) {
-    e.preventDefault(); setPn(""); setPe("");
-    try { await api.changePassword(s, pw.cur, pw.next); setPw({ cur: "", next: "" }); setPn("Password changed."); } catch (x) { setPe(msg(x)); }
+    e.preventDefault(); setPn({ ok: "", err: "" });
+    try { await api.changePassword(s, cur, nw); setCur(""); setNw(""); setPn({ ok: "Password changed.", err: "" }); } catch (x) { setPn({ ok: "", err: errText(x) }); }
   }
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
-    setTe(""); setTn("");
-    try { await fn(); setTn(ok); setCode(""); setDpw(""); setEn(null); onUser({ ...u, ...(await api.profile(s)) }); } catch (x) { setTe(msg(x)); }
-  };
+  async function start() { setTn({ ok: "", err: "" }); try { setEnrol(await api.totpSetup(s)); } catch (x) { setTn({ ok: "", err: errText(x) }); } }
+  async function toggle(enable: boolean) {
+    setTn({ ok: "", err: "" });
+    try { await api.totpToggle(s, enable, code.trim(), pwd); onUser({ ...u, totp_enabled: enable }); setEnrol(null); setCode(""); setPwd(""); setTn({ ok: enable ? "Authenticator app is now on." : "Authenticator app is now off.", err: "" }); }
+    catch (x) { setTn({ ok: "", err: errText(x) }); }
+  }
   return (
     <div className="grid2">
       <form className="card" onSubmit={change}>
         <h2>Change password</h2>
-        <label htmlFor="cp">Current password</label><input id="cp" className="field" type="password" autoComplete="current-password" value={pw.cur} onChange={(e) => setPw({ ...pw, cur: e.target.value })} required />
-        <label htmlFor="np">New password</label><input id="np" className="field" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required />
-        <p className="hint">10+ characters with three of: upper, lower, digit, symbol.</p>
-        <div className="err" role="alert">{pe}</div>
-        <button className="btn primary" disabled={!pw.cur || !pw.next}>Update password</button> <span className="t2" role="status">{pn}</span>
+        <label htmlFor="cp">Current password</label><input id="cp" className="field" type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} required />
+        <label htmlFor="np">New password</label><input id="np" className="field" type="password" autoComplete="new-password" value={nw} onChange={(e) => setNw(e.target.value)} required />
+        <p className="hint">10 or more characters with three of: upper case, lower case, digit, symbol.</p>
+        <div className="err" role="alert">{pn.err}</div><div className="okmsg" role="status">{pn.ok}</div>
+        <button className="btn primary" disabled={!cur || !nw}>Update password</button>
       </form>
       <section className="card">
-        <h2>Authenticator app (2FA)</h2>
-        <p className="t2">{u.totp_enabled ? "Enabled: sign-in asks for a 6-digit code after your password." : "Add a second step at sign-in using an authenticator app."}</p>
-        {!u.totp_enabled && !en && <button className="btn primary" onClick={() => run(async () => setEn(await api.totpSetup(s)), "")}><ShieldAlert size={15} aria-hidden="true" /> Set up authenticator</button>}
-        {en && (
-          <form onSubmit={(e) => { e.preventDefault(); run(() => api.totpEnable(s, code.trim()), "Authenticator 2FA enabled."); }}>
-            <img className="qr" src={en.qr} alt="QR code to add KYCBOT to your authenticator app" />
-            <p className="hint">Can&apos;t scan? Enter this key manually: <code className="num">{en.secret}</code></p>
-            <label htmlFor="ec">6-digit code</label>
-            <input id="ec" className="field num" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
-            <button className="btn primary" disabled={code.length !== 6}>Confirm and enable</button>
-          </form>
-        )}
-        {u.totp_enabled && (
-          <form onSubmit={(e) => { e.preventDefault(); run(() => api.totpDisable(s, dpw, code.trim()), "Authenticator 2FA disabled."); }}>
-            <label htmlFor="dp">Password</label><input id="dp" className="field" type="password" autoComplete="current-password" value={dpw} onChange={(e) => setDpw(e.target.value)} />
-            <label htmlFor="dc">Current 6-digit code</label><input id="dc" className="field num" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
-            <button className="btn" disabled={!dpw || code.length !== 6}>Disable 2FA</button>
-          </form>
-        )}
-        <div className="err" role="alert">{te}</div><p className="t2" role="status">{tn}</p>
+        <h2>Authenticator app (two-step sign-in)</h2>
+        <p className="t2">{u.totp_enabled ? <><CheckCircle2 size={16} aria-hidden="true" /> On. You will be asked for a code at every sign-in.</> : <><ShieldAlert size={16} aria-hidden="true" /> Off. Turn it on for extra protection.</>}</p>
+        {!u.totp_enabled && !enrol && <button className="btn primary" onClick={start}>Set up authenticator</button>}
+        {enrol && !u.totp_enabled && (<>
+          <p>Scan this with Google Authenticator, Microsoft Authenticator or similar, then type the 6-digit code.</p>
+          <img className="qr" src={enrol.qr} alt="QR code for your authenticator app" />
+          <p className="hint">Can&apos;t scan? Type this key instead: <code>{enrol.secret}</code></p>
+          <label htmlFor="tc">6-digit code</label><input id="tc" className="field num" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+          <button className="btn primary" style={{ marginTop: 10 }} disabled={code.length !== 6} onClick={() => toggle(true)}>Turn on</button>
+        </>)}
+        {u.totp_enabled && (<>
+          <label htmlFor="dp">Password</label><input id="dp" className="field" type="password" autoComplete="current-password" value={pwd} onChange={(e) => setPwd(e.target.value)} />
+          <label htmlFor="dc">6-digit code</label><input id="dc" className="field num" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+          <button className="btn danger" style={{ marginTop: 10 }} disabled={code.length !== 6 || !pwd} onClick={() => toggle(false)}>Turn off</button>
+        </>)}
+        <div className="err" role="alert">{tn.err}</div><div className="okmsg" role="status">{tn.ok}</div>
       </section>
     </div>
   );

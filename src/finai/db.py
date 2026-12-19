@@ -1,19 +1,31 @@
-"""One SQLite file behind a small lock. Repositories take a `Database`, so moving to Postgres
-(Supabase) later means swapping the repository classes, not the routes."""
+"""One database seam. SQLite (offline, tests) or Supabase Postgres (dev/production).
 
+Repositories take a `Database` and write portable SQL with `?` placeholders; booleans and JSON
+are always passed as parameters. `PgDatabase` rewrites `?` to `%s` and normalises rows (datetimes
+to ISO strings, JSON to text) so the same repository code runs on both. The Postgres schema is
+`supabase/migrations/0001_kycbot_schema.sql`; SQLite creates its schema below at start-up.
+"""
+
+import json
 import sqlite3
 import threading
+from datetime import date, datetime
 from pathlib import Path
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(
   id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL,
-  password_hash TEXT NOT NULL, role TEXT NOT NULL, organization TEXT NOT NULL,
-  phone TEXT, email_verified INTEGER NOT NULL DEFAULT 0, totp_secret TEXT,
+  password_hash TEXT NOT NULL, role TEXT NOT NULL, staff_level TEXT, organization TEXT NOT NULL,
+  branch TEXT, phone TEXT, is_active INTEGER NOT NULL DEFAULT 1,
+  email_verified INTEGER NOT NULL DEFAULT 0, totp_secret TEXT,
   totp_enabled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS otp_codes(
-  user_id TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at TEXT NOT NULL,
-  attempts INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS officer_invite_codes(
+  code TEXT PRIMARY KEY, branch TEXT, staff_level TEXT, created_by TEXT, used_by TEXT,
+  expires_at TEXT, revoked_at TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS email_otp_codes(
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at TEXT NOT NULL,
+  used_at TEXT, attempts INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS otp_user ON email_otp_codes(user_id);
 CREATE TABLE IF NOT EXISTS packets(
   packet_id TEXT PRIMARY KEY, owner TEXT NOT NULL, owner_label TEXT NOT NULL DEFAULT '',
   eval_date TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', folder TEXT,
@@ -22,23 +34,136 @@ CREATE INDEX IF NOT EXISTS packets_owner ON packets(owner);
 CREATE TABLE IF NOT EXISTS decisions(
   packet_id TEXT NOT NULL, seq INTEGER NOT NULL, decision TEXT NOT NULL, reason TEXT NOT NULL,
   officer TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(packet_id, seq));
-CREATE TABLE IF NOT EXISTS documents(
+CREATE TABLE IF NOT EXISTS packet_documents(
   packet_id TEXT NOT NULL, owner_user_id TEXT NOT NULL, filename TEXT NOT NULL,
   size INTEGER NOT NULL, sha256 TEXT NOT NULL, storage_backend TEXT NOT NULL,
   storage_key TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(packet_id, filename));
+CREATE TABLE IF NOT EXISTS applications(
+  id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL, business_key TEXT NOT NULL,
+  business_name TEXT NOT NULL, journey_type TEXT NOT NULL, assigned_branch TEXT,
+  assigned_officer_id TEXT, status TEXT NOT NULL, created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS applications_owner ON applications(owner_user_id);
+CREATE TABLE IF NOT EXISTS documents(
+  id TEXT PRIMARY KEY, application_id TEXT NOT NULL, owner_user_id TEXT NOT NULL,
+  original_filename TEXT NOT NULL, storage_path TEXT NOT NULL, mime_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS documents_app ON documents(application_id);
+CREATE TABLE IF NOT EXISTS agent_runs(
+  id TEXT PRIMARY KEY, application_id TEXT UNIQUE NOT NULL, smart_checker_json TEXT,
+  reader_json TEXT, investigator_json TEXT, case_partner_json TEXT, officer_overrides_json TEXT,
+  updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS case_memory_chunks(
+  id TEXT PRIMARY KEY, business_key TEXT NOT NULL, application_id TEXT, visit_label TEXT NOT NULL,
+  source_type TEXT NOT NULL, sanitized_content TEXT NOT NULL, embedding TEXT NOT NULL,
+  created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS memory_business ON case_memory_chunks(business_key);
+CREATE TABLE IF NOT EXISTS chat_messages(
+  id TEXT PRIMARY KEY, application_id TEXT NOT NULL, audience TEXT NOT NULL,
+  sender_role TEXT NOT NULL, sender_user_id TEXT, body TEXT NOT NULL,
+  is_draft INTEGER NOT NULL DEFAULT 0, escalated_to_officer INTEGER NOT NULL DEFAULT 0,
+  citations_json TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS chat_app ON chat_messages(application_id);
+CREATE TABLE IF NOT EXISTS mcp_traces(
+  id TEXT PRIMARY KEY, application_id TEXT, caller TEXT NOT NULL, tool_name TEXT NOT NULL,
+  inputs_json TEXT, gate_1_result TEXT, gate_2_result TEXT, status TEXT NOT NULL,
+  output_preview TEXT, duration_ms INTEGER, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit_log(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, actor_user_id TEXT, actor_role TEXT, action TEXT NOT NULL,
+  target_id TEXT, details_json TEXT, prev_hash TEXT NOT NULL, entry_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS system_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
+
+# Columns added after the first release; applied to an existing local SQLite file.
+_USER_COLUMNS = (
+    ("staff_level", "TEXT"),
+    ("branch", "TEXT"),
+    ("is_active", "INTEGER NOT NULL DEFAULT 1"),
+)
+
+
+def _plain(v):
+    if isinstance(v, datetime | date):
+        return v.isoformat()
+    if isinstance(v, dict | list):
+        return json.dumps(v)
+    if v.__class__.__name__ in ("UUID", "Decimal"):
+        return str(v)
+    return v
 
 
 class Database:
+    is_pg = False
+    emb_expr = "embedding"
+
     def __init__(self, path: str = ":memory:"):
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._c = sqlite3.connect(path, check_same_thread=False)
         self._c.row_factory = sqlite3.Row
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         with self._lock:
+            self._migrate_legacy()
             self._c.executescript(SCHEMA)
+            cols = {r["name"] for r in self._c.execute("PRAGMA table_info(users)")}
+            for name, decl in _USER_COLUMNS:
+                if name not in cols:
+                    self._c.execute(f"ALTER TABLE users ADD COLUMN {name} {decl}")
+            self._c.execute("UPDATE users SET role='owner' WHERE role='client'")
+            self._c.commit()
+
+    def _migrate_legacy(self) -> None:
+        """First-release files had a packet-keyed `documents` table and an `otp_codes` table."""
+        cols = {r["name"] for r in self._c.execute("PRAGMA table_info(documents)")}
+        if "packet_id" in cols:
+            self._c.execute("ALTER TABLE documents RENAME TO packet_documents")
+        self._c.execute("DROP TABLE IF EXISTS otp_codes")
 
     def run(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         with self._lock, self._c:  # `with conn` commits or rolls back
             return self._c.execute(sql, args).fetchall()
+
+    def tx(self):
+        """Hold the lock across several statements (used by the hash-chained audit log)."""
+        return self._lock
+
+
+class PgDatabase:
+    """Supabase Postgres through psycopg. Schema comes from the SQL migration, not from here."""
+
+    is_pg = True
+    emb_expr = "embedding::text AS embedding"
+
+    def __init__(self, url: str):
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+        except ImportError:
+            raise RuntimeError("Supabase Postgres needs: pip install 'finai[postgres]'") from None
+        self._connect = lambda: psycopg.connect(url, autocommit=True, row_factory=dict_row)
+        self._lock = threading.RLock()
+        self._c = self._connect()
+
+    def run(self, sql: str, args: tuple = ()) -> list[dict]:
+        sql = sql.replace("?", "%s")
+        with self._lock:
+            try:
+                cur = self._c.execute(sql, args)
+            except Exception as e:
+                if self._c.closed:  # serverless: the pooler may have dropped an idle connection
+                    self._c = self._connect()
+                    cur = self._c.execute(sql, args)
+                else:
+                    raise e
+            rows = cur.fetchall() if cur.description else []
+        return [{k: _plain(v) for k, v in r.items()} for r in rows]
+
+    def tx(self):
+        return self._lock
+
+
+def make_database(cfg) -> "Database | PgDatabase":
+    if cfg.use_supabase and cfg.database_url:
+        return PgDatabase(cfg.database_url)
+    return Database(cfg.db_path)

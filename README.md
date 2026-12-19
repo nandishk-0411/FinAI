@@ -1,5 +1,17 @@
 # FinAI
 
+> **KYCBOT** is the product name (a short-lived "PannaDesk" rename was reversed, ADR-0018). The Python package stays `finai`.
+
+## KYCBOT at a glance
+
+A fair paper-review desk for small-business onboarding and loan pre-checks. Business owners upload papers; bank officers review them with a plain-Python **Smart Checker** (no AI) and four AI helpers (**Reader**, **Investigator**, **Case Partner**, **Reply Assistant**) that reach data only through a live FastMCP gateway with Gate 1 / Gate 2 checkpoints. A branch manager issues officer login codes and controls access. Humans decide; software never approves.
+
+- Front end `web/` (React, Vite): 8-slide 3D front door plus owner, officer and manager workspaces.
+- Back end `src/finai/api` (FastAPI): Supabase Postgres + private Storage, or SQLite and a local vault when `SUPABASE_URL` is unset.
+- Docs: `Documents/README.md`; decisions `docs/adr/` (0014 to 0017 cover KYCBOT); interactive wireframes `Documents/design/wireframes/kycbot-blueprint.html`.
+- Deploy: `vercel.json` + `api/index.py` (see `Documents/04-engineering.md`). Demo data is synthetic only.
+
+
 AI-assisted compliance tooling for Indian financial institutions. Our first product is a **branch KYB onboarding checker**: a workbench that helps bank and NBFC officers verify small-business customers against official registries, with every flag traceable to its source record and the RBI KYC Directions paragraph it fails.
 
 > Status: working demo (synthetic data only). Accounts with optional 2FA, three agents (intake and PII guard, registry verifier, case brief), a FastAPI backend, a read-only MCP server and a React web app with client and officer portals. Not production-ready: see [Security notes](#security-notes).
@@ -292,3 +304,10 @@ Top 3 takeaways:
 3. **Grounding is a substring check, so short values can ground by accident.** Improvement: require a whole-token match and cite the exact leaf, not a container.
 
 Final result: `pytest -v` gives 62 passed; ruff check and format are clean. Packet 06 exits 1 (NEEDS_ATTENTION) with phone 1, email 1, pre_masked 2 and utility bill page 2 unreadable. Agent 1 merged to `main`.
+
+## KYCBOT backend (applications, agents, manager console)
+
+- Roles: `owner`, `officer` (levels `junior_reviewer`, `credit_officer`, `auditor`), `manager`. Officer sign-up needs a single-use code from the manager console.
+- Pipeline per application: Reader (AI #1, literal copy, local Privacy Shield) -> Smart Checker (plain Python) -> Investigator (AI #2) -> Case Partner (AI #3, RAG per `business_key`) -> Reply Assistant (AI #4). Agents 2-4 reach data only through the live FastMCP gateway (`mcp_client.py`); Gate 1/Gate 2 and `mcp_traces` live in `mcp_server.py`.
+- Data: SQLite + local vault when `SUPABASE_URL` is unset (tests, first run). With Supabase set, apply `supabase/migrations/0001_kycbot_schema.sql` (tables, pgvector, private `pannadesk-documents` bucket) and set `SUPABASE_DB_URL`.
+- Demo: `FINAI_SEED_DEMO=1 FINAI_SEED_PASSWORD=...` creates `manager@`, `officer@`, `owner@kycbot.test` and 7 synthetic files (`data/synthetic_packets`, `data/synthetic_apps/packet_07_messy_invoice`).

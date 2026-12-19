@@ -98,8 +98,11 @@ class SqlitePacketStore:
 
     def put(self, rec):
         self.db.run(
-            "INSERT OR REPLACE INTO packets(packet_id,owner,owner_label,eval_date,name,folder,"
-            "result_json,created_at) VALUES(?,?,?,?,?,?,?,?)",
+            "INSERT INTO packets(packet_id,owner,owner_label,eval_date,name,folder,"
+            "result_json,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(packet_id) DO UPDATE SET "
+            "owner=excluded.owner, owner_label=excluded.owner_label, eval_date=excluded.eval_date, "
+            "name=excluded.name, folder=excluded.folder, result_json=excluded.result_json, "
+            "created_at=excluded.created_at",
             (
                 rec.packet_id,
                 rec.owner,
@@ -167,12 +170,13 @@ class DocumentIndex:
 
     def add(self, packet_id, owner, filename, size, sha256, backend, key):
         self.db.run(
-            "INSERT INTO documents VALUES(?,?,?,?,?,?,?,?)",
+            "INSERT INTO packet_documents VALUES(?,?,?,?,?,?,?,?)",
             (packet_id, owner, filename, size, sha256, backend, key, datetime.now(UTC).isoformat()),
         )
 
     def names(self, packet_id: str) -> list[str]:
         rows = self.db.run(
-            "SELECT filename FROM documents WHERE packet_id=? ORDER BY filename", (packet_id,)
+            "SELECT filename FROM packet_documents WHERE packet_id=? ORDER BY filename",
+            (packet_id,),
         )
         return [r["filename"] for r in rows]

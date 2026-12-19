@@ -3,24 +3,17 @@ name = "finai"
 version = "0.0.1"
 description = "AI-assisted KYB onboarding checker for Indian financial institutions"
 requires-python = ">=3.11"
-dependencies = [
-    "pydantic>=2",
-    "pypdf",
-    "fastapi",
-    "python-multipart",
-    "pwdlib[argon2]",
-    "pyjwt",
-    "pyotp",
-    "segno",
-    "email-validator",
-    "httpx",
-]
+# Core runtime. Vercel installs from here, so the API stack is listed (light wheels only; no torch/docling).
+dependencies = ["pydantic>=2", "pypdf", "fastapi", "python-multipart", "uvicorn", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "httpx", "fastmcp", "psycopg[binary]"]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
-api = ["uvicorn"]
+dev = ["pytest", "ruff", "httpx", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "fastapi", "python-multipart", "fastmcp"]
+api = ["fastapi", "python-multipart", "uvicorn", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "httpx", "fastmcp", "psycopg[binary]"]
 ocr = ["docling", "onnxruntime"]
 mcp = ["fastmcp"]
+postgres = ["psycopg[binary]"]  # Supabase Postgres; SQLite is used when SUPABASE_URL is unset
+shield = ["presidio-analyzer", "presidio-anonymizer"]  # optional; FINAI_PRESIDIO=1
+rag = ["sentence-transformers"]  # optional; FINAI_EMBEDDER=st (default embedder is dependency-free)
 forecast = ["timesfm[torch]==2.0.2"]  # ADR-0010; weights download only with FINAI_TIMESFM=1
 
 [build-system]
@@ -43,7 +36,13 @@ testpaths = ["tests"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/finai/api/app.py" = ["B008"]  # FastAPI Depends() idiom
-"tests/**" = ["E731"]
+"tests/**" = ["E731", "E501"]
+"src/finai/api/pd.py" = ["B008"]
+"src/finai/agents/decision.py" = ["E501"]
+"src/finai/applications.py" = ["E501"]
+"src/finai/mcp_server.py" = ["E501"]
+"src/finai/memory.py" = ["E501"]
+"src/finai/smart_checker.py" = ["E501"]
 
 [tool.vercel]
 entrypoint = "main:app"
