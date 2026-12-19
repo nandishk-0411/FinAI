@@ -51,6 +51,12 @@ class DecisionClient(Protocol):
     def complete(self, task: str, facts: dict) -> dict: ...
 
 
+def task_backend(client: DecisionClient, task: str) -> str:
+    """Report the engine that actually handles the task, not the configured provider."""
+    live_tasks = getattr(client, "live_tasks", None)
+    return "sample" if live_tasks is not None and task not in live_tasks else client.name
+
+
 class HttpDecisionClient:
     name = "http"
     default_url_env = "FINAI_DECISION_URL"
@@ -113,6 +119,7 @@ class ClaudeDecisionClient:
     and falls back to the sample reply when this raises DecisionError."""
 
     name = "claude"
+    live_tasks = frozenset({"reply"})
     URL = "https://api.anthropic.com/v1/messages"
     SYSTEM = (
         "You are the Reply Assistant inside KYCBOT, a small-business onboarding desk used with a "

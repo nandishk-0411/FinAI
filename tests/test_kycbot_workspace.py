@@ -460,3 +460,30 @@ def test_mcp_case_tools_and_traces_obey_branch_assignment(c):
     visible = c.get("/api/officer/mcp/traces", headers=officer)
     assert visible.status_code == 200
     assert all(t["application_id"] != app_id for t in visible.json())
+
+
+def test_portal_reader_uses_configured_ocr_and_flags_unreadable_pages():
+    from finai.agent1.ocr_reader import OcrPage
+
+    class TestOCR:
+        def read(self, path):
+            assert path.read_bytes() == PNG
+            return [OcrPage(["Qty: 2", "Rate: 30", "Total: 60"], confidence=0.95)]
+
+    r = read_files({"invoice.png": PNG}, ocr=TestOCR())
+    assert r.documents[0].fields[2].value == "60"
+    assert any(
+        k.kind == "invoice_math" and k.status == "PASS"
+        for k in run_smart_checks(r, date(2026, 12, 15)).checks
+    )
+
+    class BlurryOCR:
+        def read(self, path):
+            return [OcrPage(["Total: 60"], confidence=0.4)]
+
+    r = read_files({"blurry.png": PNG}, ocr=BlurryOCR())
+    assert r.documents[0].skipped_reason and not r.documents[0].fields
+    assert any(
+        k.kind == "unreadable" and k.status == "SOFT_FLAG"
+        for k in run_smart_checks(r, date(2026, 12, 15)).checks
+    )

@@ -220,8 +220,12 @@ def create_app(
     from finai.memory import CaseMemory
 
     audit = AuditLog(db)
+    if ocr is None and cfg.ocr_enabled:
+        from finai.agent1.ocr_reader import DoclingOcrBackend
+
+        ocr = DoclingOcrBackend()
     svc = ApplicationService(
-        cfg, db, storage, audit, CaseMemory(db, cfg.presidio), make_decider(cfg)
+        cfg, db, storage, audit, CaseMemory(db, cfg.presidio), make_decider(cfg), ocr=ocr
     )
     traces = TraceStore(db)
     tools = KycbotTools(packets, apps=svc, traces=traces)

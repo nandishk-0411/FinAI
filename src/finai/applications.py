@@ -12,6 +12,7 @@ import uuid
 from datetime import UTC, date, datetime
 
 from finai import uploads
+from finai.agent1.ocr_reader import OcrBackend
 from finai.agent1.reader import CANNOT_READ, ReaderError, ReaderResult, read_files
 from finai.agent1.shield import ShieldError, leaks
 from finai.agent3.gate import client_safe
@@ -63,9 +64,12 @@ class ApplicationService:
         memory: CaseMemory,
         decider: DecisionClient,
         eval_date: date | None = None,
+        *,
+        ocr: OcrBackend | None = None,
     ):
         self.cfg, self.db, self.storage, self.audit = cfg, db, storage, audit
         self.memory, self.live_decider = memory, decider
+        self.ocr = ocr
         from finai.agents.decision import SampleDecisionClient
 
         self.sample_decider = SampleDecisionClient()
@@ -478,7 +482,7 @@ class ApplicationService:
             row = self.doc_row(d["id"])
             files[f"{d['original_filename']}"] = self.file_bytes(row)
         try:
-            reader = read_files(files, presidio=self.cfg.presidio).model_dump()
+            reader = read_files(files, presidio=self.cfg.presidio, ocr=self.ocr).model_dump()
         except (ShieldError, ReaderError):
             raise AppError(422, "A document was withheld by the privacy shield.") from None
         old = self.run_row(app_id) or {}
@@ -524,7 +528,7 @@ class ApplicationService:
         d = next((x for x in self.documents(app_id) if x["original_filename"] == source_file), None)
         if d is None or not 1 <= line <= 100000:
             raise AppError(404, "No such source line.")
-        text, why = _text_of(source_file, self.file_bytes(self.doc_row(d["id"])))
+        text, why = _text_of(source_file, self.file_bytes(self.doc_row(d["id"])), self.ocr)
         if text is None:
             raise AppError(422, why or "Cannot show this file.")
         lines = mask(text, strict=False).text.splitlines()

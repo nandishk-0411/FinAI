@@ -96,6 +96,14 @@ def run_smart_checks(
 
     pans: list[str] = []
     for d in reader.documents:
+        if d.skipped_reason:
+            add(
+                "unreadable",
+                "SOFT_FLAG",
+                "Document could not be read; request a clearer copy before relying on its contents.",
+                d.source_file,
+            )
+            continue
         by = {f.name: f for f in d.fields if f.name != "free_text"}
         for name in ("pan", "gstin"):
             f = by.get(name)

@@ -48,6 +48,7 @@ class Settings:
     decision_url: str = ""
     decision_key: str = ""
     presidio: bool = False
+    ocr_enabled: bool = False
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
@@ -97,6 +98,7 @@ class Settings:
             decision_url=e("FINAI_DECISION_URL", ""),
             decision_key=e("FINAI_DECISION_KEY", ""),
             presidio=_flag("FINAI_PRESIDIO"),
+            ocr_enabled=_flag("FINAI_OCR"),
             smtp_host=e("SMTP_HOST", ""),
             smtp_port=int(e("SMTP_PORT", "587")),
             smtp_user=e("SMTP_USER", ""),
