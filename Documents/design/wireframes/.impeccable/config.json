@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-19T06:45:57.963Z",
+        "reason": "Plus Jakarta Sans and Inter are the shipped PannaDesk design-system fonts; the wireframe must match the real UI"
+      }
+    ]
+  }
+}
