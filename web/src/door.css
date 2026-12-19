@@ -177,3 +177,11 @@
 .cf { color: #fff; } .trust .panel svg { color: #4F6BED; }
 .shift { color: #A15C00; }
 .prop .lens-sheet, .prop .ps { box-shadow: 0 14px 30px rgba(63, 95, 217, .25); }
+
+@media (max-width: 700px) {
+  .scroll-hint { left: 6vw; right: 6vw; }
+  .fan { height: 300px; } .fan .reason-card { width: 60%; margin-left: -30%; min-height: 190px; }
+  .flip { height: 270px; } .slide h2 { font-size: clamp(26px, 8vw, 36px); }
+  .door-top { padding: 12px 16px; } .door-top .brand small { display: none; }
+  .final-cta .btn, .cta-row .btn { flex: 1 1 100%; }
+}

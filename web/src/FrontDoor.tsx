@@ -198,6 +198,7 @@ function Investigator() {
     { c: "e", h: "Everyday reason 2", t: "A carriage or rounding charge was added but not itemised." },
   ];
   const k = spread ? 22 : 15;
+  const gap = typeof window !== "undefined" && window.innerWidth < 700 ? [12, 40] : [34, 120];
   return (
     <section className="slide" id="s5" aria-label="The Investigator">
       <p className="kicker">The Investigator</p>
@@ -207,7 +208,7 @@ function Investigator() {
       <div data-reveal>
         <div className="fan" onPointerEnter={() => setSpread(true)} onPointerLeave={() => setSpread(false)} onClick={() => setSpread(!spread)}>
           {cards.map((c, i) => (
-            <div key={i} className={`reason-card ${c.c}`} style={{ transform: `rotate(${(i - 1) * k}deg) translateX(${(i - 1) * (spread ? 120 : 34)}px)`, zIndex: 3 - Math.abs(i - 1) }}>
+            <div key={i} className={`reason-card ${c.c}`} style={{ transform: `rotate(${(i - 1) * k}deg) translateX(${(i - 1) * (spread ? gap[1] : gap[0])}px)`, zIndex: 3 - Math.abs(i - 1) }}>
               <b>{c.h}</b><p>{c.t}</p>
             </div>
           ))}
