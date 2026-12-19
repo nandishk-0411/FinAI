@@ -92,24 +92,29 @@ class AuthService:
         row = self.users.session_by_hash(sec.refresh_hash(self.cfg.jwt_secret, raw))
         if row is None:
             raise gone
+        failure: AuthError | None = None
         with self.users.tx(f"refresh:{row['family_id']}"):
             row = self.users.session_by_id(row["id"])
             now = datetime.now(UTC)
+            u = self.users.by_id(row["user_id"])
             if row["revoked_at"]:
                 rotated = row["replaced_by"] and datetime.fromisoformat(row["revoked_at"])
                 if rotated and (now - rotated).total_seconds() < ROTATION_GRACE_S:
                     # two tabs refreshed at once: the other tab won; this one just retries
-                    raise AuthError(409, "Session is refreshing. Try again.")
+                    failure = AuthError(409, "Session is refreshing. Try again.")
+                else:
+                    self.users.session_revoke_family(row["family_id"])  # reuse: kill the family
+                    failure = gone
+            elif datetime.fromisoformat(row["expires_at"]) <= now:
+                failure = gone
+            elif u is None or not u.is_active:
                 self.users.session_revoke_family(row["family_id"])
-                raise gone
-            if datetime.fromisoformat(row["expires_at"]) <= now:
-                raise gone
-            u = self.users.by_id(row["user_id"])
-            if u is None or not u.is_active:
-                self.users.session_revoke_family(row["family_id"])
-                raise gone
-            out, new_raw, new_sid = self._issue(u, row["family_id"])
-            self.users.session_rotate(row["id"], new_sid)
+                failure = gone
+            else:
+                out, new_raw, new_sid = self._issue(u, row["family_id"])
+                self.users.session_rotate(row["id"], new_sid)
+        if failure:  # raised after the block, so the revocation above is committed, not rolled back
+            raise failure
         return {**out, "_refresh": new_raw}
 
     def logout(self, raw: str | None, access: str | None = None) -> None:

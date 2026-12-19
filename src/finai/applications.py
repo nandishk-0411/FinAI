@@ -560,12 +560,13 @@ class ApplicationService:
             self._stage(app_id, d["id"], "queued", "Waiting to be read.")
         try:
             return self._analyze(actor, app, docs)
-        except AppError:
-            raise
         except BaseException:
-            # a crash must not leave documents claiming to be mid-way
+            # a failure must not leave any file claiming to be mid-way
             for d in self.documents(app_id):
-                self._stage(app_id, d["id"], "read_failed", "Reading stopped. Please try again.")
+                if d["stage"] in ("queued", "reading", "checking"):
+                    self._stage(
+                        app_id, d["id"], "read_failed", "Reading stopped. Please try again."
+                    )
             raise
 
     def _analyze(self, actor: User, app: dict, docs: list[dict]) -> dict:
