@@ -7,9 +7,10 @@ export type User = {
   email_verified: boolean; totp_enabled: boolean; member_since: string; files_saved?: number;
   staff_level?: string | null; branch?: string | null; is_active?: boolean;
 };
-export type Session = { token: string; user: User };
+/** `token` is a live getter: the short-lived access token rotates without changing `Session` identity. */
+export type Session = { readonly token: string; user: User };
 export type AuthStep =
-  | { step: "ok"; token: string; user: User }
+  | { step: "ok"; token: string; expires_in: number; user: User }
   | { step: "email_otp" | "totp"; challenge: string; dev_note?: string | null };
 export type AuthConfig = { demo_mode: boolean; email_otp: boolean; officer_registration: boolean; otp_dev_note: string | null; banner: string };
 
@@ -19,27 +20,92 @@ export class ApiError extends Error {
 export class OfflineError extends Error {
   constructor() { super("KYCBOT cannot be reached right now."); }
 }
+/** A Vercel Deployment Protection page answered instead of the API: not a sign-out. */
+export class ProtectionError extends Error {
+  constructor() { super("This preview is protected by Vercel. Open it from the link you were given."); }
+}
+export class AbortedError extends Error {
+  constructor() { super("aborted"); }
+}
+export const isAbort = (x: unknown) => x instanceof AbortedError;
 export const errText = (x: unknown) =>
   x instanceof OfflineError ? "KYCBOT cannot be reached. Please try again in a moment."
-    : x instanceof ApiError ? x.message : "Something went wrong. Please try again.";
+    : x instanceof ProtectionError ? x.message
+    : x instanceof ApiError ? (x.status >= 500 ? "The service had a problem. Please try again." : x.message)
+    : "Something went wrong. Please try again.";
+/** Worth retrying automatically: the network dropped or the server hiccuped. Never 4xx. */
+export const isTransient = (x: unknown) => x instanceof OfflineError || (x instanceof ApiError && x.status >= 500);
+
+// ---- access token: memory only. Never localStorage or sessionStorage. -----------------
+let accessToken: string | null = null;
+export const tokenStore = { get: () => accessToken, set: (t: string | null) => { accessToken = t; } };
+const CSRF = { "X-KYCBOT-CSRF": "1" };
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res, rej) => {
+  const t = setTimeout(res, ms);
+  signal?.addEventListener("abort", () => { clearTimeout(t); rej(new AbortedError()); }, { once: true });
+});
 
 function detail(d: unknown): string {
   if (typeof d === "string") return d;
   if (Array.isArray(d) && d[0]?.msg) return `${String(d[0].loc?.slice(-1)[0] ?? "Field")}: ${d[0].msg}`;
   return "That could not be completed.";
 }
-async function raw(path: string, s: Pick<Session, "token"> | null, init: RequestInit = {}): Promise<Response> {
+
+export type Refreshed = { ok: true; data: Extract<AuthStep, { step: "ok" }> } | { ok: false; reason: "expired" | "transient" };
+let inflight: Promise<Refreshed> | null = null;
+/** Exchange the HttpOnly refresh cookie for a new access token. One call at a time per tab. */
+export function refreshSession(): Promise<Refreshed> {
+  inflight ??= (async (): Promise<Refreshed> => {
+    for (let i = 0; i < 4; i++) {
+      let r: Response;
+      try { r = await fetch(`${BASE}/api/auth/refresh`, { method: "POST", headers: CSRF, credentials: "same-origin" }); }
+      catch { return { ok: false, reason: "transient" }; }
+      if (r.status === 409) { await sleep(300 * (i + 1)); continue; } // another tab is rotating; its cookie lands shortly
+      if (r.status === 401 || r.status === 403) {
+        return (r.headers.get("content-type") ?? "").includes("text/html") ? { ok: false, reason: "transient" } : { ok: false, reason: "expired" };
+      }
+      if (!r.ok) return { ok: false, reason: "transient" };
+      const data = (await r.json()) as Extract<AuthStep, { step: "ok" }>;
+      tokenStore.set(data.token);
+      window.dispatchEvent(new CustomEvent("kycbot:refreshed", { detail: data.expires_in }));
+      return { ok: true, data };
+    }
+    return { ok: false, reason: "transient" };
+  })().finally(() => { inflight = null; });
+  return inflight;
+}
+
+async function once(path: string, s: Pick<Session, "token"> | null, init: RequestInit, retried: boolean): Promise<Response> {
   const headers = new Headers(init.headers);
+  const sent = s?.token ?? null;
   if (s) headers.set("Authorization", `Bearer ${s.token}`);
   let r: Response;
-  try { r = await fetch(BASE + path, { ...init, headers }); } catch { throw new OfflineError(); }
-  if (!r.ok) {
-    let msg = r.statusText || `Error ${r.status}`;
-    try { msg = detail((await r.json()).detail); } catch { /* non-JSON error body */ }
-    if (r.status === 401 && s) window.dispatchEvent(new Event("kycbot:expired"));
-    throw new ApiError(r.status, msg);
+  try { r = await fetch(BASE + path, { ...init, headers, credentials: "same-origin" }); }
+  catch (x) { throw (x as Error)?.name === "AbortError" ? new AbortedError() : new OfflineError(); }
+  if (r.ok) return r;
+  if (r.status === 401 && s) {
+    if ((r.headers.get("content-type") ?? "").includes("text/html")) throw new ProtectionError();
+    if (!retried) { // the access token is short-lived: rotate it once and replay
+      const f = await refreshSession();
+      if (f.ok) return once(path, s, init, true);
+      if (f.reason === "transient") throw new OfflineError();
+    }
+    window.dispatchEvent(new CustomEvent("kycbot:expired", { detail: sent })); // App ignores a stale token's 401
   }
-  return r;
+  let msg = r.statusText || `Error ${r.status}`;
+  try { msg = detail((await r.json()).detail); } catch { /* non-JSON error body */ }
+  throw new ApiError(r.status, msg);
+}
+/** GETs retry twice on a dropped connection or 5xx; writes never repeat on their own. */
+async function raw(path: string, s: Pick<Session, "token"> | null, init: RequestInit = {}): Promise<Response> {
+  const safe = !init.method || init.method === "GET";
+  for (let i = 0; ; i++) {
+    try { return await once(path, s, init, false); }
+    catch (x) {
+      if (!safe || i >= 2 || !isTransient(x)) throw x;
+      await sleep(400 * (i + 1), init.signal ?? undefined);
+    }
+  }
 }
 const req = async <T,>(path: string, s: Pick<Session, "token"> | null, init: RequestInit = {}) =>
   (await raw(path, s, init)).json() as Promise<T>;
@@ -47,13 +113,17 @@ const send = (method: string, body: unknown): RequestInit => ({
   method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
 const json = (body: unknown) => send("POST", body);
+const sig = (signal?: AbortSignal): RequestInit => ({ signal });
 
 export type Verdict = "PASS" | "SOFT_FLAG" | "HARD_FAIL" | "MISSING_OR_UNVERIFIED" | null | undefined;
 export type App = {
   id: string; business_name: string; journey_type: string; assigned_branch: string | null; assigned_officer_id: string | null;
   status: string; created_at: string; updated_at: string; documents: number; verdict?: Verdict; unreadable?: number;
 };
-export type DocRow = { id: string; original_filename: string; mime_type: string; size_bytes: number; sha256: string; created_at: string };
+export type Stage = "saved" | "queued" | "reading" | "checking" | "needs_attention" | "read_failed" | "ready_for_officer";
+export type DocRow = { id: string; original_filename: string; mime_type: string; size_bytes: number; sha256: string; created_at: string; stage: Stage; stage_detail: string | null; stage_at: string | null };
+export type TimelineEvt = { stage: string; detail: string | null; at: string; doc: string | null };
+export type Client = { case_id: string; client_name: string; enterprise: string; organization: string; status: string; submitted_at: string; updated_at: string };
 export type Check = { id: string; kind: string; status: string; detail: string; source_file: string | null; line: number | null };
 export type RField = { name: string; value: string; sure: boolean; reason: string; notes: string; suspected_injection: boolean; line: number | null };
 export type RDoc = { source_file: string; fields: RField[]; masked: Record<string, number>; skipped_reason: string | null };
@@ -72,9 +142,9 @@ export type OfficerApp = {
   investigator: { decider: string; flags: Flag[]; issues: Issue[]; rejected: { issue: string; why: string }[] } | null;
   case_partner: Partner | null;
   overrides: Override[];
-  documents: DocRow[];
+  documents: DocRow[]; client?: Client;
 };
-export type OwnerApp = { application: App; documents: DocRow[]; checklist: string[]; reviewed: boolean };
+export type OwnerApp = { application: App; documents: DocRow[]; checklist: string[]; reviewed: boolean; job: { state: "idle" | "running" | "failed" }; timeline: TimelineEvt[]; decision: { outcome: string; message: string; recorded_at: string } | null };
 export type Msg = { id: string; audience: string; sender_role: string; body: string; is_draft: boolean; escalated_to_officer: boolean; citations: string[]; created_at: string };
 export type ChatOut = { message: Msg; reply: Msg | null; draft?: Msg; escalated?: boolean };
 export type Trace = { id: string; application_id: string | null; caller: string; tool_name: string; inputs: Record<string, unknown>; gate_1_result: string; gate_2_result: string; status: string; output_preview: string; duration_ms: number; created_at: string };
@@ -104,7 +174,7 @@ function xhr<R>(method: string, url: string, s: T | null, body: XMLHttpRequestBo
       let data: unknown = null;
       try { data = JSON.parse(x.responseText); } catch { /* empty body */ }
       if (x.status >= 200 && x.status < 300) return resolve(data as R);
-      if (x.status === 401 && s) window.dispatchEvent(new Event("kycbot:expired"));
+      if (x.status === 401 && s) window.dispatchEvent(new CustomEvent("kycbot:expired", { detail: s.token }));
       reject(new ApiError(x.status, detail((data as { detail?: unknown } | null)?.detail)));
     };
     x.send(body);
@@ -122,15 +192,19 @@ export const api = {
   verify: (challenge: string, code: string) => req<AuthStep>("/api/auth/verify-otp", null, json({ challenge, code })),
   resend: (challenge: string) => req<{ sent: boolean }>("/api/auth/resend-otp", null, json({ challenge })),
   profile: (s: T) => req<User>("/api/auth/profile", s),
+  refresh: refreshSession,
+  logout: async (s: T | null) => { try { await fetch(`${BASE}/api/auth/logout`, { method: "POST", headers: { ...CSRF, ...(s ? { Authorization: `Bearer ${s.token}` } : {}) }, credentials: "same-origin", keepalive: true }); } catch { /* the cookie also expires on its own */ } },
   updateProfile: (s: T, b: { full_name: string; organization: string; phone: string }) => req<User>("/api/auth/profile", s, send("PUT", b)),
   changePassword: (s: T, current_password: string, new_password: string) => req<unknown>("/api/auth/change-password", s, json({ current_password, new_password })),
   totpSetup: (s: T) => req<Enrolment>("/api/auth/2fa/setup", s, { method: "POST" }),
   totpToggle: (s: T, enable: boolean, code: string, password = "") => req<unknown>("/api/auth/2fa/toggle", s, json({ enable, code, password })),
 
   appCreate: (s: T, business_name: string, journey_type: string) => req<App>("/api/applications", s, json({ business_name, journey_type })),
-  appList: (s: T) => req<App[]>("/api/applications", s),
-  appOwner: (s: T, id: string) => req<OwnerApp>(`/api/applications/${id}`, s),
-  appOfficer: (s: T, id: string) => req<OfficerApp>(`/api/applications/${id}`, s),
+  appList: (s: T, signal?: AbortSignal) => req<App[]>("/api/applications", s, sig(signal)),
+  appOwner: (s: T, id: string, signal?: AbortSignal) => req<OwnerApp>(`/api/applications/${id}`, s, sig(signal)),
+  appOfficer: (s: T, id: string, signal?: AbortSignal) => req<OfficerApp>(`/api/applications/${id}`, s, sig(signal)),
+  /** Authorised, audited original (ADR-0020). Returns bytes; the caller owns the object URL. */
+  docFile: async (s: T, id: string, docId: string, signal?: AbortSignal) => { const r = await raw(`/api/officer/applications/${id}/documents/${docId}/content`, s, sig(signal)); return { blob: await r.blob(), type: (r.headers.get("content-type") ?? "").split(";")[0] }; },
   appDeleteDoc: (s: T, docId: string) => req<unknown>(`/api/documents/${docId}`, s, del()),
   appAnalyze: (s: T, id: string) => req<unknown>(`/api/applications/${id}/analyze`, s, { method: "POST" }),
   /** Direct upload (to 4 MB) or the signed private-storage upload (to 10 MB). */

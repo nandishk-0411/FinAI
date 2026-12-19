@@ -1,22 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, FilePlus2, FileText, Folder, Hourglass, Trash2, UploadCloud } from "lucide-react";
-import { api, errText, type App, type OwnerApp, type Session } from "./api";
-import { JOURNEY, fmtDate, fmtSize, ownerStage } from "./plain";
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, FilePlus2, FileText, Folder, Hourglass, RefreshCw, Trash2, UploadCloud } from "lucide-react";
+import { api, errText, isAbort, type App, type OwnerApp, type Session } from "./api";
+import { JOURNEY, STAGE, STAGE_STEPS, fmtDate, fmtSize, fmtTime, ownerStage } from "./plain";
 import { Empty, Hero, Pill, Stat, Stepper } from "./ui";
 import Chat from "./Chat";
 
-const STEPS = ["Saved", "Reading", "Checked", "Ready"] as const;
-type Item = { key: string; name: string; pct: number; step: number; error?: string };
+type Item = { key: string; name: string; pct: number; error?: string };
 const OK_EXT = /\.(pdf|png|jpe?g|txt)$/i;
 
-export default function Owner({ s, offline }: { s: Session; offline: boolean }) {
+export default function Owner({ s, offline, id, open }: { s: Session; offline: boolean; id: string | null; open: (id: string | null) => void }) {
   const [apps, setApps] = useState<App[] | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
   const [err, setErr] = useState("");
-  const load = useCallback(() => api.appList(s).then(setApps).catch((x) => setErr(errText(x))), [s]);
-  useEffect(() => { load(); }, [load]);
-  if (open) return <Detail s={s} id={open} offline={offline} onBack={() => { setOpen(null); load(); }} />;
-  return <Start s={s} apps={apps} err={err} onOpen={setOpen} onCreated={(a) => { setApps((x) => [a, ...(x ?? [])]); setOpen(a.id); }} />;
+  const load = useCallback(() => api.appList(s).then(setApps).catch((x) => { if (!isAbort(x)) setErr(errText(x)); }), [s]);
+  useEffect(() => { void load(); }, [load]);
+  if (id) return <Detail s={s} id={id} offline={offline} onBack={() => { open(null); void load(); }} />;
+  return <Start s={s} apps={apps} err={err} onOpen={open} onCreated={(a) => { setApps((x) => [a, ...(x ?? [])]); open(a.id); }} />;
 }
 
 function Start({ s, apps, err, onOpen, onCreated }: { s: Session; apps: App[] | null; err: string; onOpen: (id: string) => void; onCreated: (a: App) => void }) {
@@ -80,67 +78,95 @@ function Start({ s, apps, err, onOpen, onCreated }: { s: Session; apps: App[] | 
   );
 }
 
+
 function Detail({ s, id, offline, onBack }: { s: Session; id: string; offline: boolean; onBack: () => void }) {
   const [d, setD] = useState<OwnerApp | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [over, setOver] = useState(false);
   const [err, setErr] = useState("");
+  const [loadErr, setLoadErr] = useState("");
+  const [analyzing, setAnalyzing] = useState(false);
   const pick = useRef<HTMLInputElement>(null);
-  const load = useCallback(() => api.appOwner(s, id).then(setD).catch((x) => setErr(errText(x))), [s, id]);
-  useEffect(() => { load(); }, [load]);
+  const ctl = useRef<AbortController | null>(null);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; ctl.current?.abort(); }; }, []);
+
+  // Newest request wins: an older response can never overwrite a newer one, and leaving the page aborts it.
+  const load = useCallback(async () => {
+    ctl.current?.abort();
+    const c = new AbortController(); ctl.current = c;
+    try { const v = await api.appOwner(s, id, c.signal); if (alive.current && ctl.current === c) { setD(v); setLoadErr(""); } }
+    catch (x) { if (!isAbort(x) && alive.current) setLoadErr(errText(x)); }
+  }, [s, id]);
+  useEffect(() => { void load(); }, [load]);
+
+  // Poll the server's own progress while anything is moving; stop as soon as it settles.
+  const moving = analyzing || items.some((i) => !i.error && i.pct < 100) || d?.job.state === "running";
+  useEffect(() => {
+    if (!moving || offline) return;
+    const t = window.setInterval(() => { void load(); }, 2000);
+    return () => window.clearInterval(t);
+  }, [moving, offline, load]);
 
   const patch = (key: string, p: Partial<Item>) => setItems((xs) => xs.map((i) => (i.key === key ? { ...i, ...p } : i)));
+  const check = useCallback(async () => {
+    setErr(""); setAnalyzing(true);
+    try { await api.appAnalyze(s, id); }
+    catch (x) { if (alive.current) setErr(errText(x)); }
+    finally { if (alive.current) setAnalyzing(false); await load(); }
+  }, [s, id, load]);
+
   async function upload(files: FileList | File[]) {
     setErr("");
     const list = Array.from(files);
-    const fresh: Item[] = list.map((f, i) => ({ key: `${Date.now()}-${i}-${f.name}`, name: f.name, pct: 0, step: -1 }));
+    const fresh: Item[] = list.map((f, i) => ({ key: `${Date.now()}-${i}-${f.name}`, name: f.name, pct: 0 }));
     setItems((x) => [...fresh, ...x]);
-    const saved: string[] = [];
+    let saved = 0;
     for (let i = 0; i < list.length; i++) {
       const f = list[i], k = fresh[i].key;
       if (!OK_EXT.test(f.name)) { patch(k, { error: "Please use a PDF, PNG, JPG or text file." }); continue; }
-      try {
-        await api.appUpload(s, id, f, (pct) => patch(k, { pct }));
-        patch(k, { pct: 100, step: 0 }); saved.push(k); await load();
-      } catch (x) { patch(k, { error: errText(x) }); }
+      try { await api.appUpload(s, id, f, (pct) => patch(k, { pct })); saved++; setItems((xs) => xs.filter((x) => x.key !== k)); await load(); } // the saved file now lives on the server
+      catch (x) { patch(k, { error: errText(x) }); }
     }
-    if (!saved.length) return;
-    // Reading + checking happen on the server in one pass; show honest stages around the real call.
-    const ks = saved;
-    ks.forEach((k) => patch(k, { step: 1 }));
-    try { await api.appAnalyze(s, id); ks.forEach((k) => patch(k, { step: 2 })); await load(); ks.forEach((k) => patch(k, { step: 3 })); }
-    catch (x) { ks.forEach((k) => patch(k, { error: `Saved, but reading failed: ${errText(x)}` })); }
+    if (saved) await check();
   }
   async function remove(docId: string) {
     setErr("");
-    try { await api.appDeleteDoc(s, docId); await load(); await api.appAnalyze(s, id).then(load).catch(() => undefined); } catch (x) { setErr(errText(x)); }
+    try { await api.appDeleteDoc(s, docId); await load(); } catch (x) { setErr(errText(x)); }
   }
-  if (!d) return <div className="stack"><button className="btn" onClick={onBack}><ArrowLeft size={15} /> Back</button><p className="t2" role="status">{err || "Loading…"}</p></div>;
+  if (!d) return <div className="stack"><button className="btn" onClick={onBack}><ArrowLeft size={15} /> Back</button><p className="t2" role="status">{loadErr || "Loading…"}</p>{loadErr && <button className="btn" onClick={() => void load()}>Try again</button>}</div>;
   const a = d.application;
+  const needsCheck = d.documents.length > 0 && !analyzing && d.job.state !== "running" && (d.documents.some((f) => f.stage === "saved" || f.stage === "read_failed"));
   return (
     <div className="stack">
       <div className="row center wrap">
         <button className="btn sm" onClick={onBack}><ArrowLeft size={14} aria-hidden="true" /> All files</button>
         <h2 style={{ margin: 0 }}>{a.business_name}</h2><span className="t2">{JOURNEY[a.journey_type]}</span><Pill p={ownerStage(a)} />
       </div>
+      {loadErr && <div className="err" role="alert">{loadErr} <button className="link" onClick={() => void load()}>Retry</button></div>}
+      {d.decision && (
+        <section className="card decision-note" role="status" aria-label="Decision">
+          <h2><BadgeCheck size={18} aria-hidden="true" /> {d.decision.message}</h2>
+          <p className="t2">Recorded {fmtTime(d.decision.recorded_at)} by a bank officer. A person made this decision, not the software.</p>
+        </section>
+      )}
       <div className="grid2">
         <section className="card">
           <h2>Upload your papers</h2>
           <div className={`dropzone ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
-            onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) upload(e.dataTransfer.files); }}>
+            onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) void upload(e.dataTransfer.files); }}>
             <UploadCloud size={30} aria-hidden="true" />
             <b>Drag and drop files here</b><span className="t2">PDF, PNG, JPG or text. Up to 10 MB each.</span>
-            <button className="btn primary" disabled={offline} onClick={() => pick.current?.click()}>Choose files</button>
-            <input ref={pick} type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.txt" aria-label="Choose files to upload" onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = ""; }} />
+            <button className="btn primary" disabled={offline || a.status === "decided"} onClick={() => pick.current?.click()}>Choose files</button>
+            <input ref={pick} type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.txt" aria-label="Choose files to upload" onChange={(e) => { if (e.target.files?.length) void upload(e.target.files); e.target.value = ""; }} />
           </div>
           <div className="err" role="alert">{err}</div>
-          {items.length > 0 && <ul className="files" aria-label="Upload progress">{items.map((i) => (
+          {items.length > 0 && <ul className="files" aria-label="Files being sent">{items.map((i) => (
             <li key={i.key} style={{ display: "block" }}>
-              <div className="row center"><b style={{ flex: 1, overflowWrap: "anywhere" }}>{i.name}</b>{i.step === 3 && <CheckCircle2 size={16} aria-label="Ready" color="#16A34A" />}</div>
-              {i.error ? <div className="err" role="alert">{i.error}</div> : (<>
-                {i.step < 0 && <div className="bar" role="progressbar" aria-valuenow={i.pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Uploading ${i.name}`}><i style={{ width: `${i.pct}%` }} /></div>}
-                <ol className="steps">{STEPS.map((n, k) => <li key={n} className={i.step > k || i.step === 3 ? "done" : i.step === k ? "on" : ""}>{n}</li>)}</ol>
-              </>)}
+              <div className="row center"><b style={{ flex: 1, overflowWrap: "anywhere" }}>{i.name}</b>
+                {i.error && <button className="btn sm" onClick={() => setItems((xs) => xs.filter((x) => x.key !== i.key))}>Dismiss</button>}</div>
+              {i.error ? <div className="err" role="alert">Not saved: {i.error}</div>
+                : <div className="bar" role="progressbar" aria-valuenow={i.pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Sending ${i.name}`}><i style={{ width: `${i.pct}%` }} /></div>}
             </li>))}</ul>}
         </section>
         <section className="card">
@@ -152,12 +178,32 @@ function Detail({ s, id, offline, onBack }: { s: Session; id: string; offline: b
         </section>
       </div>
       <section className="card">
-        <h2>My Saved Files</h2>
+        <div className="row center wrap"><h2 style={{ margin: 0 }}>My Saved Files</h2><span style={{ flex: 1 }} />
+          {needsCheck && <button className="btn sm primary" disabled={offline} onClick={() => void check()}><RefreshCw size={14} aria-hidden="true" /> {d.job.state === "failed" || d.documents.some((f) => f.stage === "read_failed") ? "Retry checking" : "Check my files"}</button>}
+          {(analyzing || d.job.state === "running") && <span className="t2" role="status"><Hourglass size={14} aria-hidden="true" /> Working on your files…</span>}</div>
         {d.documents.length === 0 ? <p className="t2">No files saved yet.</p> : (
-          <ul className="files">{d.documents.map((f) => (
-            <li key={f.id} className="file-chip"><span className="file-ico"><FileText size={18} aria-hidden="true" /></span><span><b>{f.original_filename}</b><br /><small className="t3">{fmtSize(f.size_bytes)} · saved {fmtDate(f.created_at)}</small></span>
-              <button className="btn sm danger" aria-label={`Delete ${f.original_filename}`} onClick={() => { if (confirm(`Delete ${f.original_filename}? This cannot be undone.`)) remove(f.id); }}><Trash2 size={14} aria-hidden="true" /> Delete</button></li>
-          ))}</ul>
+          <ul className="files" aria-label="Your files and their progress">{d.documents.map((f) => {
+            const st = STAGE[f.stage] ?? STAGE.saved;
+            return (
+              <li key={f.id} className="file-chip" style={{ display: "block" }}>
+                <div className="row center wrap">
+                  <span className="file-ico"><FileText size={18} aria-hidden="true" /></span>
+                  <span style={{ flex: 1, minWidth: 0 }}><b>{f.original_filename}</b><br /><small className="t3">{fmtSize(f.size_bytes)} · saved {fmtDate(f.created_at)}</small></span>
+                  <Pill p={{ label: st.label, tone: st.tone }} />
+                  <button className="btn sm danger" aria-label={`Delete ${f.original_filename}`} onClick={() => { if (confirm(`Delete ${f.original_filename}? Earlier checks will be cleared.`)) void remove(f.id); }}><Trash2 size={14} aria-hidden="true" /> Delete</button>
+                </div>
+                <ol className="steps" aria-label={`Progress for ${f.original_filename}`}>{STAGE_STEPS.map((n, k) => <li key={n} className={st.step > k || st.step === 4 ? "done" : st.step === k ? "on" : ""}>{n}</li>)}</ol>
+                {f.stage_detail && <small className="t3">{f.stage_detail}{f.stage_at ? ` · ${fmtTime(f.stage_at)}` : ""}</small>}
+                {f.stage === "read_failed" && <div><button className="btn sm" disabled={offline || analyzing} onClick={() => void check()}>Try reading again</button></div>}
+              </li>);
+          })}</ul>
+        )}
+      </section>
+      <section className="card">
+        <h2>Case timeline</h2>
+        {d.timeline.length === 0 ? <p className="t2">Nothing has happened yet.</p> : (
+          <ol className="timeline" aria-label="Case timeline">{[...d.timeline].reverse().filter((e) => e.detail).map((e, i) => (
+            <li key={i}><time dateTime={e.at}>{fmtTime(e.at)}</time><span>{e.detail}</span></li>))}</ol>
         )}
       </section>
       <Chat s={s} id={id} mode="owner" offline={offline} />

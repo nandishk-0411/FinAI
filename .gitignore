@@ -16,3 +16,5 @@ data/uploads/
 data/*.sqlite*
 web/.env
 .claude/
+web/test-results/
+web/playwright-report/

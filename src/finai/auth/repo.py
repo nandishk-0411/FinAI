@@ -83,6 +83,16 @@ class UserRepository(Protocol):
     def get_otp(self, user_id: str) -> tuple[str, str, int] | None: ...
     def bump_otp_attempts(self, user_id: str) -> None: ...
     def drop_otp(self, user_id: str) -> None: ...
+    def tx(self, name: str): ...
+    def session_create(
+        self, user_id: str, family_id: str, token_hash: str, expires_at: str
+    ) -> str: ...
+    def session_by_hash(self, token_hash: str) -> dict | None: ...
+    def session_by_id(self, sid: str) -> dict | None: ...
+    def session_rotate(self, old_id: str, new_id: str) -> None: ...
+    def session_revoke(self, sid: str) -> None: ...
+    def session_revoke_family(self, family_id: str) -> None: ...
+    def session_revoke_user(self, user_id: str, keep_sid: str | None = None) -> None: ...
 
 
 def _user(r) -> User | None:
@@ -228,4 +238,52 @@ class SqliteUserRepository:
         self.db.run(
             "UPDATE email_otp_codes SET used_at=? WHERE user_id=? AND used_at IS NULL",
             (datetime.now(UTC).isoformat(), user_id),
+        )
+
+    def tx(self, name):
+        return self.db.tx(name)
+
+    # -- refresh sessions (only the hash of the refresh token is stored) -------------------
+    def session_create(self, user_id, family_id, token_hash, expires_at):
+        sid = uuid.uuid4().hex
+        self.db.run(
+            "INSERT INTO auth_sessions(id,user_id,family_id,token_hash,created_at,expires_at) "
+            "VALUES(?,?,?,?,?,?)",
+            (sid, user_id, family_id, token_hash, datetime.now(UTC).isoformat(), expires_at),
+        )
+        return sid
+
+    def _session(self, col, val):
+        rows = self.db.run(f"SELECT * FROM auth_sessions WHERE {col}=?", (val,))  # col is internal
+        return dict(rows[0]) if rows else None
+
+    def session_by_hash(self, token_hash):
+        return self._session("token_hash", token_hash)
+
+    def session_by_id(self, sid):
+        return self._session("id", sid)
+
+    def session_rotate(self, old_id, new_id):
+        self.db.run(
+            "UPDATE auth_sessions SET revoked_at=?, replaced_by=? WHERE id=?",
+            (datetime.now(UTC).isoformat(), new_id, old_id),
+        )
+
+    def session_revoke(self, sid):
+        self.db.run(
+            "UPDATE auth_sessions SET revoked_at=? WHERE id=? AND revoked_at IS NULL",
+            (datetime.now(UTC).isoformat(), sid),
+        )
+
+    def session_revoke_family(self, family_id):
+        self.db.run(
+            "UPDATE auth_sessions SET revoked_at=? WHERE family_id=? AND revoked_at IS NULL",
+            (datetime.now(UTC).isoformat(), family_id),
+        )
+
+    def session_revoke_user(self, user_id, keep_sid=None):
+        self.db.run(
+            "UPDATE auth_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL "
+            "AND id<>?",
+            (datetime.now(UTC).isoformat(), user_id, keep_sid or ""),
         )

@@ -31,7 +31,9 @@ class Settings:
     email_otp: bool = False
     officer_invite: str | None = None  # None: officer self-registration is closed
     jwt_secret: str = field(default_factory=lambda: secrets.token_urlsafe(48))
-    jwt_minutes: int = 30
+    jwt_minutes: int = 15
+    refresh_days: int = 7
+    original_view: bool = False  # ADR-0020: audited human viewer for synthetic originals
     storage_backend: str = "local"
     uploads_dir: Path = ROOT / "data" / "uploads"
     supabase_url: str = ""
@@ -83,7 +85,9 @@ class Settings:
             demo_mode=demo,
             email_otp=_flag("FINAI_EMAIL_OTP"),
             officer_invite=e("FINAI_OFFICER_INVITE") or (DEV_OFFICER_INVITE if demo else None),
-            jwt_minutes=int(e("FINAI_JWT_MINUTES", "30")),
+            jwt_minutes=int(e("FINAI_JWT_MINUTES", "15")),
+            refresh_days=int(e("FINAI_REFRESH_DAYS", "7")),
+            original_view=_flag("FINAI_ORIGINAL_VIEW"),
             storage_backend=e("STORAGE_BACKEND")
             or ("supabase" if e("SUPABASE_URL") and e("SUPABASE_SERVICE_ROLE_KEY") else "local"),
             uploads_dir=Path(e("FINAI_UPLOADS_DIR", str(data_dir / "uploads"))),

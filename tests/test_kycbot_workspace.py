@@ -66,7 +66,15 @@ def test_packet07_agents(c):
 def test_owner_view_hides_internals(c):
     w = login(c, "owner@kycbot.test")
     v = c.get("/api/applications/APP-SEED07", headers=w).json()
-    assert set(v) == {"application", "documents", "checklist", "reviewed"}
+    assert set(v) == {
+        "application",
+        "documents",
+        "checklist",
+        "reviewed",
+        "job",
+        "timeline",
+        "decision",
+    }
     r = c.post(
         "/api/applications/APP-SEED07/chat", headers=w, json={"message": "Will I get approved?"}
     ).json()
