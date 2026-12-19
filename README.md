@@ -286,3 +286,10 @@ Top 3 takeaways:
 3. **Grounding is a substring check, so short values can ground by accident.** Improvement: require a whole-token match and cite the exact leaf, not a container.
 
 Final result: `pytest -v` gives 62 passed; ruff check and format are clean. Packet 06 exits 1 (NEEDS_ATTENTION) with phone 1, email 1, pre_masked 2 and utility bill page 2 unreadable. Agent 1 merged to `main`.
+
+## PannaDesk backend (applications, agents, manager console)
+
+- Roles: `owner`, `officer` (levels `junior_reviewer`, `credit_officer`, `auditor`), `manager`. Officer sign-up needs a single-use code from the manager console.
+- Pipeline per application: Reader (AI #1, literal copy, local Privacy Shield) -> Smart Checker (plain Python) -> Investigator (AI #2) -> Case Partner (AI #3, RAG per `business_key`) -> Reply Assistant (AI #4). Agents 2-4 reach data only through the live FastMCP gateway (`mcp_client.py`); Gate 1/Gate 2 and `mcp_traces` live in `mcp_server.py`.
+- Data: SQLite + local vault when `SUPABASE_URL` is unset (tests, first run). With Supabase set, apply `supabase/migrations/0001_pannadesk_schema.sql` (tables, pgvector, private `pannadesk-documents` bucket) and set `SUPABASE_DB_URL`.
+- Demo: `FINAI_SEED_DEMO=1 FINAI_SEED_PASSWORD=...` creates `manager@`, `officer@`, `owner@pannadesk.test` and 7 synthetic files (`data/synthetic_packets`, `data/synthetic_apps/packet_07_messy_invoice`).

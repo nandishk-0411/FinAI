@@ -14,7 +14,7 @@ export default function Auth({ onIn, offline }: { onIn: (s: Session) => void; of
   const [cfg, setCfg] = useState<AuthConfig | null>(null);
   const [challenge, setChallenge] = useState<Extract<AuthStep, { challenge: string }> | null>(null);
   const [f, setF] = useState({ full_name: "", email: "", password: "", organization: "", phone: "", invite_code: "" });
-  const [role, setRole] = useState<Role>("client");
+  const [role, setRole] = useState<Role>("owner");
   const [show, setShow] = useState(false);
   const [code, setCode] = useState("");
   const [err, setErr] = useState("");
@@ -43,8 +43,8 @@ export default function Auth({ onIn, offline }: { onIn: (s: Session) => void; of
 
   return (
     <div className="auth">
-      <section className="auth-brand" aria-label="About KYCBOT">
-        <div className="brand"><span className="logo">KB</span><span>KYCBOT<small>KYB onboarding checks</small></span></div>
+      <section className="auth-brand" aria-label="About PannaDesk">
+        <div className="brand"><span className="logo">KB</span><span>PannaDesk<small>KYB onboarding checks</small></span></div>
         <h1>Business onboarding you can audit line by line.</h1>
         <ul>
           <li><FileCheck2 size={18} aria-hidden="true" />Every flag cites the source document and line.</li>
@@ -77,7 +77,7 @@ export default function Auth({ onIn, offline }: { onIn: (s: Session) => void; of
               </div>
               {mode === "up" && (<>
                 <div className="seg" role="group" aria-label="Account type">
-                  <button type="button" aria-pressed={role === "client"} onClick={() => setRole("client")}>MSME Client</button>
+                  <button type="button" aria-pressed={role === "owner"} onClick={() => setRole("owner")}>MSME Owner</button>
                   <button type="button" aria-pressed={role === "officer"} onClick={() => setRole("officer")} disabled={cfg ? !cfg.officer_registration : false} title={cfg && !cfg.officer_registration ? "Officer sign-up is invite-only and closed here" : undefined}>Bank Officer</button>
                 </div>
                 <label htmlFor="fn">Full name</label>
@@ -100,7 +100,7 @@ export default function Auth({ onIn, offline }: { onIn: (s: Session) => void; of
                 {role === "officer" && (<>
                   <label htmlFor="inv">Officer invite code</label>
                   <input id="inv" className="field num" value={f.invite_code} onChange={set("invite_code")} autoComplete="off" />
-                  {cfg?.demo_mode && <p className="hint">Demo mode: use the dev invite code <code>OFFICER-INVITE-DEV</code>.</p>}
+                  <p className="hint">Ask your branch manager for an invite code.{cfg?.demo_mode ? <> Demo mode also accepts <code>OFFICER-INVITE-DEV</code>.</> : null}</p>
                 </>)}
               </>)}
               <div className="err" role="alert">{err}</div>

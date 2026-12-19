@@ -198,7 +198,11 @@ class SampleDecisionClient:
             )
 
         for c in facts["checks"]:
-            if c["status"] in ("HARD_FAIL", "SOFT_FLAG") and c["kind"] in EXPLAIN:
+            if (
+                c["status"] in ("HARD_FAIL", "SOFT_FLAG")
+                and c["kind"] in EXPLAIN
+                and "could not be read" not in c["detail"]  # covered by the unreadable issue
+            ):
                 # the record (checksum, registry, calendar) outranks the owner's paper figure
                 picked = "OWNER_CLAIM" if c["kind"] == "invoice_math" else "VERIFIED_RECORD"
                 flags.append(

@@ -1,10 +1,11 @@
 // Same-origin by default: Vite proxies /api to FastAPI. Set VITE_API only for a split deployment.
 export const BASE: string = import.meta.env.VITE_API ?? "";
 
-export type Role = "client" | "officer";
+export type Role = "owner" | "officer" | "manager";
 export type User = {
   id: string; email: string; full_name: string; role: Role; organization: string; phone: string | null;
   email_verified: boolean; totp_enabled: boolean; member_since: string; packets_uploaded?: number;
+  staff_level?: string | null; branch?: string | null; is_active?: boolean;
 };
 export type Session = { token: string; user: User };
 export type AuthStep =
@@ -90,7 +91,60 @@ export type RegisterBody = {
   phone?: string; invite_code?: string;
 };
 
+export type App = { id: string; business_name: string; journey_type: string; assigned_branch: string | null; assigned_officer_id: string | null; status: string; created_at: string; updated_at: string; documents: number };
+export type DocRow = { id: string; original_filename: string; mime_type: string; size_bytes: number; sha256: string; created_at: string };
+export type Check = { id: string; kind: string; status: string; detail: string; source_file: string | null; line: number | null };
+export type Fact = { value: string; sure: boolean; injection: boolean; source_file: string; line: number };
+export type Expl = { text: string; citations: string[] };
+export type Issue = { issue_id: string; kind: string; summary: string; citations: string[]; worrying: Expl; everyday: Expl[]; settlement_document: string };
+export type Flag = { kind: "choice" | "score" | "noul"; key: string; picked?: string; value?: number; reason?: string; note?: string };
+export type Partner = {
+  visit_comparison: { topic: string; by_visit: Record<string, string>; shifted: boolean }[];
+  shifting_explanations: string[]; strengths: string[]; concerns: string[]; officer_questions: string[]; owner_checklist: string[]; decider: string;
+};
+export type OfficerApp = {
+  application: App; application_id: string; status: string; business_name: string;
+  smart: { overall: string; checks: Check[] } | null;
+  facts: { fields: Record<string, Fact> } | null;
+  investigator: { decider: string; flags: Flag[]; issues: Issue[]; rejected: { issue: string; why: string }[] } | null;
+  case_partner: Partner | null;
+  overrides: { field: string; source_file: string; line: number; reason: string; at: string }[];
+  documents: string[];
+};
+export type OwnerApp = { application: App; documents: DocRow[]; checklist: string[]; reviewed: boolean };
+export type Msg = { id: string; audience: string; sender_role: string; body: string; is_draft: boolean; escalated_to_officer: boolean; citations: string[]; created_at: string };
+export type ChatOut = { message: Msg; reply: Msg | null; draft?: Msg; escalated?: boolean };
+export type Trace = { id: string; application_id: string | null; caller: string; tool_name: string; inputs: Record<string, unknown>; gate_1_result: string; gate_2_result: string; status: string; output_preview: string; duration_ms: number; created_at: string };
+export type Invite = { code: string; branch: string | null; staff_level: string; expires_at: string | null; state: string; created_at: string };
+export type AuditRow = { id: number; actor_role: string | null; action: string; target_id: string | null; details: Record<string, unknown>; entry_hash: string; created_at: string };
+
+const del = (): RequestInit => ({ method: "DELETE" });
 export const api = {
+  appCreate: (s: Session, business_name: string, journey_type: string) => req<App>("/api/applications", s, json({ business_name, journey_type })),
+  appList: (s: Session) => req<App[]>("/api/applications", s),
+  appOwner: (s: Session, id: string) => req<OwnerApp>(`/api/applications/${id}`, s),
+  appOfficer: (s: Session, id: string) => req<OfficerApp>(`/api/applications/${id}`, s),
+  appUpload: (s: Session, id: string, f: File) => { const fd = new FormData(); fd.append("file", f); return req<DocRow>(`/api/applications/${id}/documents`, s, { method: "POST", body: fd }); },
+  appDeleteDoc: (s: Session, docId: string) => req<unknown>(`/api/documents/${docId}`, s, del()),
+  appAnalyze: (s: Session, id: string) => req<unknown>(`/api/applications/${id}/analyze`, s, { method: "POST" }),
+  chatLog: (s: Session, id: string) => req<Msg[]>(`/api/applications/${id}/chat`, s),
+  chatSend: (s: Session, id: string, message: string, escalate = false) => req<ChatOut>(`/api/applications/${id}/chat`, s, json({ message, escalate })),
+  draftEdit: (s: Session, id: string, mid: string, body: string) => req<Msg>(`/api/applications/${id}/chat/${mid}`, s, send("PUT", { body })),
+  draftSend: (s: Session, id: string, mid: string) => req<Msg>(`/api/applications/${id}/chat/${mid}/send`, s, { method: "POST" }),
+  override: (s: Session, id: string, b: { source_file: string; line: number; field: string; officer_value: string; reason: string }) => req<OfficerApp>(`/api/officer/applications/${id}/override`, s, json(b)),
+  appDecide: (s: Session, id: string, decision: string, reason: string) => req<unknown>(`/api/officer/applications/${id}/decision`, s, json({ decision, reason })),
+  mcpInvoke: (s: Session, tool: string, args: Record<string, unknown>) => req<{ blocked: boolean; tool: string; reason?: string; gate?: string; result?: unknown }>("/api/officer/mcp/invoke", s, json({ tool, args })),
+  mcpTraces: (s: Session, application_id?: string) => req<Trace[]>(`/api/officer/mcp/traces${application_id ? `?application_id=${application_id}` : ""}`, s),
+  invites: (s: Session) => req<Invite[]>("/api/manager/invite-codes", s),
+  inviteCreate: (s: Session, branch: string, staff_level: string, days: number) => req<Invite>("/api/manager/invite-codes", s, json({ branch, staff_level, days })),
+  inviteRevoke: (s: Session, code: string) => req<unknown>(`/api/manager/invite-codes/${code}`, s, del()),
+  staff: (s: Session) => req<User[]>("/api/manager/staff", s),
+  staffUpdate: (s: Session, id: string, b: { staff_level?: string; is_active?: boolean }) => req<User>(`/api/manager/staff/${id}`, s, send("PATCH", b)),
+  assign: (s: Session, id: string, branch: string | null, officer_id: string | null) => req<App>(`/api/manager/applications/${id}/assign`, s, json({ branch, officer_id })),
+  system: (s: Session) => req<{ ai_mode: boolean; chat_enabled: boolean; usage: { documents: number; bytes: number; storage: { backend: string }; bucket: string | null } }>("/api/manager/system", s),
+  systemSet: (s: Session, b: { ai_mode?: boolean; chat_enabled?: boolean }) => req<{ ai_mode: boolean; chat_enabled: boolean }>("/api/manager/system", s, send("PUT", b)),
+  audit: (s: Session) => req<{ entries: AuditRow[]; chain: { ok: boolean; entries: number; first_bad_id: number | null } }>("/api/manager/audit", s),
+  ...{
   ping: () => req<unknown>("/api/health", null),
   config: () => req<AuthConfig>("/api/auth/config", null),
   register: (b: RegisterBody) => req<AuthStep>("/api/auth/register", null, json(b)),
@@ -124,4 +178,4 @@ export const api = {
   forecast: (s: Session, id: string) => req<Forecast>(`/api/officer/packets/${id}/forecast`, s),
   decide: (s: Session, id: string, decision: string, reason: string) =>
     req<unknown>(`/api/officer/packets/${id}/decision`, s, json({ decision, reason })),
-};
+}};

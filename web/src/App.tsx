@@ -4,6 +4,9 @@ import { useOnline } from "./anim";
 import Auth from "./Auth";
 import Layout, { type View } from "./Layout";
 import Client from "./Client";
+import Owner from "./Owner";
+import OfficerApps from "./OfficerApps";
+import Manager from "./Manager";
 import Officer from "./Officer";
 import Profile from "./Profile";
 
@@ -27,13 +30,15 @@ export default function App() {
   if (!token) return <Auth onIn={signIn} offline={offline} />;
   if (!user) return <div className="boot" role="status">Loading your account…</div>;
   const s: Session = { token, user };
-  const portal = view === "home" || view === "workbench";
+  const portal = ["home", "workbench", "packets", "apps"].includes(view);
   return (
     <Layout user={user} view={view} onView={setView} onSignOut={signOut} offline={offline}>
       <div hidden={!portal}>
-        {user.role === "client"
-          ? <Client s={s} offline={offline} />
-          : <Officer s={s} offline={offline} tab={view === "workbench" ? "workbench" : "overview"} setView={setView} />}
+        {user.role === "owner"
+          ? (view === "packets" ? <Client s={s} offline={offline} /> : <Owner s={s} offline={offline} />)
+          : user.role === "manager"
+            ? <Manager s={s} />
+            : view === "apps" ? <OfficerApps s={s} offline={offline} /> : <Officer s={s} offline={offline} tab={view === "workbench" ? "workbench" : "overview"} setView={setView} />}
       </div>
       {!portal && <Profile s={s} section={view === "security" ? "security" : "profile"} onUser={setUser} />}
     </Layout>

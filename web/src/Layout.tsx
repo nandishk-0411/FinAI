@@ -3,9 +3,9 @@ import { ChevronDown, FileText, Gavel, KeyRound, LayoutList, LogOut, Menu, Shiel
 import type { ReactNode } from "react";
 import type { User } from "./api";
 
-export type View = "home" | "workbench" | "profile" | "security";
+export type View = "home" | "packets" | "apps" | "workbench" | "profile" | "security";
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "U";
-export const roleLabel = (r: string) => (r === "client" ? "MSME Client" : "Bank Officer");
+export const roleLabel = (r: string) => ({ owner: "MSME Owner", officer: "Bank Officer", manager: "Branch Manager" } as Record<string, string>)[r] ?? r;
 
 type Props = { user: User; view: View; onView: (v: View) => void; onSignOut: () => void; offline: boolean; children: ReactNode };
 
@@ -21,16 +21,18 @@ export default function Layout({ user, view, onView, onSignOut, offline, childre
     return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
   }, [menu]);
 
-  const items: [View, string, typeof FileText][] = user.role === "client"
-    ? [["home", "My Documents", FileText]]
-    : [["home", "Packet queue", LayoutList], ["workbench", "Workbench", Gavel]];
+  const items: [View, string, typeof FileText][] = user.role === "owner"
+    ? [["home", "My Applications", FileText], ["packets", "Quick packet check", LayoutList]]
+    : user.role === "manager"
+      ? [["home", "Manager Console", Gavel]]
+      : [["home", "Packet queue", LayoutList], ["apps", "Applications", FileText], ["workbench", "Workbench", Gavel]];
   const go = (v: View) => { onView(v); setMenu(false); setNav(false); };
-  const title = { home: user.role === "client" ? "My Documents" : "Packet queue", workbench: "Workbench", profile: "User Profile", security: "Security & 2FA" }[view];
+  const title = { home: user.role === "owner" ? "My Applications" : user.role === "manager" ? "Manager Console" : "Packet queue", packets: "Quick packet check", apps: "Applications", workbench: "Workbench", profile: "User Profile", security: "Security & 2FA" }[view];
 
   return (
     <div className="app">
       <aside className={`side ${nav ? "open" : ""}`} aria-label="Primary">
-        <div className="brand"><span className="logo">KB</span><span>KYCBOT<small>KYB onboarding checks</small></span></div>
+        <div className="brand"><span className="logo">KB</span><span>PannaDesk<small>KYB onboarding checks</small></span></div>
         <nav>
           {items.map(([v, l, Icon]) => (
             <button key={v} className="navitem" aria-current={view === v ? "page" : undefined} onClick={() => go(v)}><Icon size={17} aria-hidden="true" />{l}</button>

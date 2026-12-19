@@ -37,7 +37,7 @@ function Details({ s, u, onUser }: { s: Session; u: User; onUser: (u: User) => v
       <section className="card">
         <h2>Account activity</h2>
         <p className="kpi-big num">{u.packets_uploaded ?? 0}</p>
-        <p className="t2">{u.role === "client" ? "Packets you have uploaded" : "Packets uploaded by this account (officers review client packets)"}</p>
+        <p className="t2">{u.role === "owner" ? "Packets you have uploaded" : "Packets uploaded by this account (officers review client packets)"}</p>
       </section>
       <form className="card span2" onSubmit={save}>
         <h2>Edit profile</h2>
