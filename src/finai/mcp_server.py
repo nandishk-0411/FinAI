@@ -271,10 +271,22 @@ class TraceStore:
             ),
         )
 
-    def list(self, application_id: str | None = None, limit: int = 100) -> list[dict]:
+    def list(
+        self,
+        application_id: str | None = None,
+        limit: int = 100,
+        *,
+        allowed_application_ids: list[str] | None = None,
+    ) -> list[dict]:
         sql, args = "SELECT * FROM mcp_traces", ()
         if application_id:
             sql, args = sql + " WHERE application_id=?", (application_id,)
+        elif allowed_application_ids is not None:
+            if not allowed_application_ids:
+                return []
+            placeholders = ",".join("?" for _ in allowed_application_ids)
+            sql += f" WHERE application_id IN ({placeholders})"
+            args = tuple(allowed_application_ids)
         rows = self.db.run(
             sql + " ORDER BY created_at DESC LIMIT ?", (*args, max(1, min(limit, 500)))
         )
@@ -309,7 +321,8 @@ def _traced(tools: "KycbotTools", name: str, fn):
         out: Any = None
         try:
             gate1(tools, name, args)
-            out = fn(*a, **kw)
+            result = fn(*a, **kw)
+            out = output_gate(result, business_pans_of(result))
             g2 = "WITHHELD_PARTS" if "WITHHELD" in json.dumps(out, default=str) else "PASS"
             return out
         except GateError as e:
@@ -318,11 +331,14 @@ def _traced(tools: "KycbotTools", name: str, fn):
         finally:
             if tools.traces is not None:
                 preview = json.dumps(out, default=str)[:300] if out is not None else ""
+                inputs = json.dumps(pii_guard(args), default=str)
+                if len(inputs) > 2000:
+                    inputs = json.dumps({"truncated": True})
                 tools.traces.record(
                     application_id=args.get("application_id") or args.get("packet_id"),
                     caller=str(caller)[:60],
                     tool=name,
-                    inputs=json.dumps(pii_guard(args), default=str)[:2000],
+                    inputs=inputs,
                     g1=g1,
                     g2=g2,
                     status=status,

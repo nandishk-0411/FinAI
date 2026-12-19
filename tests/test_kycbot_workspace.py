@@ -412,3 +412,51 @@ def test_snippet_forecast_safety_and_ai_mode(c):
         c.put("/api/manager/system", headers=m, json={"ai_mode": "sample"}).json()["ai_mode"]
         == "sample"
     )
+
+
+def test_mcp_case_tools_and_traces_obey_branch_assignment(c):
+    manager = login(c, "manager@kycbot.test")
+    officer = login(c, "officer@kycbot.test")
+    app_id = "APP-SEED07"
+    assert c.get(f"/api/applications/{app_id}", headers=officer).status_code == 200
+    assert c.get("/api/officer/mcp/traces", headers=officer).status_code == 200
+    moved = c.post(
+        f"/api/manager/applications/{app_id}/assign",
+        headers=manager,
+        json={"branch": "Independent QA branch"},
+    )
+    assert moved.status_code == 200
+    assert c.get(f"/api/applications/{app_id}", headers=officer).status_code == 404
+    for tool in (
+        "get_application_context",
+        "get_investigator_report",
+        "get_smart_check_results",
+        "search_case_memory",
+    ):
+        args = {"application_id": app_id}
+        if tool == "search_case_memory":
+            args["query"] = "invoice"
+        response = c.post(
+            "/api/officer/mcp/invoke", headers=officer, json={"tool": tool, "args": args}
+        )
+        assert response.status_code == 404, response.text
+    denied = c.post(
+        "/api/officer/mcp/invoke",
+        headers=officer,
+        json={
+            "tool": "request_officer_decision",
+            "args": {
+                "packet_id": app_id,
+                "decision": "REQUEST_RESCAN",
+                "reason": "Please upload a clearer image.",
+            },
+        },
+    )
+    assert denied.status_code == 404
+    denied_traces = c.get(
+        "/api/officer/mcp/traces", headers=officer, params={"application_id": app_id}
+    )
+    assert denied_traces.status_code == 404
+    visible = c.get("/api/officer/mcp/traces", headers=officer)
+    assert visible.status_code == 200
+    assert all(t["application_id"] != app_id for t in visible.json())

@@ -255,7 +255,7 @@ def create_app(
             db_ok = False
         return {
             "ok": db_ok,
-            "database": {"kind": "supabase" if cfg.use_supabase else "local", "connected": db_ok},
+            "database": {"kind": "supabase" if db.is_pg else "local", "connected": db_ok},
             "storage": {
                 "kind": storage.backend,
                 "bucket": cfg.supabase_bucket if storage.backend == "supabase" else None,
