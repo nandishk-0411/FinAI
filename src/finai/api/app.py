@@ -20,6 +20,8 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from finai.agent1.cli import NoSupportedFiles
@@ -135,6 +137,7 @@ def create_app(
     ocr: OcrBackend | None = None,
     workspace: Path | None = None,
     seed: bool = False,
+    frontend_dir: Path | None = None,
     forecaster: TurnoverForecaster | None = None,
     **pipeline_kw,
 ) -> FastAPI:
@@ -232,9 +235,15 @@ def create_app(
 
         seed_demo(cfg, auth, svc)
 
+    # The Vercel build compiles the existing Vite portal; API-only dev is unchanged.
+    if frontend_dir is not None and (frontend_dir / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=frontend_dir / "assets"), name="assets")
+
     # -- public ---------------------------------------------------------------------------
     @app.get("/")
     def home():
+        if frontend_dir is not None and (frontend_dir / "index.html").is_file():
+            return FileResponse(frontend_dir / "index.html", media_type="text/html")
         return {"service": "KYCBOT API", "docs": "/docs", "ui": "Run the Vite app in web/."}
 
     @app.get("/api/health")
@@ -519,8 +528,8 @@ def create_app(
     return app
 
 
-def default_app() -> FastAPI:
+def default_app(*, frontend_dir: Path | None = None) -> FastAPI:
     """uvicorn finai.api.app:default_app --factory"""
     cfg = Settings.from_env()
     seed = os.environ.get("FINAI_SEED_SYNTHETIC", "1") == "1"  # on by default in dev only
-    return create_app(settings=cfg, ocr=DoclingOcrBackend(), seed=seed)
+    return create_app(settings=cfg, ocr=DoclingOcrBackend(), seed=seed, frontend_dir=frontend_dir)

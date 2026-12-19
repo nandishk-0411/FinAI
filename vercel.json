@@ -1,17 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "cd web && npm ci",
-  "buildCommand": "cd web && npm run build",
-  "outputDirectory": "web/dist",
   "functions": {
-    "api/index.py": {
+    "main.py": {
       "maxDuration": 60,
-      "includeFiles": "{src/**,data/mock_registry.json,data/synthetic_apps/**,data/synthetic_forecasts/**}"
+      "excludeFiles": "{web/node_modules/**,tests/**,Documents/**,research/**,research_notes/**,reports/**,.scratch/**}"
     }
-  },
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index.py" },
-    { "source": "/docs", "destination": "/api/index.py" },
-    { "source": "/((?!assets/).*)", "destination": "/index.html" }
-  ]
+  }
 }

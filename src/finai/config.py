@@ -2,6 +2,7 @@
 
 import os
 import secrets
+import tempfile
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,6 +62,8 @@ class Settings:
         load_dotenv()
         e = os.environ.get
         demo = _flag("FINAI_DEMO_MODE")
+        # Deployed functions have a read-only bundle; /tmp is writable but instance-local.
+        data_dir = Path(tempfile.gettempdir()) / "finai" if _flag("VERCEL") else ROOT / "data"
         # A random per-process secret signs everyone out on restart and breaks multi-worker runs.
         extra = {"jwt_secret": e("FINAI_JWT_SECRET")} if e("FINAI_JWT_SECRET") else {}
         if not extra and not demo:
@@ -71,14 +74,14 @@ class Settings:
                 stacklevel=2,
             )
         return cls(
-            db_path=e("FINAI_DB_PATH", str(ROOT / "data" / "finai.db")),
+            db_path=e("FINAI_DB_PATH", str(data_dir / "finai.db")),
             demo_mode=demo,
             email_otp=_flag("FINAI_EMAIL_OTP"),
             officer_invite=e("FINAI_OFFICER_INVITE") or (DEV_OFFICER_INVITE if demo else None),
             jwt_minutes=int(e("FINAI_JWT_MINUTES", "30")),
             storage_backend=e("STORAGE_BACKEND")
             or ("supabase" if e("SUPABASE_URL") and e("SUPABASE_SERVICE_ROLE_KEY") else "local"),
-            uploads_dir=Path(e("FINAI_UPLOADS_DIR", str(ROOT / "data" / "uploads"))),
+            uploads_dir=Path(e("FINAI_UPLOADS_DIR", str(data_dir / "uploads"))),
             supabase_url=e("SUPABASE_URL", ""),
             supabase_key=e("SUPABASE_SERVICE_ROLE_KEY", ""),
             supabase_bucket=e("SUPABASE_STORAGE_BUCKET", "pannadesk-documents"),

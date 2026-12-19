@@ -43,3 +43,9 @@ testpaths = ["tests"]
 "src/finai/mcp_server.py" = ["E501"]
 "src/finai/memory.py" = ["E501"]
 "src/finai/smart_checker.py" = ["E501"]
+
+[tool.vercel]
+entrypoint = "main:app"
+
+[tool.vercel.scripts]
+build = "npm --prefix web ci --include=dev && npm --prefix web run build"
