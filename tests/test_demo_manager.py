@@ -18,9 +18,7 @@ def test_extra_demo_manager_can_log_in(monkeypatch, tmp_path):
     assert response.status_code == 200
     headers = {"Authorization": f"Bearer {response.json()['token']}"}
     assert client.get("/api/manager/system", headers=headers).status_code == 200
-    original = client.post(
-        "/api/auth/login", json={"email": "manager@kycbot.test", "password": PW}
-    )
+    original = client.post("/api/auth/login", json={"email": "manager@kycbot.test", "password": PW})
     assert original.status_code == 200
 
 
