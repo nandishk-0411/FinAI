@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>FinAI KYC Bot: customer guide</title>
+<style>
+@page{size:1200px 1260px;margin:0}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:#0f172a;background:#f8fafc}
+.pg{width:1200px;height:1260px;page-break-after:always;overflow:hidden;position:relative}
+.pg:last-child{page-break-after:auto}
+img{display:block;width:1200px;height:800px}
+.txt{padding:28px 60px;display:grid;grid-template-columns:1fr 1.3fr;gap:36px}
+h2{margin:0 0 8px;font-size:14px;letter-spacing:1.5px;text-transform:uppercase;color:#64748b}
+p,li{font-size:18px;line-height:1.45;margin:0 0 8px}
+ul{margin:0;padding-left:22px}
+.say{margin-top:16px;padding:14px 18px;background:#0f172a;color:#fff;border-radius:12px;font-size:18px;line-height:1.4}
+.say b{color:#7dd3fc}
+.cover{background:#0f172a;color:#fff;padding:90px 80px}
+.cover h1{font-size:58px;margin:0 0 12px}
+.cover .sub{font-size:24px;color:#cbd5e1;margin-bottom:40px}
+.flow{display:flex;gap:12px;margin:30px 0}
+.step{flex:1;background:#fff;color:#0f172a;border-radius:16px;padding:18px}
+.step b{display:block;font-size:30px;color:#2563eb}
+.step span{font-size:16px;line-height:1.4}
+.rule{font-size:22px;line-height:1.5;color:#e2e8f0;max-width:980px}
+.rule b{color:#fff}
+.foot{position:absolute;bottom:22px;left:0;width:100%;text-align:center;font-size:14px;color:#64748b}
+.recap{padding:80px}
+.recap h1{font-size:44px;margin:0 0 30px}
+.recap ol{padding-left:30px}
+.recap li{font-size:24px;margin-bottom:18px}
+.recap .note{margin-top:40px;font-size:17px;color:#64748b}
+</style>
+
+<div class="pg cover">
+  <h1>FinAI KYC Bot: the customer's view</h1>
+  <div class="sub">What a business applicant sees and does, screen by screen</div>
+  <p class="rule">You are a business applying to be onboarded. You <b>upload your documents</b>, then <b>watch a simple status</b>. You never see the bank's internal checks, and you never have to understand them. A bank officer makes the final decision.</p>
+  <div class="flow">
+    <div class="step"><b>1</b><span>Create an account and sign in</span></div>
+    <div class="step"><b>2</b><span>Upload your six documents</span></div>
+    <div class="step"><b>3</b><span>Watch your packet's status</span></div>
+    <div class="step"><b>4</b><span>Open details and act on the message</span></div>
+    <div class="step"><b>5</b><span>Keep your profile and sign-in secure</span></div>
+    <div class="step"><b>6</b><span>Know what stays private</span></div>
+  </div>
+  <p class="rule">The officer's side of the same process is in the separate illustrated guide.</p>
+</div>
+
+<div class="pg">
+  <img src="c1-account-sign-in.svg">
+  <div class="txt">
+    <div>
+      <h2>What it is</h2>
+      <p>The front door. You make an account once, then sign in each time.</p>
+      <div class="say"><b>Say it like this:</b> "Make your login once. Turn on a second code if you want extra safety."</div>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <ul>
+        <li>Pick <b>Client</b>, then enter name, email, a password, your organization or branch, and optionally a phone number.</li>
+        <li>The password meter shows Weak, Good or Strong. You need 10+ characters with three of: upper case, lower case, digit, symbol.</li>
+        <li>On later visits you sign in with email and password. If you switched on a second check, you also type a 6-digit code from email or an authenticator app.</li>
+        <li>The Officer option needs an invite code, so customers can't pick it by mistake.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Screen 1 of 6</div>
+</div>
+
+<div class="pg">
+  <img src="c2-upload-documents.svg">
+  <div class="txt">
+    <div>
+      <h2>What it is</h2>
+      <p>Where you hand over your paperwork.</p>
+      <div class="say"><b>Say it like this:</b> "Drop your six documents, tick the demo box, press Upload. The checks start by themselves."</div>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <ul>
+        <li>The six documents are PAN, GST certificate, Udyam, shop licence, partnership deed and a utility bill.</li>
+        <li>Drag files in or press Choose files. PDF, PNG, JPG, TXT and JSON are accepted, up to 10 MB each. Anything else is skipped with a message that names the file.</li>
+        <li>You can remove a file from the list before sending.</li>
+        <li>Upload stays off until you have chosen files and ticked "these are synthetic demo files".</li>
+        <li>After upload, automatic checks finish straight away and the packet joins the officer queue.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Screen 2 of 6</div>
+</div>
+
+<div class="pg">
+  <img src="c3-my-packets.svg">
+  <div class="txt">
+    <div>
+      <h2>What it is</h2>
+      <p>Your list of everything you've sent. The rows shown are examples.</p>
+      <div class="say"><b>Say it like this:</b> "Blue means wait, amber means act, green means done."</div>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <ul>
+        <li>Each upload becomes a row with its ID, date, file count and status.</li>
+        <li><b>Under review:</b> nothing for you to do yet.</li>
+        <li><b>Action needed:</b> the officer asked for a rescan, or the checks flagged something you can fix. Open Details.</li>
+        <li><b>Approved:</b> the officer approved your onboarding.</li>
+        <li>You only ever see your own packets.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Screen 3 of 6</div>
+</div>
+
+<div class="pg">
+  <img src="c4-packet-details.svg">
+  <div class="txt">
+    <div>
+      <h2>What it is</h2>
+      <p>The detail page for one packet. The message and to-do items shown are examples.</p>
+      <div class="say"><b>Say it like this:</b> "Read the message, follow the to-do list, watch the four steps turn green."</div>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <ul>
+        <li>A short message explains the situation in everyday words.</li>
+        <li>A four-step tracker shows progress: documents received, automatic checks finished, branch officer review, decision shared with you.</li>
+        <li>Steps 1 and 2 are done right after upload. Step 3 completes when an officer records a decision. Step 4 completes only when approved.</li>
+        <li>"What you can do next" lists the fixes or missing items.</li>
+        <li>You can download your own uploaded files at any time.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Screen 4 of 6</div>
+</div>
+
+<div class="pg">
+  <img src="c5-profile-security.svg">
+  <div class="txt">
+    <div>
+      <h2>What it is</h2>
+      <p>Your account page: details, password and extra security.</p>
+      <div class="say"><b>Say it like this:</b> "Keep your details right, and turn on the authenticator code to lock your account."</div>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <ul>
+        <li>Edit your name, phone and organization, then Save.</li>
+        <li>Change your password by entering the current one, then a new one that meets the same strength rule.</li>
+        <li>To turn on authenticator 2FA, scan the QR code in your app and type the 6-digit code it shows. After that, every sign-in asks for a code.</li>
+        <li>Turning it off needs your password and a current code.</li>
+        <li>Account activity shows how many packets you have uploaded.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Screen 5 of 6</div>
+</div>
+
+<div class="pg">
+  <img src="c6-privacy-boundary.svg">
+  <div class="txt">
+    <div>
+      <h2>What it is</h2>
+      <p>The boundary between what you see and what the bank keeps internal.</p>
+      <div class="say"><b>Say it like this:</b> "You get a clear status and next steps. The internal workings stay with the bank."</div>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <ul>
+        <li>The customer page can carry only a fixed set of fields: status, tracker, message, to-do list and your file names.</li>
+        <li>Rule results, the sales forecast, masked-data counts and the officer's reason never reach it.</li>
+        <li>The server checks your role on every request, and you can only open your own packets and files.</li>
+        <li>Personal data is masked before the automatic checks run.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Screen 6 of 6</div>
+</div>
+
+<div class="pg recap">
+  <h1>The customer journey in one list</h1>
+  <ol>
+    <li><b>Sign up</b> once and sign in, with an optional second code.</li>
+    <li><b>Upload</b> your six documents.</li>
+    <li><b>Watch</b> the status: blue wait, amber act, green done.</li>
+    <li><b>Open details</b> for the message, to-do list and tracker.</li>
+    <li><b>Wait for the officer.</b> Only a person approves.</li>
+  </ol>
+  <p class="note">Written from the web app source (Client, Auth, Profile) and the API. Sample rows, IDs and messages in the pictures are examples, not real data.</p>
+</div>

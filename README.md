@@ -1,5 +1,17 @@
 # FinAI
 
+> **PannaDesk** (formerly KYCBOT) is the product name. The Python package stays `finai`.
+
+## PannaDesk at a glance
+
+A fair paper-review desk for small-business onboarding and loan pre-checks. Business owners upload papers; bank officers review them with a plain-Python **Smart Checker** (no AI) and four AI helpers (**Reader**, **Investigator**, **Case Partner**, **Reply Assistant**) that reach data only through a live FastMCP gateway with Gate 1 / Gate 2 checkpoints. A branch manager issues officer login codes and controls access. Humans decide; software never approves.
+
+- Front end `web/` (React, Vite): 8-slide 3D front door plus owner, officer and manager workspaces.
+- Back end `src/finai/api` (FastAPI): Supabase Postgres + private Storage, or SQLite and a local vault when `SUPABASE_URL` is unset.
+- Docs: `Documents/README.md`; decisions `docs/adr/` (0014 to 0017 cover PannaDesk); interactive wireframes `Documents/design/wireframes/pannadesk-blueprint.html`.
+- Deploy: `vercel.json` + `api/index.py` (see `Documents/04-engineering.md`). Demo data is synthetic only.
+
+
 AI-assisted compliance tooling for Indian financial institutions. Our first product is a **branch KYB onboarding checker**: a workbench that helps bank and NBFC officers verify small-business customers against official registries, with every flag traceable to its source record and the RBI KYC Directions paragraph it fails.
 
 > Status: working demo (synthetic data only). Accounts with optional 2FA, three agents (intake and PII guard, registry verifier, case brief), a FastAPI backend, a read-only MCP server and a React web app with client and officer portals. Not production-ready: see [Security notes](#security-notes).

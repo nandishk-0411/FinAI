@@ -1,5 +1,7 @@
 # 06 Decisions: Architecture Decision Records
 
+ADR-0014 to 0017 describe PannaDesk. ADR-0009 (Glass Iris) is superseded by the PannaDesk design in `02-design.md`.
+
 ADR files live in `docs/adr/`. Add the next free number as a new file; never edit an accepted ADR, supersede it.
 
 | ADR | Decision |
@@ -26,6 +28,11 @@ ADR files live in `docs/adr/`. Add the next free number as a new file; never edi
 | 0012 | Outbound PII gate on all client/officer payloads and MCP outputs; redacted citation excerpts for JSON/text | Excerpts for PDF/image sources; response re-scan is pattern based, so it cannot catch names or addresses |
 
 | 0013 | Banking-portal redesign; Argon2id + JWT accounts; optional email OTP and TOTP; `DocumentStorage` local/supabase seam; SQLite persistence | Rate limits, CSRF/cookie transport, token revocation, encrypted secrets, production SMTP, Supabase Postgres repositories, live Supabase run |
+
+| 0014 | Rebrand to PannaDesk; non-AI Smart Checker separate from four AI agents. |
+| 0015 | Swappable decision engine (sample, Jev, Clef, local Laya/Strands) and pgvector case memory. |
+| 0016 | Live `fastmcp.Client` gateway; Gate 1 and Gate 2 traced in `mcp_traces`. |
+| 0017 | Supabase Postgres and private vault; Argon2/JWT/OTP/2FA; manager RBAC and login codes. |
 
 **ADR-0013** (`docs/adr/0013-banking-portal-auth-storage.md`) supersedes the glass theme of ADR-0009 and the demo-id resolver of ADR-0008. Context, decision and consequences are in that file.
 
