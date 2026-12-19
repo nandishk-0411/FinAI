@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Analytics } from "@vercel/analytics/react";
 import { api, type Session, type User } from "./api";
 import { useOnline } from "./anim";
 import Auth from "./Auth";
@@ -24,18 +25,31 @@ export default function App() {
   useEffect(() => { window.addEventListener("kycbot:expired", signOut); return () => window.removeEventListener("kycbot:expired", signOut); }, [signOut]);
 
   const offline = online === false;
-  if (!token) return <Auth onIn={signIn} offline={offline} />;
-  if (!user) return <div className="boot" role="status">Loading your account…</div>;
+  if (!token) return (
+    <>
+      <Auth onIn={signIn} offline={offline} />
+      <Analytics />
+    </>
+  );
+  if (!user) return (
+    <>
+      <div className="boot" role="status">Loading your account…</div>
+      <Analytics />
+    </>
+  );
   const s: Session = { token, user };
   const portal = view === "home" || view === "workbench";
   return (
-    <Layout user={user} view={view} onView={setView} onSignOut={signOut} offline={offline}>
-      <div hidden={!portal}>
-        {user.role === "client"
-          ? <Client s={s} offline={offline} />
-          : <Officer s={s} offline={offline} tab={view === "workbench" ? "workbench" : "overview"} setView={setView} />}
-      </div>
-      {!portal && <Profile s={s} section={view === "security" ? "security" : "profile"} onUser={setUser} />}
-    </Layout>
+    <>
+      <Layout user={user} view={view} onView={setView} onSignOut={signOut} offline={offline}>
+        <div hidden={!portal}>
+          {user.role === "client"
+            ? <Client s={s} offline={offline} />
+            : <Officer s={s} offline={offline} tab={view === "workbench" ? "workbench" : "overview"} setView={setView} />}
+        </div>
+        {!portal && <Profile s={s} section={view === "security" ? "security" : "profile"} onUser={setUser} />}
+      </Layout>
+      <Analytics />
+    </>
   );
 }
