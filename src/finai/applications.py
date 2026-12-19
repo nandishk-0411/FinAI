@@ -329,7 +329,9 @@ class ApplicationService:
 
     def complete_signed(self, owner: User, app_id: str, doc_id: str, filename: str) -> dict:
         r = self.get_for(owner, app_id)
-        valid_id = re.fullmatch(r"(?:[0-9a-f]{12}|doc-[0-9a-f]{6}x[0-9a-f]{6}x[0-9a-f]{6})", doc_id or "")
+        valid_id = re.fullmatch(
+            r"(?:[0-9a-f]{12}|doc-[0-9a-f]{6}x[0-9a-f]{6}x[0-9a-f]{6})", doc_id or ""
+        )
         if r["owner_user_id"] != owner.id or not valid_id:
             raise AppError(403, "Not allowed.")
         if self.db.run("SELECT 1 AS x FROM documents WHERE id=?", (doc_id,)):

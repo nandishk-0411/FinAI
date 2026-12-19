@@ -495,7 +495,9 @@ def test_opaque_ids_do_not_trigger_pii_filter(monkeypatch):
     from finai import applications
     from finai.gates import output_gate
 
-    monkeypatch.setattr(applications.uuid, "uuid4", lambda: UUID("12345678-9012-3456-7890-123456789012"))
+    monkeypatch.setattr(
+        applications.uuid, "uuid4", lambda: UUID("12345678-9012-3456-7890-123456789012")
+    )
     for prefix in ("msg", "doc"):
         ident = applications._opaque_id(prefix)
         assert output_gate({"id": ident})["id"] == ident
