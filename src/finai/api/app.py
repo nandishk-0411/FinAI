@@ -239,7 +239,20 @@ def create_app(
 
     @app.get("/api/health")
     def health():
-        return {"ok": True}
+        try:
+            db.run("SELECT 1 AS ok")
+            db_ok = True
+        except Exception:
+            db_ok = False
+        return {
+            "ok": db_ok,
+            "database": {"kind": "supabase" if cfg.use_supabase else "local", "connected": db_ok},
+            "storage": {
+                "kind": storage.backend,
+                "bucket": cfg.supabase_bucket if storage.backend == "supabase" else None,
+            },
+            "ai_mode": svc.flags()["ai_mode"],
+        }
 
     @app.get("/api/auth/config")
     def auth_config():
