@@ -487,3 +487,15 @@ def test_portal_reader_uses_configured_ocr_and_flags_unreadable_pages():
         k.kind == "unreadable" and k.status == "SOFT_FLAG"
         for k in run_smart_checks(r, date(2026, 12, 15)).checks
     )
+
+
+def test_opaque_ids_do_not_trigger_pii_filter(monkeypatch):
+    from uuid import UUID
+
+    from finai import applications
+    from finai.gates import output_gate
+
+    monkeypatch.setattr(applications.uuid, "uuid4", lambda: UUID("12345678-9012-3456-7890-123456789012"))
+    for prefix in ("msg", "doc"):
+        ident = applications._opaque_id(prefix)
+        assert output_gate({"id": ident})["id"] == ident

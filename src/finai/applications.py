@@ -42,6 +42,13 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _opaque_id(prefix: str) -> str:
+    """Keep random IDs from looking like phone/Aadhaar numbers to the PII gate."""
+    value = uuid.uuid4().hex
+    # A non-numeric separator every six characters prevents a 10-digit run.
+    return f"{prefix}-{value[:6]}x{value[6:12]}x{value[12:18]}"
+
+
 def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "business"
 
@@ -276,7 +283,7 @@ class ApplicationService:
             name, mime = uploads.validate(filename, content_type, data, self.cfg.direct_upload_max)
         except uploads.UploadError as e:
             raise AppError(e.status, e.message) from None
-        doc = self._store(owner.id, app_id, uuid.uuid4().hex[:12], name, mime, data)
+        doc = self._store(owner.id, app_id, _opaque_id("doc"), name, mime, data)
         self._touch(app_id)
         self.audit.append(
             owner.id,
@@ -299,7 +306,7 @@ class ApplicationService:
             )
         except uploads.UploadError as e:
             raise AppError(e.status, e.message) from None
-        doc_id = uuid.uuid4().hex[:12]
+        doc_id = _opaque_id("doc")
         fn = getattr(self.storage, "signed_upload", lambda *_: None)
         try:
             url = fn(owner.id, app_id, f"{doc_id}_{name}")
@@ -322,7 +329,8 @@ class ApplicationService:
 
     def complete_signed(self, owner: User, app_id: str, doc_id: str, filename: str) -> dict:
         r = self.get_for(owner, app_id)
-        if r["owner_user_id"] != owner.id or not re.fullmatch(r"[0-9a-f]{12}", doc_id or ""):
+        valid_id = re.fullmatch(r"(?:[0-9a-f]{12}|doc-[0-9a-f]{6}x[0-9a-f]{6}x[0-9a-f]{6})", doc_id or "")
+        if r["owner_user_id"] != owner.id or not valid_id:
             raise AppError(403, "Not allowed.")
         if self.db.run("SELECT 1 AS x FROM documents WHERE id=?", (doc_id,)):
             raise AppError(409, "Already registered.")
@@ -648,7 +656,7 @@ class ApplicationService:
         escalated=False,
         cites=None,
     ) -> dict:
-        mid = uuid.uuid4().hex[:12]
+        mid = _opaque_id("msg")
         self.db.run(
             "INSERT INTO chat_messages(id,application_id,audience,sender_role,sender_user_id,body,"
             "is_draft,escalated_to_officer,citations_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
