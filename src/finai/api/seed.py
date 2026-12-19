@@ -56,6 +56,46 @@ VISIT_MEMORY = {
 }
 
 
+def seed_extra_demo_manager(cfg, users) -> None:
+    """Provision only a configured demo manager; never elevate or reset an existing user."""
+    import os
+
+    from email_validator import EmailNotValidError, validate_email
+
+    from finai.auth.repo import DuplicateEmail
+
+    if not cfg.demo_mode or not cfg.seed_demo:
+        return
+    email = os.environ.get("FINAI_DEMO_MANAGER_EMAIL", "").strip()
+    password_hash = os.environ.get("FINAI_DEMO_MANAGER_PASSWORD_HASH", "")
+    if not email and not password_hash:
+        return
+    if not email or not password_hash.startswith("$argon2id$v=19$"):
+        raise ValueError("Configure both demo manager email and Argon2id password hash.")
+    try:
+        email = validate_email(email, check_deliverability=False).normalized.lower()
+    except EmailNotValidError:
+        raise ValueError("Invalid configured demo manager email.") from None
+    existing = users.by_email(email)
+    if existing is None:
+        try:
+            users.create(
+                email,
+                "Demo Manager",
+                password_hash,
+                "manager",
+                "Lakeshore Branch",
+                None,
+                None,
+                "Lakeshore Branch",
+            )
+            return
+        except DuplicateEmail:
+            existing = users.by_email(email)
+    if existing is None or existing.role != "manager":
+        raise ValueError("Configured demo manager email conflicts with an existing account.")
+
+
 def seed_demo(cfg, auth, svc) -> dict:
     """FINAI_SEED_DEMO=1: 1 manager, 1 credit officer, 1 owner and 7 synthetic business files.
     The password comes from FINAI_SEED_PASSWORD, else a random one is printed to the server console
@@ -86,6 +126,7 @@ def seed_demo(cfg, auth, svc) -> dict:
                 "Lakeshore Branch" if role != "owner" else None,
             )
         made[role] = u
+    seed_extra_demo_manager(cfg, users)
     if not cfg.seed_password:
         print(
             f"[finai seed] demo accounts created; shared password: {pw}",
