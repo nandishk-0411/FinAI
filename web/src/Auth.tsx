@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, FileCheck2, Landmark, Lock } from "lucide-react";
-import { api, errText, type AuthConfig, type AuthStep, type Role, type Session } from "./api";
+import { api, errText, type AuthConfig, type AuthStep, type Role } from "./api";
 
 const strength = (p: string) => {
   const n = [/[a-z]/, /[A-Z]/, /\d/, /[^\w\s]|_/].filter((r) => r.test(p)).length;
@@ -8,7 +8,7 @@ const strength = (p: string) => {
   return { ok, label: !p ? "" : ok ? (p.length >= 14 && n === 4 ? "Strong" : "Good") : "Too weak", pct: !p ? 0 : Math.min(100, p.length * 5 + n * 12) };
 };
 
-type Props = { mode: "in" | "up"; role: Role; onIn: (s: Session) => void; onBack: () => void; offline: boolean };
+type Props = { mode: "in" | "up"; role: Role; onIn: (r: Extract<AuthStep, { step: "ok" }>) => void; onBack: () => void; offline: boolean };
 
 export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Props) {
   const [mode, setMode] = useState<"in" | "up">(r0 === "manager" ? "in" : m0);
@@ -26,7 +26,7 @@ export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Prop
   useEffect(() => { api.config().then(setCfg).catch(() => undefined); }, [offline]);
 
   function next(r: AuthStep) {
-    if (r.step === "ok") return onIn({ token: r.token, user: r.user });
+    if (r.step === "ok") return onIn(r);
     setChallenge(r); setCode(""); setNote(r.step === "email_otp" ? (r.dev_note ?? "We emailed you a 6-digit code.") : "");
   }
   async function run(fn: () => Promise<AuthStep>) {

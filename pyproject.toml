@@ -14,6 +14,7 @@ mcp = ["fastmcp"]
 postgres = ["psycopg[binary]"]  # Supabase Postgres; SQLite is used when SUPABASE_URL is unset
 shield = ["presidio-analyzer", "presidio-anonymizer"]  # optional; FINAI_PRESIDIO=1
 rag = ["sentence-transformers"]  # optional; FINAI_EMBEDDER=st (default embedder is dependency-free)
+observability = ["langfuse>=3"]  # LLM tracing; reads LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_HOST
 forecast = ["timesfm[torch]==2.0.2"]  # ADR-0010; weights download only with FINAI_TIMESFM=1
 
 [build-system]

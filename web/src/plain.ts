@@ -45,3 +45,16 @@ export const ACTION: Record<string, string> = {
 export const money = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 export const fmtDate = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 export const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+/** Durable per-file stages, in the owner's words. Never says what the internal checks concluded. */
+export const STAGE: Record<string, { label: string; step: number; tone: "ok" | "look" | "blocked" | "blurry" | "idle" | "info" }> = {
+  saved: { label: "Saved", step: 0, tone: "info" },
+  queued: { label: "Waiting to be read", step: 0, tone: "idle" },
+  reading: { label: "Reading", step: 1, tone: "info" },
+  checking: { label: "Checking", step: 2, tone: "info" },
+  needs_attention: { label: "Needs attention", step: 3, tone: "blurry" },
+  read_failed: { label: "Could not read", step: 3, tone: "blocked" },
+  ready_for_officer: { label: "Ready for the bank team", step: 4, tone: "ok" },
+};
+export const STAGE_STEPS = ["Saved", "Reading", "Checking", "Ready"] as const;
+export const fmtTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");

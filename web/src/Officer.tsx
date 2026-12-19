@@ -1,26 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BadgeCheck, Eye, EyeOff, Inbox as InboxIcon, RefreshCw, ShieldAlert } from "lucide-react";
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { api, errText, type App, type Forecast, type OfficerApp, type RDoc, type RField, type Session, type Snippet } from "./api";
+import { api, errText, isAbort, type App, type Forecast, type OfficerApp, type RDoc, type RField, type Session, type Snippet } from "./api";
 import { CHECK_NAME, JOURNEY, checkPill, fmtDate, money, pillFor } from "./plain";
-import { Drawer, Empty, Hero, Pill, Stat } from "./ui";
+import { Drawer, Empty, Hero, Pill, Stat, Stepper } from "./ui";
 import Chat from "./Chat";
 import { UNREAD, clean, pretty } from "./text";
 import { Decision, Partner, Safety, Story } from "./OfficerMore";
+import DocViewer, { type Cite } from "./DocViewer";
 
 export const isSettled = (d: OfficerApp, file: string, f: RField) => d.overrides.some((o) => o.source_file === file && o.line === f.line && o.field === f.name);
 
-const TABS = ["Paper Review", "Numbers & Rules", "Story & Agreements", "History, Call Guide & Sign-Off", "Case Chat & Draft Replies", "Safety & Activity"] as const;
+const TABS = ["Original Files", "Paper Review", "Numbers & Rules", "Story & Agreements", "History, Call Guide & Sign-Off", "Case Chat & Draft Replies", "Safety & Activity"] as const;
 type Tab = (typeof TABS)[number];
 
-export default function Officer({ s, offline }: { s: Session; offline: boolean }) {
+export default function Officer({ s, offline, id, open }: { s: Session; offline: boolean; id: string | null; open: (id: string | null) => void }) {
   const [apps, setApps] = useState<App[] | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
   const [err, setErr] = useState("");
-  const load = useCallback(() => api.appList(s).then(setApps).catch((x) => setErr(errText(x))), [s]);
-  useEffect(() => { load(); }, [load]);
-  if (open) return <Case s={s} id={open} offline={offline} onBack={() => { setOpen(null); load(); }} />;
-  return <Inbox apps={apps} err={err} onOpen={setOpen} />;
+  const load = useCallback(() => api.appList(s).then(setApps).catch((x) => { if (!isAbort(x)) setErr(errText(x)); }), [s]);
+  useEffect(() => { void load(); }, [load]);
+  if (id) return <Case s={s} id={id} offline={offline} onBack={() => { open(null); void load(); }} />;
+  return <Inbox apps={apps} err={err} onOpen={open} />;
 }
 
 function Inbox({ apps, err, onOpen }: { apps: App[] | null; err: string; onOpen: (id: string) => void }) {
@@ -69,12 +69,18 @@ function Inbox({ apps, err, onOpen }: { apps: App[] | null; err: string; onOpen:
 
 function Case({ s, id, offline, onBack }: { s: Session; id: string; offline: boolean; onBack: () => void }) {
   const [d, setD] = useState<OfficerApp | null>(null);
-  const [tab, setTab] = useState<Tab>("Paper Review");
+  const [tab, setTab] = useState<Tab>("Original Files");
+  const [cite, setCite] = useState<Cite | null>(null);
   const [tech, setTech] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const load = useCallback(() => api.appOfficer(s, id).then(setD).catch((x) => setErr(errText(x))), [s, id]);
-  useEffect(() => { load(); }, [load]);
+  const ctl = useRef<AbortController | null>(null);
+  const load = useCallback(async () => {
+    ctl.current?.abort(); const c = new AbortController(); ctl.current = c; // newest response wins
+    try { const v = await api.appOfficer(s, id, c.signal); if (ctl.current === c) { setD(v); setErr(""); } }
+    catch (x) { if (!isAbort(x)) setErr(errText(x)); }
+  }, [s, id]);
+  useEffect(() => { void load(); return () => ctl.current?.abort(); }, [load]);
   async function run() { setBusy(true); setErr(""); try { await api.appAnalyze(s, id); await load(); } catch (x) { setErr(errText(x)); } finally { setBusy(false); } }
   if (!d) return <div className="stack"><button className="btn" onClick={onBack}><ArrowLeft size={15} /> Inbox</button><p className="t2" role="status">{err || "Loading…"}</p></div>;
   const a = d.application;
@@ -88,10 +94,21 @@ function Case({ s, id, offline, onBack }: { s: Session; id: string; offline: boo
         <span style={{ flex: 1 }} />
         <button className="btn sm" disabled={busy || offline} onClick={run}><RefreshCw size={14} aria-hidden="true" /> {busy ? "Re-reading…" : "Read & check again"}</button>
       </div>
+      {d.client && (
+        <section className="card client-strip" aria-label="Client and case">
+          <dl className="kv">
+            <dt>Client</dt><dd><b>{d.client.client_name}</b></dd>
+            <dt>Enterprise</dt><dd><b>{d.client.enterprise}</b>{d.client.organization && d.client.organization !== d.client.enterprise ? <small className="t3"> · {d.client.organization}</small> : null}</dd>
+            <dt>Case</dt><dd><code>{d.client.case_id}</code> · submitted {fmtDate(d.client.submitted_at)}</dd>
+          </dl>
+          <Stepper at={a.status === "decided" ? 4 : d.smart ? 3 : a.documents ? 1 : 0} labels={["Started", "Papers in", "Read & checked", "Decided"]} />
+        </section>
+      )}
       <div className="err" role="alert">{err}</div>
       {!d.smart && <section className="card"><p className="t2">This file has not been read yet. {a.documents ? "Use “Read & check again” above." : "The owner has not uploaded anything."}</p></section>}
       <div className="tabs" role="tablist" aria-label="Case sections">{TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
-      {tab === "Paper Review" && <PaperReview s={s} d={d} unread={unread} onDone={load} />}
+      {tab === "Original Files" && <DocViewer s={s} appId={id} docs={d.documents} cite={cite} />}
+      {tab === "Paper Review" && <PaperReview s={s} d={d} unread={unread} onDone={load} onOpen={(file, line) => { setCite({ file, line }); setTab("Original Files"); }} />}
       {tab === "Numbers & Rules" && <Numbers s={s} d={d} tech={tech} />}
       {tab === "Story & Agreements" && <Story d={d} tech={tech} />}
       {tab === "History, Call Guide & Sign-Off" && <><Partner d={d} tech={tech} /><Decision s={s} d={d} unread={unread} /></>}
@@ -101,7 +118,7 @@ function Case({ s, id, offline, onBack }: { s: Session; id: string; offline: boo
   );
 }
 
-function PaperReview({ s, d, unread, onDone }: { s: Session; d: OfficerApp; unread: number; onDone: () => void }) {
+function PaperReview({ s, d, unread, onDone, onOpen }: { s: Session; d: OfficerApp; unread: number; onDone: () => void; onOpen: (file: string, line: number | null) => void }) {
   const docs = d.reader?.documents ?? [];
   const [snip, setSnip] = useState<Snippet | null>(null);
   const [err, setErr] = useState("");
@@ -144,7 +161,7 @@ function PaperReview({ s, d, unread, onDone }: { s: Session; d: OfficerApp; unre
                     <td>{pretty(f.name)}</td>
                     <td><code>{f.value}</code>{f.notes && <><br /><small className="t3">{f.notes}</small></>}</td>
                     <td>{done ? <span className="pill ok">Settled by you</span> : f.suspected_injection ? <span className="pill look">Unusual note</span> : f.value.includes(UNREAD) ? <span className="pill blurry">Blurry</span> : f.sure ? <span className="pill ok">Clear</span> : <span className="pill look">Unsure</span>}</td>
-                    <td>{f.line ? <button className="link" onClick={() => showSnippet(doc.source_file, f.line)}>Line {f.line}</button> : "—"}</td>
+                    <td>{f.line ? <><button className="link" onClick={() => showSnippet(doc.source_file, f.line)}>Line {f.line}</button> <button className="link" onClick={() => onOpen(doc.source_file, f.line)}>Open original</button></> : "—"}</td>
                     <td>{doubt && !f.suspected_injection && f.line && <button className="btn sm" onClick={() => setTarget({ doc, f })}>Settle Doubt</button>}</td>
                   </tr>);
               })}</tbody></table></div>
