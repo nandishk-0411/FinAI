@@ -189,8 +189,7 @@ def _ocr_text(name: str, data: bytes, ocr: OcrBackend | None) -> tuple[str | Non
     except Exception:
         return None, "OCR could not read this document; please upload a clearer copy."
     if not pages or any(
-        not "".join(p.lines).strip()
-        or (p.confidence is not None and p.confidence < LEGIBILITY_MIN)
+        not "".join(p.lines).strip() or (p.confidence is not None and p.confidence < LEGIBILITY_MIN)
         for p in pages
     ):
         return None, "OCR found an unreadable page; please upload a clearer copy."
