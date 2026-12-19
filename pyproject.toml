@@ -38,7 +38,7 @@ pythonpath = ["."]  # lets tests import `tests.api.apihelp` when run via the `py
 [tool.ruff.lint.per-file-ignores]
 "src/finai/api/app.py" = ["B008"]  # FastAPI Depends() idiom
 "tests/**" = ["E731", "E501"]
-"src/finai/api/pd.py" = ["B008"]
+"src/finai/api/pd.py" = ["B008", "E501"]
 "src/finai/agents/decision.py" = ["E501"]
 "src/finai/applications.py" = ["E501"]
 "src/finai/mcp_server.py" = ["E501"]

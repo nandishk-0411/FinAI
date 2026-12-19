@@ -101,3 +101,12 @@ def totp_ok(secret: str | None, code: str) -> bool:
 def totp_enrolment(secret: str, email: str) -> dict:
     uri = pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name="KYCBOT")
     return {"secret": secret, "otpauth_uri": uri, "qr": segno.make(uri).svg_data_uri(scale=5)}
+
+
+def new_refresh_token() -> str:
+    return secrets.token_urlsafe(48)
+
+
+def refresh_hash(secret: str, token: str) -> str:
+    """Only this keyed hash is stored; a database leak yields no usable refresh token."""
+    return hmac.new(secret.encode(), b"refresh:" + token.encode(), hashlib.sha256).hexdigest()

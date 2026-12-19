@@ -1,9 +1,10 @@
 """KYCBOT routes: applications, uploads, chat, officer workbench, manager console."""
 
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from finai.agent1.shield import leaks
@@ -123,7 +124,14 @@ def register(
             return svc.public(r)
         # Reader output is Privacy-Shield masked before storage, so the workbench may show it whole.
         ctx = svc.officer_context(app_id)
-        return safe(ctx | {"application_id": app_id, "application": svc.public(r, internal=True)})
+        return safe(
+            ctx
+            | {
+                "application_id": app_id,
+                "application": svc.public(r, internal=True),
+                "client": svc.client_identity(app_id),
+            }
+        )
 
     @app.post("/api/applications/{app_id}/documents")
     def upload_doc(app_id: str, file: Annotated[UploadFile, File()], u: User = owner_only):
@@ -198,20 +206,22 @@ def register(
         except GateError as e:
             audit.append(u.id, u.role, "decision.blocked", app_id, {"why": str(e)})
             raise HTTPException(409 if "HARD_FAIL" in str(e) else 422, str(e)) from None
-        svc.db.run(
-            "INSERT INTO decisions(packet_id,seq,decision,reason,officer,recorded_at) "
-            "SELECT ?, COALESCE(MAX(seq),0)+1, ?, ?, ?, ? FROM decisions WHERE packet_id=?",
-            (
-                app_id,
-                b.decision,
-                b.reason.strip(),
-                u.full_name,
-                __import__("datetime").datetime.now(__import__("datetime").UTC).isoformat(),
-                app_id,
-            ),
-        )
-        svc._touch(app_id, "decided")
-        audit.append(u.id, u.role, "decision.recorded", app_id, {"decision": b.decision})
+        with svc.db.tx(f"decision:{app_id}"):  # seq allocation + status + audit commit together
+            svc.db.run(
+                "INSERT INTO decisions(packet_id,seq,decision,reason,officer,recorded_at) "
+                "SELECT ?, COALESCE(MAX(seq),0)+1, ?, ?, ?, ? FROM decisions WHERE packet_id=?",
+                (
+                    app_id,
+                    b.decision,
+                    b.reason.strip(),
+                    u.full_name,
+                    datetime.now(UTC).isoformat(),
+                    app_id,
+                ),
+            )
+            svc._touch(app_id, "decided")
+            svc._stage(app_id, None, "decided", "A reviewer recorded a decision.")
+            audit.append(u.id, u.role, "decision.recorded", app_id, {"decision": b.decision})
         return {"recorded": b.decision}
 
     @app.post("/api/officer/mcp/invoke")
@@ -252,6 +262,32 @@ def register(
     def snippet(app_id: str, source_file: str, line: int, u: User = any_officer):
         svc.get_for(u, app_id)
         return safe(svc.snippet(app_id, source_file, line))
+
+    @app.get("/api/officer/applications/{app_id}/client")
+    def client_identity(app_id: str, u: User = any_officer):
+        svc.get_for(u, app_id)
+        return safe(svc.client_identity(app_id))
+
+    @app.get("/api/officer/applications/{app_id}/documents/{doc_id}/content")
+    def doc_content(app_id: str, doc_id: str, download: bool = False, u: User = any_officer):
+        """Authorised, audited stream of a synthetic original (ADR-0020). Never AI/MCP-reachable."""
+        data, mime, name = svc.document_content(u, app_id, doc_id)
+        inline_ok = mime == "application/pdf" or mime.startswith("image/")
+        if not inline_ok:
+            mime = "text/plain; charset=utf-8"  # txt/json are shown as inert escaped text
+        kind = "attachment" if download or not inline_ok else "inline"
+        return Response(
+            data,
+            media_type=mime,
+            headers={
+                "Content-Disposition": f'{kind}; filename="{name}"',
+                "Cache-Control": "no-store, private",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+                "Cross-Origin-Resource-Policy": "same-origin",
+                "Referrer-Policy": "no-referrer",
+            },
+        )
 
     @app.get("/api/officer/applications/{app_id}/forecast")
     def app_forecast(app_id: str, u: User = any_officer):

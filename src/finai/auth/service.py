@@ -9,6 +9,7 @@ if tokens move out of the Authorization header.
 
 import hmac
 import secrets
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from email_validator import EmailNotValidError, validate_email
@@ -22,6 +23,7 @@ from finai.config import Settings
 OTP_MINUTES, OTP_MAX_ATTEMPTS = 10, 5
 BAD_LOGIN = "Invalid email or password."
 LOGIN_FAILS, LOGIN_WINDOW_S = 5, 15 * 60
+ROTATION_GRACE_S = 10
 
 
 def _clean(v: str | None, label: str, maxlen: int, required: bool = True) -> str | None:
@@ -47,21 +49,82 @@ class AuthService:
         }
 
     # -- sessions ---------------------------------------------------------------------------
-    def _session(self, u: User) -> dict:
-        tok = sec.make_token(self.cfg.jwt_secret, u.id, "access", self.cfg.jwt_minutes, role=u.role)
-        return {
+    def _issue(self, u: User, family: str | None = None) -> tuple[dict, str, str]:
+        """New refresh session (hash stored) plus a short-lived access token bound to it."""
+        raw = sec.new_refresh_token()
+        exp = (datetime.now(UTC) + timedelta(days=self.cfg.refresh_days)).isoformat()
+        fam = family or uuid.uuid4().hex
+        sid = self.users.session_create(u.id, fam, sec.refresh_hash(self.cfg.jwt_secret, raw), exp)
+        tok = sec.make_token(
+            self.cfg.jwt_secret, u.id, "access", self.cfg.jwt_minutes, role=u.role, sid=sid
+        )
+        out = {
             "step": "ok",
             "token": tok,
             "expires_in": self.cfg.jwt_minutes * 60,
             "user": u.public(),
         }
+        return out, raw, sid
+
+    def _session(self, u: User) -> dict:
+        out, raw, _ = self._issue(u)
+        return {**out, "_refresh": raw}  # the API layer moves this into an HttpOnly cookie
+
+    def sid_of(self, token: str) -> str | None:
+        return sec.read_token(self.cfg.jwt_secret, token, "access").get("sid")
 
     def user_from_token(self, token: str) -> User:
         body = sec.read_token(self.cfg.jwt_secret, token, "access")
         u = self.users.by_id(body["sub"])
         if u is None or u.role != body.get("role") or not u.is_active:
             raise AuthError(401, "Session expired or invalid. Sign in again.")
+        if body.get("sid"):  # logout, password change and suspension revoke the session
+            row = self.users.session_by_id(body["sid"])
+            if row is None or row["revoked_at"] or row["user_id"] != u.id:
+                raise AuthError(401, "Session expired or invalid. Sign in again.")
         return u
+
+    def refresh(self, raw: str | None) -> dict:
+        """Rotate the refresh token. A token used twice means it was copied: kill the family."""
+        gone = AuthError(401, "Session expired. Sign in again.")
+        if not raw:
+            raise gone
+        row = self.users.session_by_hash(sec.refresh_hash(self.cfg.jwt_secret, raw))
+        if row is None:
+            raise gone
+        with self.users.tx(f"refresh:{row['family_id']}"):
+            row = self.users.session_by_id(row["id"])
+            now = datetime.now(UTC)
+            if row["revoked_at"]:
+                rotated = row["replaced_by"] and datetime.fromisoformat(row["revoked_at"])
+                if rotated and (now - rotated).total_seconds() < ROTATION_GRACE_S:
+                    # two tabs refreshed at once: the other tab won; this one just retries
+                    raise AuthError(409, "Session is refreshing. Try again.")
+                self.users.session_revoke_family(row["family_id"])
+                raise gone
+            if datetime.fromisoformat(row["expires_at"]) <= now:
+                raise gone
+            u = self.users.by_id(row["user_id"])
+            if u is None or not u.is_active:
+                self.users.session_revoke_family(row["family_id"])
+                raise gone
+            out, new_raw, new_sid = self._issue(u, row["family_id"])
+            self.users.session_rotate(row["id"], new_sid)
+        return {**out, "_refresh": new_raw}
+
+    def logout(self, raw: str | None, access: str | None = None) -> None:
+        if raw:
+            row = self.users.session_by_hash(sec.refresh_hash(self.cfg.jwt_secret, raw))
+            if row:
+                self.users.session_revoke_family(row["family_id"])
+        if access:
+            try:
+                sid = self.sid_of(access)
+            except AuthError:
+                sid = None
+            row = self.users.session_by_id(sid) if sid else None
+            if row:
+                self.users.session_revoke_family(row["family_id"])
 
     def _next(self, u: User, need: list[str]) -> dict:
         if not need:
@@ -129,22 +192,24 @@ class AuthService:
                         403, "A valid invite code is required for Bank Officer accounts."
                     )
                 table_code, level, branch = invite, row["staff_level"], row["branch"]
-        try:
-            u = self.users.create(
-                email,
-                name,
-                sec.hash_password(password),
-                role,
-                org,
-                phone,
-                level,
-                branch,  # type: ignore[arg-type]
-            )
-        except DuplicateEmail:
-            raise AuthError(409, "An account with this email already exists.") from None
-        if table_code and not self.users.use_invite(table_code, u.id):
-            self.users.update_staff(u.id, None, False)  # lost a race for a single-use code
-            raise AuthError(403, "A valid invite code is required for Bank Officer accounts.")
+        # Account creation and single-use invite consumption commit together or not at all, and
+        # the advisory lock makes that hold across serverless instances.
+        with self.users.tx(f"invite:{table_code or email}"):
+            try:
+                u = self.users.create(
+                    email,
+                    name,
+                    sec.hash_password(password),
+                    role,
+                    org,
+                    phone,
+                    level,
+                    branch,  # type: ignore[arg-type]
+                )
+            except DuplicateEmail:
+                raise AuthError(409, "An account with this email already exists.") from None
+            if table_code and not self.users.use_invite(table_code, u.id):
+                raise AuthError(403, "A valid invite code is required for Bank Officer accounts.")
         return self._next(u, ["email_otp"] if self.cfg.email_otp else [])
 
     def login(self, email: str, password: str) -> dict:
@@ -192,15 +257,15 @@ class AuthService:
         )
         return self.users.by_id(u.id)  # type: ignore[return-value]
 
-    def change_password(self, u: User, current: str, new: str) -> None:
+    def change_password(self, u: User, current: str, new: str, keep_sid: str | None = None) -> None:
         if not sec.verify_password(current, u.password_hash):
             raise AuthError(400, "Current password is incorrect.")
         if (problem := sec.password_problem(new, u.email)) is not None:
             raise AuthError(422, problem)
         if new == current:
             raise AuthError(422, "Choose a password different from the current one.")
-        # TODO(security-pass): revoke existing tokens (token version) after a password change.
         self.users.set_password_hash(u.id, sec.hash_password(new))
+        self.users.session_revoke_user(u.id, keep_sid)
 
     def totp_setup(self, u: User) -> dict:
         if u.totp_enabled:
@@ -264,6 +329,8 @@ class AuthService:
         if staff_level is not None and staff_level not in STAFF_LEVELS:
             raise AuthError(422, f"staff_level must be one of {', '.join(STAFF_LEVELS)}.")
         self.users.update_staff(user_id, staff_level, is_active)
+        if is_active is False:
+            self.users.session_revoke_user(user_id)
         return self.users.by_id(user_id)  # type: ignore[return-value]
 
     def totp_disable(self, u: User, password: str, code: str) -> None:
