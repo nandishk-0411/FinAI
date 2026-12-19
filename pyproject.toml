@@ -3,7 +3,8 @@ name = "finai"
 version = "0.0.1"
 description = "AI-assisted KYB onboarding checker for Indian financial institutions"
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2", "pypdf"]
+# Core runtime. Vercel installs from here, so the API stack is listed (light wheels only; no torch/docling).
+dependencies = ["pydantic>=2", "pypdf", "fastapi", "python-multipart", "uvicorn", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "httpx", "fastmcp", "psycopg[binary]"]
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "httpx", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "fastapi", "python-multipart", "fastmcp"]
