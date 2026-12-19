@@ -95,18 +95,18 @@ function Detail({ s, id, offline, onBack }: { s: Session; id: string; offline: b
     const list = Array.from(files);
     const fresh: Item[] = list.map((f, i) => ({ key: `${Date.now()}-${i}-${f.name}`, name: f.name, pct: 0, step: -1 }));
     setItems((x) => [...fresh, ...x]);
-    let any = false;
+    const saved: string[] = [];
     for (let i = 0; i < list.length; i++) {
       const f = list[i], k = fresh[i].key;
       if (!OK_EXT.test(f.name)) { patch(k, { error: "Please use a PDF, PNG, JPG or text file." }); continue; }
       try {
         await api.appUpload(s, id, f, (pct) => patch(k, { pct }));
-        patch(k, { pct: 100, step: 0 }); any = true; await load();
+        patch(k, { pct: 100, step: 0 }); saved.push(k); await load();
       } catch (x) { patch(k, { error: errText(x) }); }
     }
-    if (!any) return;
+    if (!saved.length) return;
     // Reading + checking happen on the server in one pass; show honest stages around the real call.
-    const ks = fresh.filter((_, i) => OK_EXT.test(list[i].name)).map((i) => i.key);
+    const ks = saved;
     ks.forEach((k) => patch(k, { step: 1 }));
     try { await api.appAnalyze(s, id); ks.forEach((k) => patch(k, { step: 2 })); await load(); ks.forEach((k) => patch(k, { step: 3 })); }
     catch (x) { ks.forEach((k) => patch(k, { error: `Saved, but reading failed: ${errText(x)}` })); }

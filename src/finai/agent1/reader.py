@@ -14,11 +14,15 @@ deterministic default; a hosted-model client only has to implement `ReaderClient
 
 import json
 import re
+import tempfile
+from pathlib import Path
 from typing import Annotated, Protocol
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
+from finai.agent1.constants import LEGIBILITY_MIN
 from finai.agent1.injection import has_injection
+from finai.agent1.ocr_reader import IMAGE_SUFFIXES, OcrBackend
 from finai.agent1.shield import mask
 
 CANNOT_READ = "[cannot read]"
@@ -173,7 +177,28 @@ def read_document(
     raise ReaderError(f"{source_file}: reader output failed validation")
 
 
-def _text_of(name: str, data: bytes) -> tuple[str | None, str | None]:
+def _ocr_text(name: str, data: bytes, ocr: OcrBackend | None) -> tuple[str | None, str | None]:
+    if ocr is None:
+        return None, "Image or scan: OCR is unavailable on this server."
+    try:
+        # Use a private temporary directory and only the validated file extension.
+        with tempfile.TemporaryDirectory(prefix="kycbot-ocr-") as directory:
+            path = Path(directory) / ("document" + Path(name).suffix.lower())
+            path.write_bytes(data)
+            pages = ocr.read(path)
+    except Exception:
+        return None, "OCR could not read this document; please upload a clearer copy."
+    if not pages or any(
+        not "".join(p.lines).strip() or (p.confidence is not None and p.confidence < LEGIBILITY_MIN)
+        for p in pages
+    ):
+        return None, "OCR found an unreadable page; please upload a clearer copy."
+    return "\n".join(line for page in pages for line in page.lines), None
+
+
+def _text_of(
+    name: str, data: bytes, ocr: OcrBackend | None = None
+) -> tuple[str | None, str | None]:
     low = name.lower()
     if low.endswith(".txt"):
         return data.decode("utf-8", "replace"), None
@@ -205,16 +230,22 @@ def _text_of(name: str, data: bytes) -> tuple[str | None, str | None]:
             txt = "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(data)).pages)
         except Exception:
             return None, "PDF could not be opened."
-        return (txt, None) if txt.strip() else (None, "Scanned PDF: OCR is not enabled.")
-    return None, "Image or scan: OCR is not enabled (set up the optional OCR extra)."
+        return (txt, None) if txt.strip() else _ocr_text(name, data, ocr)
+    if Path(low).suffix in IMAGE_SUFFIXES:
+        return _ocr_text(name, data, ocr)
+    return None, "Unsupported document format."
 
 
 def read_files(
-    files: dict[str, bytes], client: ReaderClient | None = None, *, presidio: bool = False
+    files: dict[str, bytes],
+    client: ReaderClient | None = None,
+    *,
+    presidio: bool = False,
+    ocr: OcrBackend | None = None,
 ) -> ReaderResult:
     docs = []
     for name in sorted(files):
-        text, why = _text_of(name, files[name])
+        text, why = _text_of(name, files[name], ocr)
         if text is None:
             docs.append(ReaderDocument(source_file=name, fields=[], skipped_reason=why))
             continue

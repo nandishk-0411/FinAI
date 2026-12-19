@@ -9,9 +9,8 @@ from pydantic import BaseModel, Field
 from finai.agent1.shield import leaks
 from finai.applications import AppError, ApplicationService
 from finai.auth.repo import User
-from finai.gates import GateError, business_pans_of, output_gate
+from finai.gates import GateError, business_pans_of, check_packet_id, output_gate
 from finai.mcp_client import McpBlocked
-from finai.mcp_server import READ_ONLY
 
 
 class AppIn(BaseModel):
@@ -217,11 +216,30 @@ def register(
 
     @app.post("/api/officer/mcp/invoke")
     def invoke(b: InvokeIn, u: User = any_officer):
-        allowed = (*READ_ONLY, "request_officer_decision")
+        # The application workbench must not expose the unscoped legacy packet tools.
+        allowed = (
+            "get_application_context",
+            "get_investigator_report",
+            "get_smart_check_results",
+            "search_case_memory",
+            "request_officer_decision",
+            "verify_gstin_checksum",
+            "lookup_mock_registry",
+        )
         if b.tool not in allowed:
             raise HTTPException(422, f"Unknown tool. Available: {', '.join(allowed)}.")
         if leaks(str(b.args), strict=False):
             raise HTTPException(422, "Arguments look like personal data.")
+        # Validate ownership/assignment before calling any case-specific tool.
+        # Invalid identifiers still reach Gate 1 for the safety-demo trace.
+        id_key = "packet_id" if b.tool == "request_officer_decision" else "application_id"
+        if id_key in b.args:
+            try:
+                ident = check_packet_id(b.args[id_key])
+            except GateError:
+                pass
+            else:
+                svc.get_for(u, ident)
         try:
             out = svc.gateway.call(b.tool, b.args, f"workbench:{u.id[:8]}")
             return safe({"blocked": False, "tool": b.tool, "result": out})
@@ -259,8 +277,12 @@ def register(
         )
 
     @app.get("/api/officer/mcp/traces")
-    def trace_list(application_id: str | None = None, _: User = any_officer):
-        return safe(traces.list(application_id))
+    def trace_list(application_id: str | None = None, u: User = any_officer):
+        if application_id is not None:
+            svc.get_for(u, application_id)
+            return safe(traces.list(application_id))
+        allowed_ids = [r["id"] for r in svc.list_for(u)]
+        return safe(traces.list(allowed_application_ids=allowed_ids))
 
     # ---- manager console ----------------------------------------------------------------
     @app.post("/api/manager/invite-codes")

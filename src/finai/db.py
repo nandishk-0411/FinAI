@@ -141,7 +141,10 @@ class PgDatabase:
             from psycopg.rows import dict_row
         except ImportError:
             raise RuntimeError("Supabase Postgres needs: pip install 'finai[postgres]'") from None
-        self._connect = lambda: psycopg.connect(url, autocommit=True, row_factory=dict_row)
+        # Supavisor transaction pooling does not support session-level prepared statements.
+        self._connect = lambda: psycopg.connect(
+            url, autocommit=True, row_factory=dict_row, prepare_threshold=None
+        )
         self._lock = threading.RLock()
         self._c = self._connect()
 

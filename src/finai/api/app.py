@@ -143,9 +143,15 @@ def create_app(
 ) -> FastAPI:
     root = workspace or Path(tempfile.mkdtemp(prefix="finai-"))
     cfg = settings or Settings(uploads_dir=root / "uploads")
+    if cfg.require_persistence and not (
+        cfg.use_supabase and cfg.database_url and cfg.storage_backend == "supabase"
+    ):
+        raise RuntimeError("Persistent mode requires Supabase database and private storage.")
     db = db or (make_database(cfg))
     auth = AuthService(cfg, SqliteUserRepository(db), mailer or make_mailer(cfg))
     storage = storage or make_storage(cfg)
+    if cfg.require_persistence and (not db.is_pg or storage.backend != "supabase"):
+        raise RuntimeError("Persistent mode cannot use local database or storage.")
     packets, decisions = packets or SqlitePacketStore(db), decisions or SqliteDecisionStore(db)
     docs = DocumentIndex(db)
     forecaster = forecaster or get_forecaster()
@@ -220,8 +226,12 @@ def create_app(
     from finai.memory import CaseMemory
 
     audit = AuditLog(db)
+    if ocr is None and cfg.ocr_enabled:
+        from finai.agent1.ocr_reader import DoclingOcrBackend
+
+        ocr = DoclingOcrBackend()
     svc = ApplicationService(
-        cfg, db, storage, audit, CaseMemory(db, cfg.presidio), make_decider(cfg)
+        cfg, db, storage, audit, CaseMemory(db, cfg.presidio), make_decider(cfg), ocr=ocr
     )
     traces = TraceStore(db)
     tools = KycbotTools(packets, apps=svc, traces=traces)
@@ -255,7 +265,7 @@ def create_app(
             db_ok = False
         return {
             "ok": db_ok,
-            "database": {"kind": "supabase" if cfg.use_supabase else "local", "connected": db_ok},
+            "database": {"kind": "supabase" if db.is_pg else "local", "connected": db_ok},
             "storage": {
                 "kind": storage.backend,
                 "bucket": cfg.supabase_bucket if storage.backend == "supabase" else None,
