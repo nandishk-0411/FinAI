@@ -297,8 +297,13 @@ def create_app(
         return auth.resend(b.challenge)
 
     # -- profile (any signed-in user) -------------------------------------------------------
+    def svc_files_saved(u: User) -> int:
+        rows = db.run("SELECT COUNT(*) AS n FROM documents WHERE owner_user_id=?", (u.id,))
+        return int(rows[0]["n"])
+
     def profile_of(u: User) -> dict:
-        return {**u.public(), "packets_uploaded": len(packets.for_owner(u.id))}
+        n = svc_files_saved(u)
+        return {**u.public(), "packets_uploaded": len(packets.for_owner(u.id)), "files_saved": n}
 
     @app.get("/api/profile")
     def profile(u: User = Depends(who)):

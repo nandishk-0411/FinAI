@@ -182,6 +182,7 @@ class KycbotTools:
                 for o in ctx["overrides"]
             ],
             "documents": [d["original_filename"] for d in ctx["documents"]],
+            "masked": self.apps.masked_counts(application_id),  # type: ignore[union-attr]
         }
 
     def search_case_memory(self, application_id: str, query: str, k: int = 5) -> dict:

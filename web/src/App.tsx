@@ -1,46 +1,42 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, type Session, type User } from "./api";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { api, type Role, type Session, type User } from "./api";
 import { useOnline } from "./anim";
 import Auth from "./Auth";
 import Layout, { type View } from "./Layout";
-import Client from "./Client";
 import Owner from "./Owner";
-import OfficerApps from "./OfficerApps";
-import Manager from "./Manager";
 import Officer from "./Officer";
+import Manager from "./Manager";
 import Profile from "./Profile";
 
-const KEY = "kycbot.token";
+const FrontDoor = lazy(() => import("./FrontDoor"));
+const KEY = "pannadesk.token";
 
 export default function App() {
   const online = useOnline();
   const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(KEY));
   const [user, setUser] = useState<User | null>(null);
   const [view, setView] = useState<View>("home");
-  const signOut = useCallback(() => { sessionStorage.removeItem(KEY); setToken(null); setUser(null); setView("home"); }, []);
-  const signIn = (s: Session) => { sessionStorage.setItem(KEY, s.token); setToken(s.token); setUser(s.user); };
+  const [auth, setAuth] = useState<{ mode: "in" | "up"; role: Role } | null>(null);
+  const signOut = useCallback(() => { sessionStorage.removeItem(KEY); setToken(null); setUser(null); setView("home"); setAuth(null); }, []);
+  const signIn = (s: Session) => { sessionStorage.setItem(KEY, s.token); setToken(s.token); setUser(s.user); setView("home"); };
 
-  // A refresh keeps the token in sessionStorage; re-load the user from the server to prove it is still valid.
+  // A refresh keeps the token in sessionStorage; load the user again to prove it is still valid.
   useEffect(() => {
     if (token && !user) api.profile({ token }).then(setUser).catch((x) => { if (x?.status === 401) signOut(); });
   }, [token, user, signOut]);
-  useEffect(() => { window.addEventListener("kycbot:expired", signOut); return () => window.removeEventListener("kycbot:expired", signOut); }, [signOut]);
+  useEffect(() => { window.addEventListener("pannadesk:expired", signOut); return () => window.removeEventListener("pannadesk:expired", signOut); }, [signOut]);
 
   const offline = online === false;
-  if (!token) return <Auth onIn={signIn} offline={offline} />;
+  if (!token) {
+    if (auth) return <Auth mode={auth.mode} role={auth.role} onIn={signIn} onBack={() => setAuth(null)} offline={offline} />;
+    return <Suspense fallback={<div className="boot" role="status">Opening PannaDesk…</div>}><FrontDoor go={(mode, role) => setAuth({ mode, role })} /></Suspense>;
+  }
   if (!user) return <div className="boot" role="status">Loading your account…</div>;
   const s: Session = { token, user };
-  const portal = ["home", "workbench", "packets", "apps"].includes(view);
   return (
     <Layout user={user} view={view} onView={setView} onSignOut={signOut} offline={offline}>
-      <div hidden={!portal}>
-        {user.role === "owner"
-          ? (view === "packets" ? <Client s={s} offline={offline} /> : <Owner s={s} offline={offline} />)
-          : user.role === "manager"
-            ? <Manager s={s} />
-            : view === "apps" ? <OfficerApps s={s} offline={offline} /> : <Officer s={s} offline={offline} tab={view === "workbench" ? "workbench" : "overview"} setView={setView} />}
-      </div>
-      {!portal && <Profile s={s} section={view === "security" ? "security" : "profile"} onUser={setUser} />}
+      {view === "home" && (user.role === "owner" ? <Owner s={s} offline={offline} /> : user.role === "manager" ? <Manager s={s} /> : <Officer s={s} offline={offline} />)}
+      {view !== "home" && <Profile s={s} section={view === "security" ? "security" : "profile"} onUser={setUser} onSignOut={signOut} />}
     </Layout>
   );
 }

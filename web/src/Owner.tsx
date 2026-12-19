@@ -1,109 +1,143 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileUp, Play, Plus, Trash2 } from "lucide-react";
-import { api, ApiError, OfflineError, type App, type OwnerApp, type Session } from "./api";
+import { ArrowLeft, CheckCircle2, FilePlus2, FileText, Trash2, UploadCloud } from "lucide-react";
+import { api, errText, type App, type OwnerApp, type Session } from "./api";
+import { JOURNEY, fmtDate, fmtSize, ownerStage } from "./plain";
+import { Pill } from "./ui";
 import Chat from "./Chat";
-import { Status, fmtDate } from "./ui";
 
-const ACCEPT = [".pdf", ".png", ".jpg", ".jpeg", ".json", ".txt"];
-const MAX = 4 * 1024 * 1024; // direct upload cap; larger files need the signed-URL flow on a Supabase deployment
-const err = (x: unknown) => x instanceof OfflineError ? "Service offline. Start FastAPI and try again." : x instanceof ApiError ? x.message : "Request failed.";
-const STATUS: Record<string, string> = { draft: "Draft", in_review: "UNDER_REVIEW", needs_info: "ACTION_NEEDED", decided: "Decided" };
+const STEPS = ["Saved", "Reading", "Checked", "Ready"] as const;
+type Item = { key: string; name: string; pct: number; step: number; error?: string };
+const OK_EXT = /\.(pdf|png|jpe?g|txt)$/i;
 
 export default function Owner({ s, offline }: { s: Session; offline: boolean }) {
   const [apps, setApps] = useState<App[] | null>(null);
-  const [sel, setSel] = useState<string | null>(null);
-  const [det, setDet] = useState<OwnerApp | null>(null);
-  const [name, setName] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [err, setErr] = useState("");
+  const load = useCallback(() => api.appList(s).then(setApps).catch((x) => setErr(errText(x))), [s]);
+  useEffect(() => { load(); }, [load]);
+  if (open) return <Detail s={s} id={open} offline={offline} onBack={() => { setOpen(null); load(); }} />;
+  return <Start s={s} apps={apps} err={err} onOpen={setOpen} onCreated={(a) => { setApps((x) => [a, ...(x ?? [])]); setOpen(a.id); }} />;
+}
+
+function Start({ s, apps, err, onOpen, onCreated }: { s: Session; apps: App[] | null; err: string; onOpen: (id: string) => void; onCreated: (a: App) => void }) {
+  const [name, setName] = useState(s.user.organization);
   const [journey, setJourney] = useState("full_onboarding");
-  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const pick = useRef<HTMLInputElement>(null);
-
-  const loadList = useCallback(() => api.appList(s).then(setApps).catch((x) => setMsg({ ok: false, t: err(x) })), [s]);
-  const loadDet = useCallback((id: string) => api.appOwner(s, id).then(setDet).catch((x) => setMsg({ ok: false, t: err(x) })), [s]);
-  useEffect(() => { if (!offline) loadList(); }, [loadList, offline]);
-  useEffect(() => { if (sel) loadDet(sel); else setDet(null); }, [sel, loadDet]);
-
-  async function create(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setMsg(null);
-    try { const a = await api.appCreate(s, name, journey); setName(""); await loadList(); setSel(a.id); } catch (x) { setMsg({ ok: false, t: err(x) }); } finally { setBusy(false); }
+  const [e, setE] = useState(""); const [busy, setBusy] = useState(false);
+  async function create(ev: React.FormEvent) {
+    ev.preventDefault(); setE(""); setBusy(true);
+    try { onCreated(await api.appCreate(s, name.trim(), journey)); } catch (x) { setE(errText(x)); } finally { setBusy(false); }
   }
-  async function upload(files: File[]) {
-    if (!sel) return;
-    setMsg(null);
-    for (const f of files) {
-      const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
-      if (!ACCEPT.includes(ext)) { setMsg({ ok: false, t: `${f.name}: use PDF, PNG, JPG, TXT or JSON.` }); continue; }
-      if (f.size > MAX) { setMsg({ ok: false, t: `${f.name} is over 4 MB. Please send a smaller or compressed copy.` }); continue; }
-      try { await api.appUpload(s, sel, f); setMsg({ ok: true, t: `${f.name} saved.` }); } catch (x) { setMsg({ ok: false, t: `${f.name}: ${err(x)}` }); }
-    }
-    await Promise.all([loadDet(sel), loadList()]);
-  }
-  async function remove(id: string) {
-    try { await api.appDeleteDoc(s, id); if (sel) await Promise.all([loadDet(sel), loadList()]); } catch (x) { setMsg({ ok: false, t: err(x) }); }
-  }
-  async function run() {
-    if (!sel) return;
-    setBusy(true); setMsg(null);
-    try { await api.appAnalyze(s, sel); await Promise.all([loadDet(sel), loadList()]); setMsg({ ok: true, t: "Your documents were checked. See what is still needed below." }); }
-    catch (x) { setMsg({ ok: false, t: err(x) }); } finally { setBusy(false); }
-  }
-
   return (
     <div className="stack">
+      <form className="card" onSubmit={create}>
+        <h2>Start something new</h2>
+        <div className="seg" role="group" aria-label="What would you like to do">
+          <button type="button" aria-pressed={journey === "full_onboarding"} onClick={() => setJourney("full_onboarding")}>Full Business Onboarding</button>
+          <button type="button" aria-pressed={journey === "light_loan_review"} onClick={() => setJourney("light_loan_review")}>Light-Paperwork Loan Review</button>
+        </div>
+        <p className="t2">{journey === "full_onboarding" ? "Open a new relationship with the bank. Share your registration, licence, address and agreement papers." : "A quick loan look. Share only what is needed: a recent bill, a statement or a licence."}</p>
+        <label htmlFor="bn">Business name</label>
+        <input id="bn" className="field" value={name} onChange={(x) => setName(x.target.value)} required />
+        <div className="err" role="alert">{e}</div>
+        <button className="btn primary" disabled={busy || !name.trim()}><FilePlus2 size={16} aria-hidden="true" /> {busy ? "Starting…" : "Start"}</button>
+      </form>
       <section className="card">
-        <h2>Start an application</h2>
-        <form className="row wrap" onSubmit={create}>
-          <div style={{ flex: "2 1 220px" }}><label htmlFor="bn">Business name</label>
-            <input id="bn" className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required /></div>
-          <div style={{ flex: "1 1 180px" }}><label htmlFor="jt">Journey</label>
-            <select id="jt" className="field" value={journey} onChange={(e) => setJourney(e.target.value)}>
-              <option value="full_onboarding">Full onboarding</option><option value="light_loan_review">Light loan review</option></select></div>
-          <button className="btn primary" disabled={busy || offline || name.trim().length < 2}><Plus size={15} aria-hidden="true" /> Create</button>
-        </form>
-        <p className="t2">Use synthetic demo documents only.</p>
+        <h2>My Business Files</h2>
+        <div className="err" role="alert">{err}</div>
+        {apps === null ? <p className="t2">Loading…</p> : apps.length === 0 ? <p className="t2">Nothing here yet. Start above and your files will stay saved.</p> : (
+          <div className="tscroll"><table>
+            <thead><tr><th>Business</th><th>What for</th><th>Files</th><th>Progress</th><th>Started</th><th /></tr></thead>
+            <tbody>{apps.map((a) => (
+              <tr key={a.id}><td><b>{a.business_name}</b></td><td>{JOURNEY[a.journey_type] ?? a.journey_type}</td><td>{a.documents}</td><td><Pill p={ownerStage(a)} /></td><td>{fmtDate(a.created_at)}</td>
+                <td><button className="btn sm" onClick={() => onOpen(a.id)}>Open</button></td></tr>
+            ))}</tbody></table></div>
+        )}
       </section>
+    </div>
+  );
+}
 
-      <section className="card">
-        <h2>My applications</h2>
-        <div className="tscroll"><table>
-          <thead><tr><th>Business</th><th>Journey</th><th>Files</th><th>Status</th><th>Updated</th><th /></tr></thead>
-          <tbody>
-            {(apps ?? []).map((a) => (
-              <tr key={a.id} className={a.id === sel ? "sel" : ""}>
-                <td>{a.business_name}<br /><span className="t3 num">{a.id}</span></td><td>{a.journey_type.replace(/_/g, " ")}</td><td className="num">{a.documents}</td>
-                <td><Status v={STATUS[a.status] ?? a.status} /></td><td>{fmtDate(a.updated_at)}</td>
-                <td><button className="btn sm" onClick={() => setSel(a.id === sel ? null : a.id)}>{a.id === sel ? "Close" : "Open"}</button></td>
-              </tr>))}
-            {apps && !apps.length && <tr><td colSpan={6} className="t2">No applications yet. Create one above.</td></tr>}
-            {!apps && <tr><td colSpan={6} className="t2">Loading…</td></tr>}
-          </tbody>
-        </table></div>
-      </section>
+function Detail({ s, id, offline, onBack }: { s: Session; id: string; offline: boolean; onBack: () => void }) {
+  const [d, setD] = useState<OwnerApp | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  const [over, setOver] = useState(false);
+  const [err, setErr] = useState("");
+  const pick = useRef<HTMLInputElement>(null);
+  const load = useCallback(() => api.appOwner(s, id).then(setD).catch((x) => setErr(errText(x))), [s, id]);
+  useEffect(() => { load(); }, [load]);
 
-      {sel && det && (<>
-        <section className="card" aria-label="Documents">
-          <h2>{det.application.business_name}: documents</h2>
-          <div className="row wrap">
-            <input ref={pick} type="file" multiple hidden accept={ACCEPT.join(",")} onChange={(e) => { upload(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
-            <button className="btn" onClick={() => pick.current?.click()} disabled={det.application.status === "decided"}><FileUp size={15} aria-hidden="true" /> Add files (up to 4 MB each)</button>
-            <button className="btn primary" onClick={run} disabled={busy || !det.documents.length}><Play size={15} aria-hidden="true" /> {busy ? "Checking…" : "Check my documents"}</button>
+  const patch = (key: string, p: Partial<Item>) => setItems((xs) => xs.map((i) => (i.key === key ? { ...i, ...p } : i)));
+  async function upload(files: FileList | File[]) {
+    setErr("");
+    const list = Array.from(files);
+    const fresh: Item[] = list.map((f, i) => ({ key: `${Date.now()}-${i}-${f.name}`, name: f.name, pct: 0, step: -1 }));
+    setItems((x) => [...fresh, ...x]);
+    let any = false;
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i], k = fresh[i].key;
+      if (!OK_EXT.test(f.name)) { patch(k, { error: "Please use a PDF, PNG, JPG or text file." }); continue; }
+      try {
+        await api.appUpload(s, id, f, (pct) => patch(k, { pct }));
+        patch(k, { pct: 100, step: 0 }); any = true; await load();
+      } catch (x) { patch(k, { error: errText(x) }); }
+    }
+    if (!any) return;
+    // Reading + checking happen on the server in one pass; show honest stages around the real call.
+    const ks = fresh.filter((_, i) => OK_EXT.test(list[i].name)).map((i) => i.key);
+    ks.forEach((k) => patch(k, { step: 1 }));
+    try { await api.appAnalyze(s, id); ks.forEach((k) => patch(k, { step: 2 })); await load(); ks.forEach((k) => patch(k, { step: 3 })); }
+    catch (x) { ks.forEach((k) => patch(k, { error: `Saved, but reading failed: ${errText(x)}` })); }
+  }
+  async function remove(docId: string) {
+    setErr("");
+    try { await api.appDeleteDoc(s, docId); await load(); await api.appAnalyze(s, id).then(load).catch(() => undefined); } catch (x) { setErr(errText(x)); }
+  }
+  if (!d) return <div className="stack"><button className="btn" onClick={onBack}><ArrowLeft size={15} /> Back</button><p className="t2" role="status">{err || "Loading…"}</p></div>;
+  const a = d.application;
+  return (
+    <div className="stack">
+      <div className="row center wrap">
+        <button className="btn sm" onClick={onBack}><ArrowLeft size={14} aria-hidden="true" /> All files</button>
+        <h2 style={{ margin: 0 }}>{a.business_name}</h2><span className="t2">{JOURNEY[a.journey_type]}</span><Pill p={ownerStage(a)} />
+      </div>
+      <div className="grid2">
+        <section className="card">
+          <h2>Upload your papers</h2>
+          <div className={`dropzone ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+            onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) upload(e.dataTransfer.files); }}>
+            <UploadCloud size={30} aria-hidden="true" />
+            <b>Drag and drop files here</b><span className="t2">PDF, PNG, JPG or text. Up to 10 MB each.</span>
+            <button className="btn primary" disabled={offline} onClick={() => pick.current?.click()}>Choose files</button>
+            <input ref={pick} type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.txt" aria-label="Choose files to upload" onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = ""; }} />
           </div>
-          <div className={msg?.ok ? "okmsg" : "err"} role={msg?.ok ? "status" : "alert"}>{msg?.t}</div>
-          <ul className="files">
-            {det.documents.map((d) => (
-              <li key={d.id}><span>{d.original_filename}</span><span className="t3 num">{(d.size_bytes / 1024).toFixed(1)} KB</span>
-                <button className="itile" aria-label={`Delete ${d.original_filename}`} onClick={() => remove(d.id)}><Trash2 size={14} /></button></li>))}
-            {!det.documents.length && <li className="t2">No documents yet.</li>}
-          </ul>
+          <div className="err" role="alert">{err}</div>
+          {items.length > 0 && <ul className="files" aria-label="Upload progress">{items.map((i) => (
+            <li key={i.key} style={{ display: "block" }}>
+              <div className="row center"><b style={{ flex: 1, overflowWrap: "anywhere" }}>{i.name}</b>{i.step === 3 && <CheckCircle2 size={16} aria-label="Ready" color="#16A34A" />}</div>
+              {i.error ? <div className="err" role="alert">{i.error}</div> : (<>
+                {i.step < 0 && <div className="bar" role="progressbar" aria-valuenow={i.pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Uploading ${i.name}`}><i style={{ width: `${i.pct}%` }} /></div>}
+                <ol className="steps">{STEPS.map((n, k) => <li key={n} className={i.step > k || i.step === 3 ? "done" : i.step === k ? "on" : ""}>{n}</li>)}</ol>
+              </>)}
+            </li>))}</ul>}
         </section>
-        {det.reviewed && (
-          <section className="card" aria-label="What is needed">
-            <h2>What would help next</h2>
-            {det.checklist.length ? <ul className="plain">{det.checklist.map((c) => <li key={c}>{c}</li>)}</ul> : <p className="t2">Nothing further is needed from you right now. The branch team is reviewing.</p>}
-          </section>)}
-        <Chat s={s} id={sel} mode="owner" />
-      </>)}
+        <section className="card">
+          <h2>What We Need From You</h2>
+          {!d.reviewed ? <p className="t2">Upload your papers and we will tell you here if anything else is needed.</p>
+            : d.checklist.length === 0 ? <p className="t2"><CheckCircle2 size={15} aria-hidden="true" /> Nothing else is needed right now. A bank officer will take it from here.</p>
+              : <ul className="plain">{d.checklist.map((c) => <li key={c}>{c}</li>)}</ul>}
+          <p className="hint">This list is a helpful guide. Only a bank officer can make a decision.</p>
+        </section>
+      </div>
+      <section className="card">
+        <h2>My Saved Files</h2>
+        {d.documents.length === 0 ? <p className="t2">No files saved yet.</p> : (
+          <ul className="files">{d.documents.map((f) => (
+            <li key={f.id}><FileText size={18} aria-hidden="true" /><span><b>{f.original_filename}</b><br /><small className="t3">{fmtSize(f.size_bytes)} · saved {fmtDate(f.created_at)}</small></span>
+              <button className="btn sm danger" aria-label={`Delete ${f.original_filename}`} onClick={() => { if (confirm(`Delete ${f.original_filename}? This cannot be undone.`)) remove(f.id); }}><Trash2 size={14} aria-hidden="true" /> Delete</button></li>
+          ))}</ul>
+        )}
+      </section>
+      <Chat s={s} id={id} mode="owner" offline={offline} />
     </div>
   );
 }

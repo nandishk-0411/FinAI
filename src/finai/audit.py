@@ -58,6 +58,12 @@ class AuditLog:
         )
         return [{**dict(r), "details": json.loads(r["details_json"] or "{}")} for r in rows]
 
+    def entries_for(self, target_id: str, limit: int = 30) -> list[dict]:
+        rows = self.db.run(
+            "SELECT * FROM audit_log WHERE target_id=? ORDER BY id DESC LIMIT ?", (target_id, limit)
+        )
+        return [{**dict(r), "details": json.loads(r["details_json"] or "{}")} for r in rows]
+
     def verify(self) -> dict:
         prev, n = GENESIS, 0
         for r in self.db.run("SELECT * FROM audit_log ORDER BY id"):

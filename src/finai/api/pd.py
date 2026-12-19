@@ -74,7 +74,7 @@ class AssignIn(BaseModel):
 
 
 class SettingsIn(BaseModel):
-    ai_mode: bool | None = None
+    ai_mode: Literal["sample", "live"] | None = None
     chat_enabled: bool | None = None
 
 
@@ -122,9 +122,9 @@ def register(
             return safe(svc.owner_view(app_id))
         if u.role == "manager":
             return svc.public(r)
-        return safe(
-            tools.get_application_context(app_id, "officer") | {"application": svc.public(r)}
-        )
+        # Reader output is Privacy-Shield masked before storage, so the workbench may show it whole.
+        ctx = svc.officer_context(app_id)
+        return safe(ctx | {"application_id": app_id, "application": svc.public(r, internal=True)})
 
     @app.post("/api/applications/{app_id}/documents")
     def upload_doc(app_id: str, file: Annotated[UploadFile, File()], u: User = owner_only):
@@ -230,6 +230,34 @@ def register(
         except Exception:
             raise HTTPException(422, "The tool rejected those arguments.") from None
 
+    @app.get("/api/officer/applications/{app_id}/snippet")
+    def snippet(app_id: str, source_file: str, line: int, u: User = any_officer):
+        svc.get_for(u, app_id)
+        return safe(svc.snippet(app_id, source_file, line))
+
+    @app.get("/api/officer/applications/{app_id}/forecast")
+    def app_forecast(app_id: str, u: User = any_officer):
+        from finai.forecast import forecast_packet, get_forecaster
+
+        r = svc.get_for(u, app_id)
+        fc = forecast_packet(r["business_key"], get_forecaster())
+        if fc is None:
+            raise HTTPException(404, "No monthly sales figures for this business yet.")
+        return safe(fc)
+
+    @app.get("/api/officer/applications/{app_id}/safety")
+    def safety(app_id: str, u: User = any_officer):
+        svc.get_for(u, app_id)
+        use = svc.usage()
+        return safe(
+            {
+                "vault": {"kind": use["storage"].get("backend"), "bucket": use.get("bucket")},
+                "history": audit.entries_for(app_id),
+                "chain": audit.verify(),
+                "ai_mode": svc.flags()["ai_mode"],
+            }
+        )
+
     @app.get("/api/officer/mcp/traces")
     def trace_list(application_id: str | None = None, _: User = any_officer):
         return safe(traces.list(application_id))
@@ -271,8 +299,12 @@ def register(
 
     @app.put("/api/manager/system")
     def system_set(b: SettingsIn, u: User = manager_only):
-        for k, v in b.model_dump(exclude_none=True).items():
-            svc.set_setting(k, "on" if v else "off")
+        if b.ai_mode == "live" and not svc.flags()["live_available"]:
+            raise HTTPException(409, "No live AI service is configured on this server.")
+        if b.ai_mode:
+            svc.set_setting("ai_mode", b.ai_mode)
+        if b.chat_enabled is not None:
+            svc.set_setting("chat_enabled", "on" if b.chat_enabled else "off")
         audit.append(u.id, u.role, "system.toggle", None, b.model_dump(exclude_none=True))
         return svc.flags()
 

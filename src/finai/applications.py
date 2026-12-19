@@ -65,7 +65,10 @@ class ApplicationService:
         eval_date: date | None = None,
     ):
         self.cfg, self.db, self.storage, self.audit = cfg, db, storage, audit
-        self.memory, self.decider = memory, decider
+        self.memory, self.live_decider = memory, decider
+        from finai.agents.decision import SampleDecisionClient
+
+        self.sample_decider = SampleDecisionClient()
         self.eval_date = eval_date or date(2026, 12, 15)  # matches the mock registry's as_of
         self.gateway = None  # set by the app: an McpGateway over this service
 
@@ -81,9 +84,16 @@ class ApplicationService:
             (key, value),
         )
 
+    @property
+    def decider(self):
+        """The Live decider only when a manager switched to Live AND a backend is configured."""
+        live = self.setting("ai_mode", "sample") == "live" and self.live_decider.name != "sample"
+        return self.live_decider if live else self.sample_decider
+
     def flags(self) -> dict:
         return {
-            "ai_mode": self.setting("ai_mode", "on") == "on",
+            "ai_mode": self.setting("ai_mode", "sample"),
+            "live_available": self.live_decider.name != "sample",
             "chat_enabled": self.setting("chat_enabled", "on") == "on",
         }
 
@@ -119,23 +129,35 @@ class ApplicationService:
             raise AppError(404, "Unknown application.")
         return dict(rows[0])
 
-    def public(self, r: dict) -> dict:
+    def public(self, r: dict, internal: bool = False) -> dict:
         n = self.db.run("SELECT COUNT(*) AS n FROM documents WHERE application_id=?", (r["id"],))[
             0
         ]["n"]
-        return {
-            k: r[k]
-            for k in (
-                "id",
-                "business_name",
-                "journey_type",
-                "assigned_branch",
-                "assigned_officer_id",
-                "status",
-                "created_at",
-                "updated_at",
-            )
-        } | {"documents": int(n)}
+        extra: dict = {}
+        if internal:  # owners never receive the internal verdict
+            run = self.run_row(r["id"]) or {}
+            smart = run.get("smart") or {}
+            unread = 0
+            for d in (run.get("reader") or {}).get("documents", []):
+                unread += sum(1 for f in d["fields"] if f["value"] == CANNOT_READ)
+            extra = {"verdict": smart.get("overall"), "unreadable": unread}
+        return (
+            extra
+            | {
+                k: r[k]
+                for k in (
+                    "id",
+                    "business_name",
+                    "journey_type",
+                    "assigned_branch",
+                    "assigned_officer_id",
+                    "status",
+                    "created_at",
+                    "updated_at",
+                )
+            }
+            | {"documents": int(n)}
+        )
 
     def can_see(self, u: User, r: dict) -> bool:
         if u.role == "owner":
@@ -158,7 +180,11 @@ class ApplicationService:
 
     def list_for(self, u: User) -> list[dict]:
         rows = self.db.run("SELECT * FROM applications ORDER BY created_at DESC")
-        return [self.public(dict(r)) for r in rows if self.can_see(u, dict(r))]
+        return [
+            self.public(dict(r), internal=u.role != "owner")
+            for r in rows
+            if self.can_see(u, dict(r))
+        ]
 
     def assign(
         self, manager: User, app_id: str, branch: str | None, officer_id: str | None, users
@@ -455,8 +481,7 @@ class ApplicationService:
         overrides = old.get("overrides", [])
         smart = self._smart(reader, app, overrides)
         self._save_run(app_id, reader=reader, smart=smart, overrides=overrides)
-        if self.flags()["ai_mode"]:
-            self._agents(app_id, "analyze")
+        self._agents(app_id, "analyze")
         n = self.db.run(
             "SELECT COUNT(DISTINCT visit_label) AS n FROM case_memory_chunks WHERE "
             "business_key=? AND source_type='analysis'",
@@ -487,6 +512,38 @@ class ApplicationService:
         return self.officer_context(app_id)
 
     # ---- views ---------------------------------------------------------------------------
+    def snippet(self, app_id: str, source_file: str, line: int) -> dict:
+        """A few masked lines around a cited line, for the officer's source drawer."""
+        from finai.agent1.reader import _text_of
+        from finai.agent1.shield import mask
+
+        d = next((x for x in self.documents(app_id) if x["original_filename"] == source_file), None)
+        if d is None or not 1 <= line <= 100000:
+            raise AppError(404, "No such source line.")
+        text, why = _text_of(source_file, self.file_bytes(self.doc_row(d["id"])))
+        if text is None:
+            raise AppError(422, why or "Cannot show this file.")
+        lines = mask(text, strict=False).text.splitlines()
+        lo, hi = max(1, line - 2), min(len(lines), line + 2)
+        return {
+            "source_file": source_file,
+            "line": line,
+            "lines": [
+                {"n": n, "text": lines[n - 1], "cited": n == line} for n in range(lo, hi + 1)
+            ],
+            "note": "Personal names and numbers are hidden in this view.",
+        }
+
+    def masked_counts(self, app_id: str) -> dict:
+        run = self.run_row(app_id) or {}
+        out = {}
+        for d in (run.get("reader") or {}).get("documents", []):
+            out[d["source_file"]] = {
+                "hidden": d.get("masked", {}),
+                "skipped": d.get("skipped_reason"),
+            }
+        return out
+
     def officer_context(self, app_id: str) -> dict:
         app = self.row(app_id)
         run = self.run_row(app_id) or {}
@@ -560,8 +617,7 @@ class ApplicationService:
         overrides = [*run["overrides"], entry]
         smart = self._smart(run["reader"], app, overrides)
         self._save_run(app_id, overrides=overrides, smart=smart)
-        if self.flags()["ai_mode"]:
-            self._agents(app_id, "override")
+        self._agents(app_id, "override")
         self.audit.append(
             officer.id,
             officer.role,

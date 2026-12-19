@@ -108,7 +108,12 @@ def test_officer_draft_only_visible_after_send(c):
 def test_override_keeps_original_and_reruns(c):
     o = login(c, "officer@pannadesk.test")
     p7 = c.get("/api/applications/APP-SEED07", headers=o).json()
-    unread = next(f for f in p7["facts"]["fields"].values() if f["value"] == "[cannot read]")
+    unread = next(
+        f | {"source_file": d["source_file"]}
+        for d in p7["reader"]["documents"]
+        for f in d["fields"]
+        if f["value"] == "[cannot read]"
+    )
     body = {
         "source_file": unread["source_file"],
         "line": unread["line"],
@@ -384,3 +389,26 @@ def test_decider_http_falls_back_to_sample(c):
 
     out = investigate(build_facts(run["reader"], run["smart"]), Boom("http://x"))
     assert "fallback" in out["decider"] and out["issues"]
+
+
+def test_snippet_forecast_safety_and_ai_mode(c):
+    o, m = login(c, "officer@pannadesk.test"), login(c, "manager@pannadesk.test")
+    sn = c.get(
+        "/api/officer/applications/APP-SEED07/snippet",
+        headers=o,
+        params={"source_file": "partnership_deed.txt", "line": 2},
+    ).json()
+    assert any(x["cited"] for x in sn["lines"]) and "Rajesh" not in str(sn)
+    assert c.get("/api/officer/applications/APP-SEED04/forecast", headers=o).status_code == 200
+    assert c.get("/api/officer/applications/APP-SEED07/forecast", headers=o).status_code == 404
+    sf = c.get("/api/officer/applications/APP-SEED07/safety", headers=o).json()
+    assert sf["chain"]["ok"] and sf["history"]
+    lst = c.get("/api/applications", headers=o).json()
+    assert {a["id"]: a["verdict"] for a in lst}["APP-SEED03"] == "HARD_FAIL"
+    w = login(c, "owner@pannadesk.test")
+    assert "verdict" not in c.get("/api/applications", headers=w).json()[0]
+    assert c.put("/api/manager/system", headers=m, json={"ai_mode": "live"}).status_code == 409
+    assert (
+        c.put("/api/manager/system", headers=m, json={"ai_mode": "sample"}).json()["ai_mode"]
+        == "sample"
+    )
