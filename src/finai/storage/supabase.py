@@ -58,6 +58,22 @@ class SupabaseStorage:
         k = self._key(owner_user_id, packet_id, filename)
         return self._call("GET", f"/object/authenticated/{self.bucket}/{k}").content
 
+    def delete(self, owner_user_id, packet_id, filename):
+        k = self._key(owner_user_id, packet_id, filename)
+        try:
+            self._call("DELETE", f"/object/{self.bucket}/{k}")
+        except StorageError:
+            pass  # already gone
+
+    def signed_upload(self, owner_user_id, packet_id, filename):
+        """One-time URL the browser PUTs a file to (for files above the direct-upload cap)."""
+        k = self._key(owner_user_id, packet_id, filename)
+        r = self._call("POST", f"/object/upload/sign/{self.bucket}/{k}")
+        return self.base + r.json()["url"]
+
+    def usage(self):
+        return {"backend": "supabase", "bucket": self.bucket}
+
     def signed_url(self, owner_user_id, packet_id, filename, expires_in=300):
         k = self._key(owner_user_id, packet_id, filename)
         r = self._call("POST", f"/object/sign/{self.bucket}/{k}", json={"expiresIn": expires_in})

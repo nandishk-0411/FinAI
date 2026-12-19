@@ -37,3 +37,84 @@ def seed_synthetic(
         )
         n += 1
     return n
+
+
+APPS = Path(__file__).parents[3] / "data" / "synthetic_apps"
+VISIT_MEMORY = {
+    "packet_07_messy_invoice": [
+        (
+            "Visit 1",
+            "Topic: invoice difference | Explanation: the extra 1000 is a carriage "
+            "charge added by the supplier",
+        ),
+        (
+            "Visit 2",
+            "Topic: invoice difference | Explanation: the supplier rounded the total up "
+            "after a discount was withdrawn",
+        ),
+    ]
+}
+
+
+def seed_demo(cfg, auth, svc) -> dict:
+    """FINAI_SEED_DEMO=1: 1 manager, 1 credit officer, 1 owner and 7 synthetic business files.
+    The password comes from FINAI_SEED_PASSWORD, else a random one is printed to the server console
+    once. It is never written into any frontend file."""
+    import secrets
+    import sys
+
+    from finai.auth import security as sec
+
+    pw = cfg.seed_password or (secrets.token_urlsafe(12) + "aA1!")
+    users = auth.users
+    made = {}
+    for email, name, role, level in (
+        ("manager@pannadesk.test", "Demo Manager", "manager", None),
+        ("officer@pannadesk.test", "Demo Credit Officer", "officer", "credit_officer"),
+        ("owner@pannadesk.test", "Demo Owner", "owner", None),
+    ):
+        u = users.by_email(email)
+        if u is None:
+            u = users.create(
+                email,
+                name,
+                sec.hash_password(pw),
+                role,
+                "Lakeshore Branch",
+                None,
+                level,
+                "Lakeshore Branch" if role != "owner" else None,
+            )
+        made[role] = u
+    if not cfg.seed_password:
+        print(
+            f"[finai seed] demo accounts created; shared password: {pw}",
+            file=sys.stderr,
+            flush=True,
+        )
+    owner = made["owner"]
+    folders = [
+        *sorted(p for p in FIXTURES.iterdir() if p.is_dir()),
+        *sorted(p for p in APPS.iterdir() if p.is_dir()),
+    ]
+    from finai import uploads
+
+    for i, folder in enumerate(folders, 1):
+        aid = f"APP-SEED{i:02d}"
+        try:
+            svc.row(aid)
+            continue
+        except Exception:
+            pass
+        label = NAMES.get(folder.name, "07 Messy invoice, deed clause, injection note")
+        svc.create(owner, label, "full_onboarding", business_key=folder.name, app_id=aid)
+        for f in sorted(folder.iterdir()):
+            data = f.read_bytes()
+            name, mime = uploads.validate(f.name, None, data, svc.cfg.signed_upload_max)
+            svc._store(
+                owner.id, aid, f"d{i:02d}{abs(hash(f.name)) % 10**6:06d}"[:12], name, mime, data
+            )
+        for visit, text in VISIT_MEMORY.get(folder.name, []):
+            svc.memory.add(folder.name, aid, visit, "visit_note", text)
+        svc.analyze(owner, aid)
+    return {"password_set": bool(cfg.seed_password)}

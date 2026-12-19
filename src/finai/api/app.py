@@ -39,7 +39,7 @@ from finai.api.views import client_view, officer_summary, officer_view
 from finai.auth import AuthError, AuthService, Mailer, SqliteUserRepository, User, make_mailer
 from finai.auth.security import Throttle
 from finai.config import DEMO_BANNER, Settings
-from finai.db import Database
+from finai.db import Database, make_database
 from finai.forecast import TurnoverForecaster, forecast_packet, get_forecaster, series_name
 from finai.gates import GateError, business_pans_of, output_gate
 from finai.pipeline import run_pipeline
@@ -53,7 +53,7 @@ class RegisterIn(BaseModel):
     full_name: str
     email: str
     password: str
-    account_type: Literal["client", "officer"] = "client"
+    account_type: Literal["owner", "client", "officer"] = "owner"
     organization: str
     phone: str | None = None
     invite_code: str | None = None
@@ -86,6 +86,12 @@ class PasswordIn(BaseModel):
 
 class TotpEnableIn(BaseModel):
     code: str
+
+
+class ToggleIn(BaseModel):
+    enable: bool
+    code: str
+    password: str = ""
 
 
 class TotpDisableIn(BaseModel):
@@ -134,7 +140,7 @@ def create_app(
 ) -> FastAPI:
     root = workspace or Path(tempfile.mkdtemp(prefix="finai-"))
     cfg = settings or Settings(uploads_dir=root / "uploads")
-    db = db or Database(cfg.db_path)
+    db = db or (make_database(cfg))
     auth = AuthService(cfg, SqliteUserRepository(db), mailer or make_mailer(cfg))
     storage = storage or make_storage(cfg)
     packets, decisions = packets or SqlitePacketStore(db), decisions or SqliteDecisionStore(db)
@@ -146,7 +152,7 @@ def create_app(
     app.add_middleware(  # the Vite dev/preview UI only; it normally uses its same-origin proxy
         CORSMiddleware,
         allow_origin_regex=r"^http://(127\.0\.0\.1|localhost):(5173|4173)$",
-        allow_methods=["GET", "POST", "PATCH"],
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
 
@@ -201,6 +207,31 @@ def create_app(
         except StorageError:
             return None
 
+    # -- PannaDesk (applications, agents, chat, manager console) ---------------------------
+    from finai.agents.decision import make_decider
+    from finai.api import pd
+    from finai.applications import ApplicationService
+    from finai.audit import AuditLog
+    from finai.mcp_client import McpGateway
+    from finai.mcp_server import KycbotTools, TraceStore
+    from finai.memory import CaseMemory
+
+    audit = AuditLog(db)
+    svc = ApplicationService(
+        cfg, db, storage, audit, CaseMemory(db, cfg.presidio), make_decider(cfg)
+    )
+    traces = TraceStore(db)
+    tools = KycbotTools(packets, apps=svc, traces=traces)
+    svc.gateway = McpGateway(tools)
+    pd.register(
+        app, who=who, role=role, svc=svc, auth=auth, audit=audit, traces=traces, tools=tools
+    )
+    app.state.svc, app.state.audit, app.state.auth = svc, audit, auth
+    if cfg.seed_demo:
+        from finai.api.seed import seed_demo
+
+        seed_demo(cfg, auth, svc)
+
     # -- public ---------------------------------------------------------------------------
     @app.get("/")
     def home():
@@ -244,6 +275,23 @@ def create_app(
     def verify(b: VerifyIn):
         return auth.verify(b.challenge, b.code)
 
+    @app.post("/api/auth/verify-otp", dependencies=[Depends(per_ip)])
+    def verify_otp(b: VerifyIn):
+        return auth.verify(b.challenge, b.code)
+
+    @app.post("/api/auth/change-password")
+    def change_pw(b: PasswordIn, u: User = Depends(who)):
+        auth.change_password(u, b.current_password, b.new_password)
+        return {"changed": True}
+
+    @app.post("/api/auth/2fa/setup")
+    def setup_2fa(u: User = Depends(who)):
+        return auth.totp_setup(u)
+
+    @app.post("/api/auth/2fa/toggle")
+    def toggle_2fa(b: ToggleIn, u: User = Depends(who)):
+        return auth.totp_toggle(u, b.enable, b.code, b.password)
+
     @app.post("/api/auth/resend-otp", dependencies=[Depends(per_ip)])
     def resend(b: ChallengeIn):
         return auth.resend(b.challenge)
@@ -255,6 +303,14 @@ def create_app(
     @app.get("/api/profile")
     def profile(u: User = Depends(who)):
         return profile_of(u)
+
+    @app.get("/api/auth/profile")
+    def profile_alias(u: User = Depends(who)):
+        return profile_of(u)
+
+    @app.put("/api/auth/profile")
+    def profile_put(b: ProfileIn, u: User = Depends(who)):
+        return profile_of(auth.update_profile(u, b.full_name, b.organization, b.phone))
 
     @app.patch("/api/profile")
     def profile_update(b: ProfileIn, u: User = Depends(who)):
@@ -285,7 +341,7 @@ def create_app(
         files: Annotated[list[UploadFile], File()],
         demo_ack: Annotated[bool, Form()],
         eval_date: Annotated[date | None, Form()] = None,
-        user: User = Depends(role("client")),
+        user: User = Depends(role("owner")),
     ):
         if not demo_ack:
             raise HTTPException(400, f"Confirm the files are synthetic. {DEMO_BANNER}")
@@ -345,7 +401,7 @@ def create_app(
         return out(client_view(rec, [], docs.names(pid)))
 
     @app.get("/api/client/packets")
-    def client_list(user: User = Depends(role("client"))):
+    def client_list(user: User = Depends(role("owner"))):
         return out(
             [
                 client_view(r, decisions.list(r.packet_id), docs.names(r.packet_id))
@@ -354,12 +410,12 @@ def create_app(
         )
 
     @app.get("/api/client/packets/{packet_id}")
-    def client_packet(packet_id: str, user: User = Depends(role("client"))):
+    def client_packet(packet_id: str, user: User = Depends(role("owner"))):
         rec = own(packet_id, user)
         return out(client_view(rec, decisions.list(packet_id), docs.names(packet_id)))
 
     @app.get("/api/client/packets/{packet_id}/files/{filename}")
-    def client_file(packet_id: str, filename: str, user: User = Depends(role("client"))):
+    def client_file(packet_id: str, filename: str, user: User = Depends(role("owner"))):
         """Server-proxied download: the bucket (if any) is never exposed to the browser."""
         own(packet_id, user)
         if filename not in docs.names(packet_id):

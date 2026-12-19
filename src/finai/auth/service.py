@@ -8,13 +8,14 @@ if tokens move out of the Authorization header.
 """
 
 import hmac
+import secrets
 from datetime import UTC, datetime, timedelta
 
 from email_validator import EmailNotValidError, validate_email
 
 from finai.auth import security as sec
 from finai.auth.mail import Mailer
-from finai.auth.repo import DuplicateEmail, User, UserRepository
+from finai.auth.repo import STAFF_LEVELS, DuplicateEmail, User, UserRepository
 from finai.auth.security import AuthError
 from finai.config import Settings
 
@@ -41,7 +42,7 @@ class AuthService:
         return {
             "demo_mode": self.cfg.demo_mode,
             "email_otp": self.cfg.email_otp,
-            "officer_registration": bool(self.cfg.officer_invite),
+            "officer_registration": True,  # needs a manager-issued code (or the dev env code)
             "otp_dev_note": self.mailer.dev_note if self.cfg.email_otp else None,
         }
 
@@ -58,7 +59,7 @@ class AuthService:
     def user_from_token(self, token: str) -> User:
         body = sec.read_token(self.cfg.jwt_secret, token, "access")
         u = self.users.by_id(body["sub"])
-        if u is None or u.role != body.get("role"):
+        if u is None or u.role != body.get("role") or not u.is_active:
             raise AuthError(401, "Session expired or invalid. Sign in again.")
         return u
 
@@ -108,15 +109,42 @@ class AuthService:
             raise AuthError(422, "Enter a valid email address.") from None
         if (problem := sec.password_problem(password, email)) is not None:
             raise AuthError(422, problem)
-        role = "officer" if account_type == "officer" else "client"
+        role = "officer" if account_type == "officer" else "owner"  # "client" is the legacy name
+        level = branch = table_code = None
         if role == "officer":
+            invite = (invite or "").strip()
             want = self.cfg.officer_invite
-            if not want or not hmac.compare_digest((invite or "").encode(), want.encode()):
-                raise AuthError(403, "A valid invite code is required for Bank Officer accounts.")
+            if want and hmac.compare_digest(invite.encode(), want.encode()):
+                level = "credit_officer"  # the static env code: dev and bootstrap only
+            else:
+                row = self.users.get_invite(invite) if invite else None
+                now = datetime.now(UTC).isoformat()
+                if (
+                    not row
+                    or row["used_by"]
+                    or row["revoked_at"]
+                    or (row["expires_at"] and row["expires_at"] <= now)
+                ):
+                    raise AuthError(
+                        403, "A valid invite code is required for Bank Officer accounts."
+                    )
+                table_code, level, branch = invite, row["staff_level"], row["branch"]
         try:
-            u = self.users.create(email, name, sec.hash_password(password), role, org, phone)  # type: ignore[arg-type]
+            u = self.users.create(
+                email,
+                name,
+                sec.hash_password(password),
+                role,
+                org,
+                phone,
+                level,
+                branch,  # type: ignore[arg-type]
+            )
         except DuplicateEmail:
             raise AuthError(409, "An account with this email already exists.") from None
+        if table_code and not self.users.use_invite(table_code, u.id):
+            self.users.update_staff(u.id, None, False)  # lost a race for a single-use code
+            raise AuthError(403, "A valid invite code is required for Bank Officer accounts.")
         return self._next(u, ["email_otp"] if self.cfg.email_otp else [])
 
     def login(self, email: str, password: str) -> dict:
@@ -128,6 +156,8 @@ class AuthService:
             self.fails.hit(key)
             raise AuthError(401, BAD_LOGIN)
         self.fails.clear(key)
+        if not u.is_active:
+            raise AuthError(403, "This account is suspended. Contact your branch manager.")
         need = (["email_otp"] if self.cfg.email_otp else []) + (["totp"] if u.totp_enabled else [])
         return self._next(u, need)
 
@@ -186,6 +216,55 @@ class AuthService:
         if not sec.totp_ok(u.totp_secret, (code or "").strip()):
             raise AuthError(400, "Incorrect authenticator code.")
         self.users.set_totp(u.id, u.totp_secret, True)
+
+    def totp_toggle(self, u: User, enable: bool, code: str, password: str = "") -> dict:
+        if enable:
+            self.totp_enable(u, code)
+        else:
+            self.totp_disable(u, password, code)
+        return {"totp_enabled": enable}
+
+    # -- manager console: invite codes and staff ---------------------------------------------
+    def create_invite_code(self, manager: User, branch: str, staff_level: str, days: int) -> dict:
+        if staff_level not in STAFF_LEVELS:
+            raise AuthError(422, f"staff_level must be one of {', '.join(STAFF_LEVELS)}.")
+        if not 1 <= days <= 30:
+            raise AuthError(422, "Expiry must be 1 to 30 days.")
+        code = "PD-" + secrets.token_hex(5).upper()
+        exp = (datetime.now(UTC) + timedelta(days=days)).isoformat()
+        self.users.create_invite(code, (branch or "").strip() or None, staff_level, manager.id, exp)
+        return {"code": code, "branch": branch, "staff_level": staff_level, "expires_at": exp}
+
+    def list_invite_codes(self) -> list[dict]:
+        now = datetime.now(UTC).isoformat()
+        out = []
+        for r in self.users.list_invites():
+            state = (
+                "used"
+                if r["used_by"]
+                else "revoked"
+                if r["revoked_at"]
+                else "expired"
+                if r["expires_at"] and r["expires_at"] <= now
+                else "active"
+            )
+            out.append({**r, "state": state})
+        return out
+
+    def revoke_invite_code(self, code: str) -> None:
+        if not self.users.revoke_invite(code):
+            raise AuthError(404, "No active code with that value.")
+
+    def update_staff(self, manager: User, user_id: str, staff_level, is_active) -> User:
+        target = self.users.by_id(user_id)
+        if target is None or target.role != "officer":
+            raise AuthError(404, "Unknown staff account.")
+        if target.id == manager.id:
+            raise AuthError(409, "Managers cannot change their own account here.")
+        if staff_level is not None and staff_level not in STAFF_LEVELS:
+            raise AuthError(422, f"staff_level must be one of {', '.join(STAFF_LEVELS)}.")
+        self.users.update_staff(user_id, staff_level, is_active)
+        return self.users.by_id(user_id)  # type: ignore[return-value]
 
     def totp_disable(self, u: User, password: str, code: str) -> None:
         if not u.totp_enabled:

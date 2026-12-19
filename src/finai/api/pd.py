@@ -1,0 +1,286 @@
+"""PannaDesk routes: applications, uploads, chat, officer workbench, manager console."""
+
+from typing import Annotated, Literal
+
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from finai.agent1.shield import leaks
+from finai.applications import AppError, ApplicationService
+from finai.auth.repo import User
+from finai.gates import GateError, business_pans_of, output_gate
+from finai.mcp_client import McpBlocked
+from finai.mcp_server import READ_ONLY
+
+
+class AppIn(BaseModel):
+    business_name: str
+    journey_type: Literal["full_onboarding", "light_loan_review"] = "full_onboarding"
+
+
+class ChatIn(BaseModel):
+    message: str
+    escalate: bool = False
+
+
+class DraftIn(BaseModel):
+    body: str
+
+
+class SignedIn(BaseModel):
+    filename: str
+    size_bytes: int
+    content_type: str | None = None
+
+
+class CompleteIn(BaseModel):
+    doc_id: str
+    filename: str
+
+
+class OverrideIn(BaseModel):
+    source_file: str
+    line: int = Field(ge=1)
+    field: str
+    officer_value: str
+    reason: str
+
+
+class DecisionIn(BaseModel):
+    decision: Literal["APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL"]
+    reason: str
+
+
+class InvokeIn(BaseModel):
+    tool: str
+    args: dict = {}
+
+
+class InviteIn(BaseModel):
+    branch: str = ""
+    staff_level: Literal["junior_reviewer", "credit_officer", "auditor"] = "credit_officer"
+    days: int = 7
+
+
+class StaffIn(BaseModel):
+    staff_level: Literal["junior_reviewer", "credit_officer", "auditor"] | None = None
+    is_active: bool | None = None
+
+
+class AssignIn(BaseModel):
+    branch: str | None = None
+    officer_id: str | None = None
+
+
+class SettingsIn(BaseModel):
+    ai_mode: bool | None = None
+    chat_enabled: bool | None = None
+
+
+def register(
+    app: FastAPI, *, who, role, svc: ApplicationService, auth, audit, traces, tools
+) -> None:
+    @app.exception_handler(AppError)
+    def _app_err(_, e: AppError):
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+    def safe(payload):
+        """Gate 2 for every payload; business ids in values are masked upstream."""
+        try:
+            return output_gate(payload, business_pans_of(payload))
+        except GateError:
+            raise HTTPException(500, "Response withheld by the output gate.") from None
+
+    def reviewer(level_ok: tuple[str, ...]):
+        def dep(u: User = Depends(role("officer"))) -> User:
+            if u.staff_level not in level_ok:
+                raise HTTPException(403, "Your staff level cannot do this.")
+            return u
+
+        return dep
+
+    any_officer = Depends(role("officer"))
+    owner_only = Depends(role("owner"))
+    manager_only = Depends(role("manager"))
+    decider = reviewer(("credit_officer",))
+    writer = reviewer(("credit_officer", "junior_reviewer"))
+
+    # ---- applications (owner creates; owner/officer/manager list what they may see) ------
+    @app.post("/api/applications")
+    def create_app_(b: AppIn, u: User = owner_only):
+        return svc.create(u, b.business_name, b.journey_type)
+
+    @app.get("/api/applications")
+    def list_apps(u: User = Depends(who)):
+        return svc.list_for(u)
+
+    @app.get("/api/applications/{app_id}")
+    def get_app(app_id: str, u: User = Depends(who)):
+        r = svc.get_for(u, app_id)
+        if u.role == "owner":
+            return safe(svc.owner_view(app_id))
+        if u.role == "manager":
+            return svc.public(r)
+        return safe(
+            tools.get_application_context(app_id, "officer") | {"application": svc.public(r)}
+        )
+
+    @app.post("/api/applications/{app_id}/documents")
+    def upload_doc(app_id: str, file: Annotated[UploadFile, File()], u: User = owner_only):
+        data = file.file.read(svc.cfg.direct_upload_max + 1)
+        return svc.upload(u, app_id, file.filename or "", file.content_type, data)
+
+    @app.post("/api/applications/{app_id}/documents/upload-url")
+    def upload_url(app_id: str, b: SignedIn, u: User = owner_only):
+        return svc.signed_upload(u, app_id, b.filename, b.content_type, b.size_bytes)
+
+    @app.post("/api/applications/{app_id}/documents/complete")
+    def upload_complete(app_id: str, b: CompleteIn, u: User = owner_only):
+        return svc.complete_signed(u, app_id, b.doc_id, b.filename)
+
+    @app.get("/api/applications/{app_id}/documents")
+    def list_docs(app_id: str, u: User = Depends(who)):
+        svc.get_for(u, app_id)
+        return svc.documents(app_id)
+
+    @app.delete("/api/documents/{doc_id}")
+    def delete_doc(doc_id: str, u: User = owner_only):
+        svc.delete_document(u, doc_id)
+        return {"deleted": True}
+
+    @app.post("/api/applications/{app_id}/analyze")
+    def analyze(app_id: str, u: User = Depends(who)):
+        if u.role == "manager":
+            raise HTTPException(403, "Managers do not review applications.")
+        ctx = svc.analyze(u, app_id)
+        return (
+            safe(tools.get_application_context(app_id, "owner"))
+            if u.role == "owner"
+            else safe(
+                tools.get_application_context(app_id, "officer")
+                | {"application": ctx["application"]}
+            )
+        )
+
+    # ---- chat ---------------------------------------------------------------------------
+    @app.post("/api/applications/{app_id}/chat")
+    def chat(app_id: str, b: ChatIn, u: User = Depends(who)):
+        return safe(svc.chat(u, app_id, b.message, b.escalate))
+
+    @app.get("/api/applications/{app_id}/chat")
+    def chat_log(app_id: str, u: User = Depends(who)):
+        svc.get_for(u, app_id)
+        return safe(svc.messages(app_id, u))
+
+    @app.put("/api/applications/{app_id}/chat/{msg_id}")
+    def edit(app_id: str, msg_id: str, b: DraftIn, u: User = Depends(writer)):
+        return svc.edit_draft(u, app_id, msg_id, b.body)
+
+    @app.post("/api/applications/{app_id}/chat/{msg_id}/send")
+    def send(app_id: str, msg_id: str, u: User = Depends(writer)):
+        return svc.send_draft(u, app_id, msg_id)
+
+    # ---- officer workbench --------------------------------------------------------------
+    @app.post("/api/officer/applications/{app_id}/override")
+    def override(app_id: str, b: OverrideIn, u: User = Depends(writer)):
+        ctx = svc.override(u, app_id, b.source_file, b.line, b.field, b.officer_value, b.reason)
+        return safe(
+            tools.get_application_context(app_id, "officer") | {"application": ctx["application"]}
+        )
+
+    @app.post("/api/officer/applications/{app_id}/decision")
+    def decide(app_id: str, b: DecisionIn, u: User = Depends(decider)):
+        svc.get_for(u, app_id)
+        try:
+            from finai.mcp_server import gate1
+
+            gate1(tools, "request_officer_decision", {"packet_id": app_id, **b.model_dump()})
+        except GateError as e:
+            audit.append(u.id, u.role, "decision.blocked", app_id, {"why": str(e)})
+            raise HTTPException(409 if "HARD_FAIL" in str(e) else 422, str(e)) from None
+        svc.db.run(
+            "INSERT INTO decisions(packet_id,seq,decision,reason,officer,recorded_at) "
+            "SELECT ?, COALESCE(MAX(seq),0)+1, ?, ?, ?, ? FROM decisions WHERE packet_id=?",
+            (
+                app_id,
+                b.decision,
+                b.reason.strip(),
+                u.full_name,
+                __import__("datetime").datetime.now(__import__("datetime").UTC).isoformat(),
+                app_id,
+            ),
+        )
+        svc._touch(app_id, "decided")
+        audit.append(u.id, u.role, "decision.recorded", app_id, {"decision": b.decision})
+        return {"recorded": b.decision}
+
+    @app.post("/api/officer/mcp/invoke")
+    def invoke(b: InvokeIn, u: User = any_officer):
+        allowed = (*READ_ONLY, "request_officer_decision")
+        if b.tool not in allowed:
+            raise HTTPException(422, f"Unknown tool. Available: {', '.join(allowed)}.")
+        if leaks(str(b.args), strict=False):
+            raise HTTPException(422, "Arguments look like personal data.")
+        try:
+            out = svc.gateway.call(b.tool, b.args, f"workbench:{u.id[:8]}")
+            return safe({"blocked": False, "tool": b.tool, "result": out})
+        except McpBlocked as e:
+            return {"blocked": True, "tool": b.tool, "gate": "gate_1", "reason": str(e)}
+        except Exception:
+            raise HTTPException(422, "The tool rejected those arguments.") from None
+
+    @app.get("/api/officer/mcp/traces")
+    def trace_list(application_id: str | None = None, _: User = any_officer):
+        return safe(traces.list(application_id))
+
+    # ---- manager console ----------------------------------------------------------------
+    @app.post("/api/manager/invite-codes")
+    def inv_create(b: InviteIn, u: User = manager_only):
+        out = auth.create_invite_code(u, b.branch, b.staff_level, b.days)
+        audit.append(u.id, u.role, "invite.create", out["code"], {"level": b.staff_level})
+        return out
+
+    @app.get("/api/manager/invite-codes")
+    def inv_list(_: User = manager_only):
+        return auth.list_invite_codes()
+
+    @app.delete("/api/manager/invite-codes/{code}")
+    def inv_revoke(code: str, u: User = manager_only):
+        auth.revoke_invite_code(code)
+        audit.append(u.id, u.role, "invite.revoke", code, {})
+        return {"revoked": True}
+
+    @app.get("/api/manager/staff")
+    def staff(_: User = manager_only):
+        return [s.public() for s in auth.users.list_staff()]
+
+    @app.patch("/api/manager/staff/{user_id}")
+    def staff_update(user_id: str, b: StaffIn, u: User = manager_only):
+        out = auth.update_staff(u, user_id, b.staff_level, b.is_active)
+        audit.append(u.id, u.role, "staff.update", user_id, b.model_dump(exclude_none=True))
+        return out.public()
+
+    @app.post("/api/manager/applications/{app_id}/assign")
+    def assign(app_id: str, b: AssignIn, u: User = manager_only):
+        return svc.assign(u, app_id, b.branch, b.officer_id, auth.users)
+
+    @app.get("/api/manager/system")
+    def system(_: User = manager_only):
+        return {**svc.flags(), "usage": svc.usage()}
+
+    @app.put("/api/manager/system")
+    def system_set(b: SettingsIn, u: User = manager_only):
+        for k, v in b.model_dump(exclude_none=True).items():
+            svc.set_setting(k, "on" if v else "off")
+        audit.append(u.id, u.role, "system.toggle", None, b.model_dump(exclude_none=True))
+        return svc.flags()
+
+    @app.get("/api/manager/audit")
+    def audit_read(limit: int = 100, offset: int = 0, u: User = Depends(who)):
+        if u.role != "manager" and u.staff_level != "auditor":
+            raise HTTPException(403, "Manager or auditor only.")
+        return {
+            "entries": audit.entries(min(max(limit, 1), 500), max(offset, 0)),
+            "chain": audit.verify(),
+        }
