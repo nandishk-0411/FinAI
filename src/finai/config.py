@@ -42,7 +42,9 @@ class Settings:
     seed_password: str = ""
     direct_upload_max: int = 4 * 1024 * 1024  # safe direct serverless upload
     signed_upload_max: int = 10 * 1024 * 1024  # via a signed Supabase upload URL
-    decision_backend: str = "sample"  # sample | jev | clef | local
+    decision_backend: str = ""  # sample | jev | clef | claude | local ("" = claude if a key is set)
+    anthropic_key: str = ""
+    claude_model: str = "claude-sonnet-5-5"
     decision_url: str = ""
     decision_key: str = ""
     presidio: bool = False
@@ -89,7 +91,9 @@ class Settings:
             seed_demo=_flag("FINAI_SEED_DEMO"),
             seed_password=e("FINAI_SEED_PASSWORD", ""),
             direct_upload_max=int(e("FINAI_DIRECT_UPLOAD_MAX_MB", "4")) * 1024 * 1024,
-            decision_backend=e("FINAI_DECISION_BACKEND", "sample"),
+            decision_backend=e("FINAI_DECISION_BACKEND", ""),
+            anthropic_key=e("ANTHROPIC_API_KEY", ""),
+            claude_model=e("FINAI_CLAUDE_MODEL", "claude-sonnet-5-5"),
             decision_url=e("FINAI_DECISION_URL", ""),
             decision_key=e("FINAI_DECISION_KEY", ""),
             presidio=_flag("FINAI_PRESIDIO"),

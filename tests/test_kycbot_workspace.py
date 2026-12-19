@@ -31,7 +31,7 @@ def login(c, email):
 
 
 def test_seed_demo_accounts_and_seven_apps(c):
-    m, o, w = (login(c, f"{n}@pannadesk.test") for n in ("manager", "officer", "owner"))
+    m, o, w = (login(c, f"{n}@kycbot.test") for n in ("manager", "officer", "owner"))
     apps = c.get("/api/applications", headers=w).json()
     assert len(apps) == 7
     assert c.get("/api/applications", headers=m).status_code == 200
@@ -47,7 +47,7 @@ def test_seed_demo_accounts_and_seven_apps(c):
 
 
 def test_packet07_agents(c):
-    o = login(c, "officer@pannadesk.test")
+    o = login(c, "officer@kycbot.test")
     p7 = c.get("/api/applications/APP-SEED07", headers=o).json()
     inv = p7["investigator"]
     assert inv["can_approve"] is False and inv["issues"]
@@ -64,7 +64,7 @@ def test_packet07_agents(c):
 
 
 def test_owner_view_hides_internals(c):
-    w = login(c, "owner@pannadesk.test")
+    w = login(c, "owner@kycbot.test")
     v = c.get("/api/applications/APP-SEED07", headers=w).json()
     assert set(v) == {"application", "documents", "checklist", "reviewed"}
     r = c.post(
@@ -87,7 +87,7 @@ def test_owner_view_hides_internals(c):
 
 
 def test_officer_draft_only_visible_after_send(c):
-    o, w = login(c, "officer@pannadesk.test"), login(c, "owner@pannadesk.test")
+    o, w = login(c, "officer@kycbot.test"), login(c, "owner@kycbot.test")
     r = c.post(
         "/api/applications/APP-SEED07/chat",
         headers=o,
@@ -106,7 +106,7 @@ def test_officer_draft_only_visible_after_send(c):
 
 
 def test_override_keeps_original_and_reruns(c):
-    o = login(c, "officer@pannadesk.test")
+    o = login(c, "officer@kycbot.test")
     p7 = c.get("/api/applications/APP-SEED07", headers=o).json()
     unread = next(
         f | {"source_file": d["source_file"]}
@@ -137,7 +137,7 @@ def test_override_keeps_original_and_reruns(c):
 
 
 def test_mcp_live_traces_and_gate1(c):
-    o = login(c, "officer@pannadesk.test")
+    o = login(c, "officer@kycbot.test")
     ok = c.post(
         "/api/officer/mcp/invoke",
         headers=o,
@@ -179,7 +179,7 @@ def test_mcp_live_traces_and_gate1(c):
 
 
 def test_decision_endpoint_refuses_approve_on_hard_fail(c):
-    o = login(c, "officer@pannadesk.test")
+    o = login(c, "officer@kycbot.test")
     r = c.post(
         "/api/officer/applications/APP-SEED07/decision",
         headers=o,
@@ -222,7 +222,7 @@ def test_smart_checker_pure():
 
 
 def test_auth_invite_codes_rbac_and_suspend(c):
-    m, w = login(c, "manager@pannadesk.test"), login(c, "owner@pannadesk.test")
+    m, w = login(c, "manager@kycbot.test"), login(c, "owner@kycbot.test")
     assert c.post("/api/manager/invite-codes", headers=w, json={}).status_code == 403
     code = c.post(
         "/api/manager/invite-codes", headers=m, json={"branch": "North", "staff_level": "auditor"}
@@ -305,7 +305,7 @@ def test_email_otp_and_totp_toggle(tmp_path, capfd):
 
 
 def test_upload_validation_persistence_and_delete(c, tmp_path):
-    w = login(c, "owner@pannadesk.test")
+    w = login(c, "owner@kycbot.test")
     a = c.post("/api/applications", headers=w, json={"business_name": "Test Traders"}).json()["id"]
     up = lambda n, b, ct="": c.post(
         f"/api/applications/{a}/documents", headers=w, files={"file": (n, b, ct)}
@@ -337,7 +337,7 @@ def test_audit_chain_detects_tampering(c):
 
 
 def test_manager_toggles(c):
-    m, w = login(c, "manager@pannadesk.test"), login(c, "owner@pannadesk.test")
+    m, w = login(c, "manager@kycbot.test"), login(c, "owner@kycbot.test")
     assert (
         c.put("/api/manager/system", headers=m, json={"chat_enabled": False}).json()["chat_enabled"]
         is False
@@ -392,7 +392,7 @@ def test_decider_http_falls_back_to_sample(c):
 
 
 def test_snippet_forecast_safety_and_ai_mode(c):
-    o, m = login(c, "officer@pannadesk.test"), login(c, "manager@pannadesk.test")
+    o, m = login(c, "officer@kycbot.test"), login(c, "manager@kycbot.test")
     sn = c.get(
         "/api/officer/applications/APP-SEED07/snippet",
         headers=o,
@@ -405,7 +405,7 @@ def test_snippet_forecast_safety_and_ai_mode(c):
     assert sf["chain"]["ok"] and sf["history"]
     lst = c.get("/api/applications", headers=o).json()
     assert {a["id"]: a["verdict"] for a in lst}["APP-SEED03"] == "HARD_FAIL"
-    w = login(c, "owner@pannadesk.test")
+    w = login(c, "owner@kycbot.test")
     assert "verdict" not in c.get("/api/applications", headers=w).json()[0]
     assert c.put("/api/manager/system", headers=m, json={"ai_mode": "live"}).status_code == 409
     assert (

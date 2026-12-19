@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, FilePlus2, FileText, Trash2, UploadCloud } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, FilePlus2, FileText, Folder, Hourglass, Trash2, UploadCloud } from "lucide-react";
 import { api, errText, type App, type OwnerApp, type Session } from "./api";
 import { JOURNEY, fmtDate, fmtSize, ownerStage } from "./plain";
-import { Pill } from "./ui";
+import { Empty, Hero, Pill, Stat, Stepper } from "./ui";
 import Chat from "./Chat";
 
 const STEPS = ["Saved", "Reading", "Checked", "Ready"] as const;
@@ -27,30 +27,53 @@ function Start({ s, apps, err, onOpen, onCreated }: { s: Session; apps: App[] | 
     ev.preventDefault(); setE(""); setBusy(true);
     try { onCreated(await api.appCreate(s, name.trim(), journey)); } catch (x) { setE(errText(x)); } finally { setBusy(false); }
   }
+  const first = s.user.full_name.split(/\s+/)[0] || "there";
+  const total = apps?.length ?? 0, papers = (apps ?? []).reduce((n, a) => n + a.documents, 0);
+  const withBank = (apps ?? []).filter((a) => a.status === "in_review").length, decided = (apps ?? []).filter((a) => a.status === "decided").length;
+  const J = [
+    { id: "full_onboarding", tag: "Journey 1", t: "Full Business Onboarding", d: "Open a new relationship with the bank. Share your registration, licence, address and agreement papers." },
+    { id: "light_loan_review", tag: "Journey 2", t: "Light-Paperwork Loan Review", d: "A quick loan look for existing customers. Share only what is needed: a recent bill, a statement or a licence." },
+  ];
   return (
     <div className="stack">
+      <Hero eyebrow="Business Owner" title={`Welcome, ${first}.`} sub="Share your papers once. We read them fairly, tell you what is missing in plain words, and a real bank officer makes the decision." kind="peach" />
+      <div className="stat-row">
+        <Stat Icon={Folder} n={total} label="Business files" tone="blue" />
+        <Stat Icon={FileText} n={papers} label="Papers saved" tone="lilac" />
+        <Stat Icon={Hourglass} n={withBank} label="With the bank team" tone="sun" />
+        <Stat Icon={BadgeCheck} n={decided} label="Decision made" tone="mint" />
+      </div>
       <form className="card" onSubmit={create}>
         <h2>Start something new</h2>
-        <div className="seg" role="group" aria-label="What would you like to do">
-          <button type="button" aria-pressed={journey === "full_onboarding"} onClick={() => setJourney("full_onboarding")}>Full Business Onboarding</button>
-          <button type="button" aria-pressed={journey === "light_loan_review"} onClick={() => setJourney("light_loan_review")}>Light-Paperwork Loan Review</button>
+        <div className="jchoice" role="group" aria-label="What would you like to do">
+          {J.map((j) => (
+            <button type="button" key={j.id} className="jcard" aria-pressed={journey === j.id} onClick={() => setJourney(j.id)}>
+              <span className="jcheck"><Check size={15} aria-hidden="true" /></span>
+              <span className="jtag">{j.tag}</span><h3>{j.t}</h3><p>{j.d}</p>
+            </button>
+          ))}
         </div>
-        <p className="t2">{journey === "full_onboarding" ? "Open a new relationship with the bank. Share your registration, licence, address and agreement papers." : "A quick loan look. Share only what is needed: a recent bill, a statement or a licence."}</p>
-        <label htmlFor="bn">Business name</label>
-        <input id="bn" className="field" value={name} onChange={(x) => setName(x.target.value)} required />
+        <div className="row wrap" style={{ marginTop: 6 }}>
+          <div className="grow"><label htmlFor="bn">Business name</label><input id="bn" className="field" value={name} onChange={(x) => setName(x.target.value)} required /></div>
+          <button className="btn primary" disabled={busy || !name.trim()}><FilePlus2 size={16} aria-hidden="true" /> {busy ? "Starting…" : "Start"}</button>
+        </div>
         <div className="err" role="alert">{e}</div>
-        <button className="btn primary" disabled={busy || !name.trim()}><FilePlus2 size={16} aria-hidden="true" /> {busy ? "Starting…" : "Start"}</button>
       </form>
       <section className="card">
         <h2>My Business Files</h2>
         <div className="err" role="alert">{err}</div>
-        {apps === null ? <p className="t2">Loading…</p> : apps.length === 0 ? <p className="t2">Nothing here yet. Start above and your files will stay saved.</p> : (
-          <div className="tscroll"><table>
-            <thead><tr><th>Business</th><th>What for</th><th>Files</th><th>Progress</th><th>Started</th><th /></tr></thead>
-            <tbody>{apps.map((a) => (
-              <tr key={a.id}><td><b>{a.business_name}</b></td><td>{JOURNEY[a.journey_type] ?? a.journey_type}</td><td>{a.documents}</td><td><Pill p={ownerStage(a)} /></td><td>{fmtDate(a.created_at)}</td>
-                <td><button className="btn sm" onClick={() => onOpen(a.id)}>Open</button></td></tr>
-            ))}</tbody></table></div>
+        {apps === null ? <p className="t2">Loading…</p> : apps.length === 0 ? <Empty title="Nothing here yet">Start above and your files will stay saved.</Empty> : (
+          <div className="case-grid">{apps.map((a) => {
+            const at = a.status === "decided" ? 4 : a.status === "in_review" ? 3 : a.documents ? 1 : 0;
+            return (
+              <article key={a.id} className="case-card">
+                <header><div><span className="case-id">{JOURNEY[a.journey_type] ?? a.journey_type}</span><h3>{a.business_name}</h3></div><Pill p={ownerStage(a)} /></header>
+                <Stepper at={at} labels={["Started", "Saved", "Checked", "Bank team"]} />
+                <div className="case-meta"><span>{a.documents} paper{a.documents === 1 ? "" : "s"} saved</span><span>Started {fmtDate(a.created_at)}</span></div>
+                <footer><span /><button className="btn sm primary" onClick={() => onOpen(a.id)}>Open <ArrowRight size={14} aria-hidden="true" /></button></footer>
+              </article>
+            );
+          })}</div>
         )}
       </section>
     </div>
@@ -132,7 +155,7 @@ function Detail({ s, id, offline, onBack }: { s: Session; id: string; offline: b
         <h2>My Saved Files</h2>
         {d.documents.length === 0 ? <p className="t2">No files saved yet.</p> : (
           <ul className="files">{d.documents.map((f) => (
-            <li key={f.id}><FileText size={18} aria-hidden="true" /><span><b>{f.original_filename}</b><br /><small className="t3">{fmtSize(f.size_bytes)} · saved {fmtDate(f.created_at)}</small></span>
+            <li key={f.id} className="file-chip"><span className="file-ico"><FileText size={18} aria-hidden="true" /></span><span><b>{f.original_filename}</b><br /><small className="t3">{fmtSize(f.size_bytes)} · saved {fmtDate(f.created_at)}</small></span>
               <button className="btn sm danger" aria-label={`Delete ${f.original_filename}`} onClick={() => { if (confirm(`Delete ${f.original_filename}? This cannot be undone.`)) remove(f.id); }}><Trash2 size={14} aria-hidden="true" /> Delete</button></li>
           ))}</ul>
         )}

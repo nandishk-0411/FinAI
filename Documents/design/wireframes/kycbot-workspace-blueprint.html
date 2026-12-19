@@ -3,27 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PannaDesk Blueprint (interactive wireframes)</title>
+<title>KYCBOT Blueprint (interactive wireframes)</title>
 <style>
 :root{--navy:#0B172A;--navy2:#12233F;--blue:#2563EB;--slate:#EDF2F7;--line:#D9E2EC;--t2:#44546A;--ok:#DCFCE7;--okf:#14532D;--look:#FEF3C7;--lookf:#7C4A03;--bad:#FFE4E6;--badf:#9F1239;--blur:#E0E7FF;--blurf:#312E81}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif;background:var(--slate);color:var(--navy)}
-header{background:var(--navy);color:#fff;padding:14px 24px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;position:sticky;top:0;z-index:5}
+body{margin:0;font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif;background:#F7F5FF;color:#1E2A52}
+header{background:linear-gradient(90deg,#FFE8D6,#EDE9FE 45%,#DBEAFE);color:#1E2A52;border-bottom:2px solid var(--navy);padding:14px 24px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;position:sticky;top:0;z-index:5}
 header h1{font-size:18px;margin:0}
-header p{margin:0;color:#9FB1CB;font-size:12px}
+header p{margin:0;color:#5B6A94;font-size:12px}
 nav{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
-nav button{border:1px solid #1B3358;background:var(--navy2);color:#CBD5E1;padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit;font-size:13px}
+nav button{border:2px solid var(--navy);background:#fff;color:#1E2A52;padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit;font-size:13px}
 nav button[aria-selected=true]{background:var(--blue);border-color:var(--blue);color:#fff}
-nav .zone{color:#7FB0FF;font-size:11px;letter-spacing:.1em;text-transform:uppercase;align-self:center;padding:0 4px}
+nav .zone{color:#3F5FD9;font-size:11px;letter-spacing:.1em;text-transform:uppercase;align-self:center;padding:0 4px}
 main{max-width:1180px;margin:0 auto;padding:22px}
 section[hidden]{display:none}
 h2{margin:0 0 4px;font-size:20px}
 .lead{color:var(--t2);margin:0 0 16px}
 .frame{border:2px solid var(--navy);border-radius:12px;background:#fff;overflow:hidden}
-.frame.dark{background:var(--navy);color:#fff;border-color:#000}
+.frame.dark{background:linear-gradient(160deg,#FFE8D6,#EDE9FE 55%,#DBEAFE);color:#1E2A52;border-color:var(--navy)}
 .app{display:grid;grid-template-columns:190px 1fr;min-height:430px}
-.side{background:var(--navy);color:#B6C4D8;padding:14px 10px;font-size:13px}
-.side b{display:block;color:#fff;margin-bottom:12px}
+.side{background:#EDE9FE;border-right:2px solid var(--navy);color:#3E4C78;padding:14px 10px;font-size:13px}
+.side b{display:block;color:#1E2A52;margin-bottom:12px}
 .side div{padding:7px 10px;border-radius:8px}.side .on{background:var(--blue);color:#fff}
 .pane{background:var(--slate);padding:14px;display:grid;gap:10px;align-content:start}
 .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px}
@@ -37,11 +37,11 @@ h2{margin:0 0 4px;font-size:20px}
 .tabs span{padding:7px 12px;font-weight:700;color:#66768C;font-size:12.5px;border-bottom:3px solid transparent}.tabs .on{color:var(--blue);border-color:var(--blue)}
 table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:left;font-size:11px;text-transform:uppercase;color:#66768C;padding:8px}td{padding:8px;border-top:1px solid #EEF2F7}
 .slides{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-.slide{background:linear-gradient(160deg,#12233F,#0B172A);color:#fff;border-radius:12px;padding:14px;min-height:170px;border:1px solid #1B3358;position:relative}
-.slide i{position:absolute;top:8px;right:10px;font-style:normal;color:#7FB0FF;font-weight:800;font-size:12px}
-.slide small{color:#7FB0FF;text-transform:uppercase;letter-spacing:.1em;font-size:11px}
-.slide h3{margin:4px 0 6px;font-size:14px;line-height:1.25}.slide p{margin:0;color:#B9C8DE;font-size:12px}
-.stack3d{display:flex;gap:-10px;margin-top:8px;perspective:600px}.stack3d u{display:block;width:38px;height:50px;border:1px solid #7FB0FF;background:rgba(220,232,255,.15);border-radius:4px;transform:rotateY(-25deg);margin-right:-14px}
+.slide{background:linear-gradient(160deg,#fff,#EEF2FF);color:#1E2A52;border-radius:12px;padding:14px;min-height:170px;border:2px solid #C9D3F5;position:relative}
+.slide i{position:absolute;top:8px;right:10px;font-style:normal;color:#3F5FD9;font-weight:800;font-size:12px}
+.slide small{color:#3F5FD9;text-transform:uppercase;letter-spacing:.1em;font-size:11px}
+.slide h3{margin:4px 0 6px;font-size:14px;line-height:1.25}.slide p{margin:0;color:#4A5880;font-size:12px}
+.stack3d{display:flex;gap:-10px;margin-top:8px;perspective:600px}.stack3d u{display:block;width:38px;height:50px;border:1px solid #6C85F0;background:rgba(255,255,255,.7);border-radius:4px;transform:rotateY(-25deg);margin-right:-14px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .note{font-size:12px;color:var(--t2);background:#F3F8FF;border:1px dashed var(--blue);border-radius:8px;padding:8px 10px}
 .legend{margin-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
@@ -54,7 +54,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:left;fo
 </head>
 <body>
 <header>
-  <div><h1>PannaDesk Blueprint</h1><p>Interactive wireframes. Synthetic data only. Mirrors the built app in <code>web/</code>.</p></div>
+  <div><h1>KYCBOT Blueprint</h1><p>Interactive wireframes. Synthetic data only. Mirrors the built app in <code>web/</code>.</p></div>
   <nav role="tablist" aria-label="Screens" id="nav"></nav>
 </header>
 <main id="main">
@@ -79,7 +79,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:left;fo
   <h2>Sign In, Create Account, two-step prompts</h2>
   <p class="lead">Left: brand panel (navy). Right: card. Owner sign-up is public; officer sign-up needs an Invite Code from a manager.</p>
   <div class="frame"><div class="grid2" style="min-height:360px;padding:12px;gap:12px">
-    <div style="background:var(--navy);color:#fff;padding:26px"><b>PannaDesk</b><h3 style="font-size:22px;margin:30px 0 14px">Every small business has a story.</h3><p style="color:#B9C8DE">Every note points back to the paper it came from.</p></div>
+    <div style="background:var(--navy);color:#fff;padding:26px"><b>KYCBOT</b><h3 style="font-size:22px;margin:30px 0 14px">Every small business has a story.</h3><p style="color:#B9C8DE">Every note points back to the paper it came from.</p></div>
     <div style="background:var(--slate);padding:22px"><div class="card"><div class="tabs"><span class="on">Sign In</span><span>Create Account</span></div>
       <p>Business Owner | Bank Officer</p><p>Full name, Email, Password (strength meter), Business name / Branch, Officer invite code</p><p class="btn">Create Account</p>
       <div class="note">Step 2 when enabled: <b>6-digit email code</b> (resend) or <b>authenticator code</b>.</div></div></div>
@@ -89,7 +89,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:left;fo
 <section data-tab="Profile & Security" data-zone="Zone 2" hidden>
   <h2>My Profile &amp; Security (all three roles)</h2>
   <p class="lead">Edit name, organisation, phone. Change password. Authenticator 2FA with QR and verify code. Saved file count. Sign Out.</p>
-  <div class="frame"><div class="app"><div class="side"><b>PannaDesk</b><div>Home</div><div class="on">My Profile</div><div>Security</div></div>
+  <div class="frame"><div class="app"><div class="side"><b>KYCBOT</b><div>Home</div><div class="on">My Profile</div><div>Security</div></div>
   <div class="pane"><div class="grid2"><div class="card"><h3>Your account</h3>Name, email, role, member since, <b>Saved files: 3</b>, Two-step: <span class="pill ok">On</span><p><span class="btn o">Sign Out</span></p></div>
   <div class="card"><h3>Authenticator app</h3><div style="width:90px;height:90px;border:2px solid var(--navy);background:repeating-conic-gradient(var(--navy) 0 25%,#fff 0 50%) 0 0/16px 16px"></div><p>6-digit code <span class="btn">Turn on</span></p></div></div></div></div></div>
 </section>
@@ -97,7 +97,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:left;fo
 <section data-tab="Owner Portal" data-zone="Zone 2" hidden>
   <h2>Business Owner Portal</h2>
   <p class="lead">Ice Slate canvas, white cards, navy sidebar. No scores, no internal labels.</p>
-  <div class="frame"><div class="app"><div class="side"><b>PannaDesk</b><div class="on">My Business Files</div><div>My Profile</div><div>Security</div></div>
+  <div class="frame"><div class="app"><div class="side"><b>KYCBOT</b><div class="on">My Business Files</div><div>My Profile</div><div>Security</div></div>
   <div class="pane">
     <div class="card"><h3>Start something new</h3><div class="row"><span class="btn">Full Business Onboarding</span><span class="btn o">Light-Paperwork Loan Review</span></div></div>
     <div class="grid2">
@@ -111,7 +111,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:left;fo
 
 <section data-tab="Officer: Inbox & Paper" data-zone="Zone 2" hidden>
   <h2>Bank Officer Workbench: Inbox and Paper Review (the Reader)</h2>
-  <div class="frame"><div class="app"><div class="side"><b>PannaDesk</b><div class="on">Inbox</div><div>My Profile</div><div>Security</div></div>
+  <div class="frame"><div class="app"><div class="side"><b>KYCBOT</b><div class="on">Inbox</div><div>My Profile</div><div>Security</div></div>
   <div class="pane">
     <div class="card"><h3>Inbox (filter: search, journey, status)</h3><table><tr><th>File</th><th>Business</th><th>Journey</th><th>Status</th><th>Branch</th></tr>
       <tr><td>APP-SEED01</td><td>Sample Textiles</td><td>Full Onboarding</td><td><span class="pill ok">Checks Out</span></td><td>Lakeshore</td></tr>
@@ -162,7 +162,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:left;fo
 
 <section data-tab="Manager Console" data-zone="Zone 2" hidden>
   <h2>Manager Console (ERP-style)</h2>
-  <div class="frame"><div class="app"><div class="side"><b>PannaDesk</b><div class="on">Manager Console</div><div>My Profile</div><div>Security</div></div>
+  <div class="frame"><div class="app"><div class="side"><b>KYCBOT</b><div class="on">Manager Console</div><div>My Profile</div><div>Security</div></div>
   <div class="pane"><div class="card"><div class="tabs"><span class="on">Officer Login Codes</span><span>Staff</span><span>Assign Files</span><span>System &amp; AI</span><span>Oversight Log</span></div>
     <p>Branch + access level (Junior Reviewer / Credit Officer / Auditor) + expiry → <span class="btn">Generate code</span></p>
     <table><tr><th>Code</th><th>Branch</th><th>Access</th><th>Expires</th><th>State</th></tr><tr><td>PD-D5B0…</td><td>Ahmedabad Main</td><td>Junior Reviewer</td><td>7 days</td><td><span class="pill ok">Active</span> Copy | Revoke</td></tr></table></div>
@@ -170,6 +170,17 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:left;fo
   </div></div></div>
 </section>
 
+<section data-tab="Workspace Shell" data-zone="Zone 2" hidden>
+  <h2>Workspace shell (all signed-in roles)</h2><p class="lead">A desktop-style shell: tool rails on both sides, the active tool in a centred window with a tab bar, a status bar below. Soft pastel mesh background, hard offset shadows, 3D tilt on the window and drifting 3D pages in the gutters.</p>
+  <div class="frame" style="padding:0"><div style="background:linear-gradient(90deg,#FFE8D6,#EDE9FE 45%,#DBEAFE);border-bottom:2px solid #0B172A;padding:10px 16px;display:flex;gap:14px;align-items:center"><b>KYCBOT</b><span style="color:#5B6A94">/ workspace</span><span style="margin-left:auto" class="pill idle">Bank Officer</span><span class="pill ok">Avatar menu</span></div>
+  <div style="display:grid;grid-template-columns:92px 1fr 92px;min-height:360px;background:#F7F5FF">
+   <div style="padding:14px 8px;display:grid;gap:10px;align-content:start;justify-items:center;text-align:center;font-size:12px"><span class="btn">Inbox</span><span class="btn o">Profile</span><span class="btn o">Security</span><span class="btn o">Sign Out</span></div>
+   <div style="padding:14px 6px"><div style="border:2px solid #0B172A;border-radius:12px;background:#fff;box-shadow:10px 10px 0 #2563EB;height:100%"><div class="tabs" style="border-bottom:2px solid #0B172A"><span class="on">Inbox</span></div><div style="padding:14px"><div class="card">Active tool: Inbox, case tabs, manager console, owner files...</div><p class="note">Window tilts a few degrees toward the pointer (off for touch and reduced motion).</p></div></div></div>
+   <div style="padding:14px 8px;display:grid;gap:10px;align-content:start;justify-items:center;text-align:center;font-size:12px"><span class="btn o">Quick Guide</span><span class="btn o">Privacy</span><span class="btn o">Demo Data</span><span class="btn o">Help</span></div>
+  </div>
+  <div style="background:linear-gradient(90deg,#DBEAFE,#EDE9FE,#FFE8D6);border-top:2px solid #0B172A;padding:6px 16px;font:600 12px ui-monospace,Consolas,monospace;display:flex;justify-content:space-between"><span>~/inbox</span><span>Demo workspace: made-up documents only</span></div></div>
+  <p class="note" style="margin-top:12px">Under 800px the left rail becomes a bottom bar and the right rail moves into the window's Quick Guide button. Name: KYCBOT (ADR-0018).</p>
+</section>
 <section data-tab="Architecture" data-zone="Blueprint" hidden>
   <h2>How the pieces fit</h2>
   <div class="card"><div class="flow"><span>Owner upload (private vault)</span><b>→</b><span class="ai">Reader (AI) + Privacy Shield</span><b>→</b><span class="no">Smart Checker (no AI)</span><b>→</b><span class="ai">Investigator</span><b>→</b><span class="ai">Case Partner (pgvector RAG)</span><b>→</b><span class="ai">Reply Assistant</span><b>→</b><span>Officer decides</span></div>

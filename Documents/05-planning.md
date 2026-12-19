@@ -17,7 +17,7 @@
 | S4 | Agent 3 brief, screens 3-4, human gate, audit log |
 | S5 | Pilot dry run on synthetic packets; fixes |
 
-## Status (PannaDesk)
+## Status (KYCBOT)
 Backend upgrade, front door, three role workspaces and a Vercel preview are done on `feat/ocr-agents-2-3-api`. Next: live Supabase run, real decision-engine endpoints, officer and owner interviews, PR to `main` after the preview is approved.
 
 ## Git workflow

@@ -210,7 +210,7 @@ def create_app(
         except StorageError:
             return None
 
-    # -- PannaDesk (applications, agents, chat, manager console) ---------------------------
+    # -- KYCBOT (applications, agents, chat, manager console) ---------------------------
     from finai.agents.decision import make_decider
     from finai.api import pd
     from finai.applications import ApplicationService

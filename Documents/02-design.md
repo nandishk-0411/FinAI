@@ -1,6 +1,8 @@
-# 02 Design: PannaDesk (implemented)
+# 02 Design: KYCBOT (implemented)
 
-Source of truth for the web UI in `web/`. Supersedes Glass Iris (ADR-0009). Interactive wireframes: [pannadesk-blueprint.html](design/wireframes/pannadesk-blueprint.html). Tokens: [DESIGN_SYSTEM.md](design/DESIGN_SYSTEM.md).
+Source of truth for the web UI in `web/`. Supersedes Glass Iris (ADR-0009). Interactive wireframes: [kycbot-blueprint.html](design/wireframes/kycbot-blueprint.html). Tokens: [DESIGN_SYSTEM.md](design/DESIGN_SYSTEM.md).
+
+> **Update (ADR-0018):** the product is **KYCBOT**, and the UI is now light: a soft pastel mesh (peach `#FFE8D6`, lavender `#EDE9FE`, sky `#DBEAFE`, mint `#E6F7EC`) over `#F7F5FF`, ink `#1E2A52`, royal blue `#2563EB`. No dark pages. The signed-in workspace is a desktop-style shell: icon rails left and right, the active tool in a centred window (tab bar, hard offset shadow, pointer tilt), status bar below. Every front-door slide has a turning CSS 3D object (`.prop`), plus the WebGL hero. Where older text below says dark navy, this note wins.
 
 ## Two zones
 **Zone 1, the Front Door**: dark Deep Navy `#0B172A`, Royal Blue `#2563EB`, white type, Plus Jakarta Sans headings and Inter body. Eight scroll slides with Lenis smooth scroll, GSAP ScrollTrigger reveals and subtle cursor tilt. Slide 1 is one slowly spinning stack of translucent pages in a privacy-shield frame (Three.js, lazy loaded; CSS 3D fallback without WebGL; drag or hover to turn). A sticky Sign In sits top right.

@@ -3,7 +3,7 @@
 Repositories take a `Database` and write portable SQL with `?` placeholders; booleans and JSON
 are always passed as parameters. `PgDatabase` rewrites `?` to `%s` and normalises rows (datetimes
 to ISO strings, JSON to text) so the same repository code runs on both. The Postgres schema is
-`supabase/migrations/0001_pannadesk_schema.sql`; SQLite creates its schema below at start-up.
+`supabase/migrations/0001_kycbot_schema.sql`; SQLite creates its schema below at start-up.
 """
 
 import json

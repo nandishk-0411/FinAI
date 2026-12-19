@@ -9,7 +9,7 @@ import Manager from "./Manager";
 import Profile from "./Profile";
 
 const FrontDoor = lazy(() => import("./FrontDoor"));
-const KEY = "pannadesk.token";
+const KEY = "kycbot.token";
 
 export default function App() {
   const online = useOnline();
@@ -24,12 +24,12 @@ export default function App() {
   useEffect(() => {
     if (token && !user) api.profile({ token }).then(setUser).catch((x) => { if (x?.status === 401) signOut(); });
   }, [token, user, signOut]);
-  useEffect(() => { window.addEventListener("pannadesk:expired", signOut); return () => window.removeEventListener("pannadesk:expired", signOut); }, [signOut]);
+  useEffect(() => { window.addEventListener("kycbot:expired", signOut); return () => window.removeEventListener("kycbot:expired", signOut); }, [signOut]);
 
   const offline = online === false;
   if (!token) {
     if (auth) return <Auth mode={auth.mode} role={auth.role} onIn={signIn} onBack={() => setAuth(null)} offline={offline} />;
-    return <Suspense fallback={<div className="boot" role="status">Opening PannaDesk…</div>}><FrontDoor go={(mode, role) => setAuth({ mode, role })} /></Suspense>;
+    return <Suspense fallback={<div className="boot" role="status">Opening KYCBOT…</div>}><FrontDoor go={(mode, role) => setAuth({ mode, role })} /></Suspense>;
   }
   if (!user) return <div className="boot" role="status">Loading your account…</div>;
   const s: Session = { token, user };

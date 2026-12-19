@@ -1,4 +1,4 @@
-"""PannaDesk routes: applications, uploads, chat, officer workbench, manager console."""
+"""KYCBOT routes: applications, uploads, chat, officer workbench, manager console."""
 
 from typing import Annotated, Literal
 

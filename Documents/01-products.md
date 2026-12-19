@@ -4,7 +4,7 @@
 Indian banks and NBFCs that serve small businesses (MSMEs), and the shop owners who apply to them. First pilots: urban co-operative banks and NBFCs (see root README).
 
 ## Product category
-B2B RegTech: **PannaDesk, a fair paper-review desk for small-business onboarding and loan pre-checks.** It assists the officer; it never approves anything itself.
+B2B RegTech: **KYCBOT, a fair paper-review desk for small-business onboarding and loan pre-checks.** It assists the officer; it never approves anything itself.
 
 ## Users
 | Role | What they do |
@@ -41,4 +41,4 @@ Video KYC, AML/sanctions, core-banking integration, CKYCR upload, autonomous app
 - [ ] Write pilot success metrics (time per file, mismatches caught)
 - [ ] Define per-institution rule differences (NBFC, co-op bank)
 - [ ] Define wording rules ("No Mismatch Found for named checks", never "verified")
-- [x] Rebrand to PannaDesk and plain-English copy (ADR-0014)
+- [x] Rebrand to KYCBOT and plain-English copy (ADR-0014)

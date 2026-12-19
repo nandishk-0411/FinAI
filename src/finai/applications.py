@@ -87,12 +87,16 @@ class ApplicationService:
     @property
     def decider(self):
         """The Live decider only when a manager switched to Live AND a backend is configured."""
-        live = self.setting("ai_mode", "sample") == "live" and self.live_decider.name != "sample"
+        live = self.ai_mode() == "live" and self.live_decider.name != "sample"
         return self.live_decider if live else self.sample_decider
+
+    def ai_mode(self) -> str:
+        """Manager's choice; before they choose, Live is the default when a backend is configured."""
+        return self.setting("ai_mode", "live" if self.live_decider.name != "sample" else "sample")
 
     def flags(self) -> dict:
         return {
-            "ai_mode": self.setting("ai_mode", "sample"),
+            "ai_mode": self.ai_mode(),
             "live_available": self.live_decider.name != "sample",
             "chat_enabled": self.setting("chat_enabled", "on") == "on",
         }

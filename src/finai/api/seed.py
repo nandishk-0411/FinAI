@@ -69,9 +69,9 @@ def seed_demo(cfg, auth, svc) -> dict:
     users = auth.users
     made = {}
     for email, name, role, level in (
-        ("manager@pannadesk.test", "Demo Manager", "manager", None),
-        ("officer@pannadesk.test", "Demo Credit Officer", "officer", "credit_officer"),
-        ("owner@pannadesk.test", "Demo Owner", "owner", None),
+        ("manager@kycbot.test", "Demo Manager", "manager", None),
+        ("officer@kycbot.test", "Demo Credit Officer", "officer", "credit_officer"),
+        ("owner@kycbot.test", "Demo Owner", "owner", None),
     ):
         u = users.by_email(email)
         if u is None:

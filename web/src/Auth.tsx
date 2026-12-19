@@ -43,8 +43,8 @@ export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Prop
 
   return (
     <div className="auth">
-      <section className="auth-brand" aria-label="About PannaDesk">
-        <div className="brand" style={{ padding: 0 }}><span className="logo">PD</span><span>PannaDesk<small>Fair reviews for real paper</small></span></div>
+      <section className="auth-brand" aria-label="About KYCBOT">
+        <div className="brand" style={{ padding: 0 }}><span className="logo">KB</span><span>KYCBOT<small>Fair reviews for real paper</small></span></div>
         <h1>Every small business has a story.</h1>
         <ul>
           <li><FileCheck2 size={18} aria-hidden="true" />Every note points back to the paper it came from.</li>

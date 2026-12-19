@@ -1,4 +1,4 @@
--- PannaDesk schema. Apply to a Supabase project (SQL editor, `supabase db push`, or the MCP plugin).
+-- KYCBOT schema. Apply to a Supabase project (SQL editor, `supabase db push`, or the MCP plugin).
 -- All tables have RLS enabled and NO policies: the browser (anon/authenticated keys) can read
 -- nothing. Only the server, using the service-role key / direct DB connection, touches them.
 create extension if not exists vector;

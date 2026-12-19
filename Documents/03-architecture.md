@@ -1,6 +1,6 @@
-# 03 Architecture: PannaDesk
+# 03 Architecture: KYCBOT
 
-## PannaDesk today (ADR-0014 to 0017)
+## KYCBOT today (ADR-0014 to 0017)
 ```
 web/ (React SPA)  --/api, Bearer JWT-->  FastAPI (src/finai/api: app.py + pd.py)
    Zone 1 front door                      |- auth: Argon2id, JWT, email OTP, TOTP, invite codes, roles

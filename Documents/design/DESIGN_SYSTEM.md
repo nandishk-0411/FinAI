@@ -1,6 +1,8 @@
-# PannaDesk Design System
+# KYCBOT Design System
 
-Current tokens for `web/src/index.css` and `door.css`. Behaviour and screens: [../02-design.md](../02-design.md). Wireframes: [wireframes/pannadesk-blueprint.html](wireframes/pannadesk-blueprint.html). (The older KYCBOT light palette and Glass Iris are retired.)
+Current tokens for `web/src/index.css` and `door.css`. Behaviour and screens: [../02-design.md](../02-design.md). Wireframes: [wireframes/kycbot-blueprint.html](wireframes/kycbot-blueprint.html). (The older KYCBOT light palette and Glass Iris are retired.)
+
+> **Update (ADR-0018):** the product is **KYCBOT**, and the UI is now light: a soft pastel mesh (peach `#FFE8D6`, lavender `#EDE9FE`, sky `#DBEAFE`, mint `#E6F7EC`) over `#F7F5FF`, ink `#1E2A52`, royal blue `#2563EB`. No dark pages. The signed-in workspace is a desktop-style shell: icon rails left and right, the active tool in a centred window (tab bar, hard offset shadow, pointer tilt), status bar below. Every front-door slide has a turning CSS 3D object (`.prop`), plus the WebGL hero. Where older text below says dark navy, this note wins.
 
 ## Colour
 | Token | Hex | Use |

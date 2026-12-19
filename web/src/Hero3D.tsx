@@ -22,20 +22,20 @@ function Scene({ still }: { still: boolean }) {
           <group key={i} position={[i * 0.04 - 0.08, i * 0.03, -0.3 + i * 0.16]} rotation={[0, 0, (i - 2) * 0.035]}>
             <mesh>
               <boxGeometry args={[1.5, 2, 0.015]} />
-              <meshStandardMaterial color="#DCE8FF" transparent opacity={0.2 + i * 0.03} roughness={0.35} metalness={0.1} />
-              <Edges color="#7FB0FF" />
+              <meshStandardMaterial color="#FFFFFF" emissive="#FFFFFF" emissiveIntensity={0.55} transparent opacity={0.55 + i * 0.1} roughness={0.35} metalness={0.05} />
+              <Edges color="#6C85F0" />
             </mesh>
             {[0.6, 0.3, 0, -0.3, -0.6].map((y, k) => (
               <mesh key={k} position={[-0.1 + (k === 4 ? -0.2 : 0), y, 0.012]}>
                 <boxGeometry args={[k === 4 ? 0.7 : 1.05, 0.06, 0.004]} />
-                <meshBasicMaterial color={k === 1 ? "#2563EB" : "#BBD0F5"} transparent opacity={0.8} />
+                <meshBasicMaterial color={k === 1 ? "#2563EB" : "#C7D2FE"} transparent opacity={0.8} />
               </mesh>
             ))}
           </group>
         ))}
         <mesh geometry={shield} position={[0, 0.1, 0.45]} scale={1.15}>
-          <meshStandardMaterial color="#2563EB" transparent opacity={0.07} />
-          <Edges color="#3B82F6" />
+          <meshStandardMaterial color="#7C9BFF" transparent opacity={0.14} />
+          <Edges color="#4F6BED" />
         </mesh>
       </group>
     </PresentationControls>
@@ -46,7 +46,7 @@ export default function Hero3D({ still }: { still: boolean }) {
   return (
     <Canvas camera={{ position: [0, 0, 8.4], fov: 38 }} dpr={[1, 1.6]} gl={{ antialias: true, alpha: true }} frameloop={still ? "demand" : "always"}>
       <ambientLight intensity={1.1} />
-      <directionalLight position={[3, 4, 5]} intensity={1.6} color="#BFD6FF" />
+      <directionalLight position={[3, 4, 5]} intensity={1.6} color="#FFFFFF" />
       <pointLight position={[-3, -2, 3]} intensity={6} color="#2563EB" />
       <Scene still={still} />
     </Canvas>

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, EyeOff, RefreshCw, ShieldAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, Eye, EyeOff, Inbox as InboxIcon, RefreshCw, ShieldAlert } from "lucide-react";
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, errText, type App, type Forecast, type OfficerApp, type RDoc, type RField, type Session, type Snippet } from "./api";
 import { CHECK_NAME, JOURNEY, checkPill, fmtDate, money, pillFor } from "./plain";
-import { Drawer, Pill } from "./ui";
+import { Drawer, Empty, Hero, Pill, Stat } from "./ui";
 import Chat from "./Chat";
 import { UNREAD, clean, pretty } from "./text";
 import { Decision, Partner, Safety, Story } from "./OfficerMore";
@@ -27,31 +27,40 @@ function Inbox({ apps, err, onOpen }: { apps: App[] | null; err: string; onOpen:
   const [q, setQ] = useState("");
   const [journey, setJourney] = useState("");
   const [status, setStatus] = useState("");
+  const tone = (a: App) => pillFor(a.verdict, a.unreadable).label;
+  const count = (l: string) => (apps ?? []).filter((a) => tone(a) === l).length;
   const list = useMemo(
     () => (apps ?? []).filter((a) =>
       (!q || (a.business_name + a.id).toLowerCase().includes(q.toLowerCase())) && (!journey || a.journey_type === journey) &&
-      (!status || pillFor(a.verdict, a.unreadable).label === status)),
+      (!status || tone(a) === status))
+      .sort((x, y) => ["Blocked — Fix Needed", "Blurry — Needs New Photo", "Worth a Look", "Checks Out", "Not checked yet"].indexOf(tone(x)) - ["Blocked — Fix Needed", "Blurry — Needs New Photo", "Worth a Look", "Checks Out", "Not checked yet"].indexOf(tone(y))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [apps, q, journey, status],
   );
+  const pick = (l: string) => setStatus(status === l ? "" : l);
   return (
     <div className="stack">
+      <Hero eyebrow="Bank Officer" title="Your desk today" sub="Every case shows what was read, what the numbers say and what is worth a question. You decide. Software never does." kind="blue" />
+      <div className="stat-row">
+        <Stat Icon={InboxIcon} n={apps?.length ?? 0} label="Files in your inbox" tone="blue" onClick={() => setStatus("")} />
+        <Stat Icon={ShieldAlert} n={count("Blocked — Fix Needed")} label="Blocked, fix needed" tone="rose" onClick={() => pick("Blocked — Fix Needed")} active={status === "Blocked — Fix Needed"} />
+        <Stat Icon={Eye} n={count("Worth a Look")} label="Worth a look" tone="sun" onClick={() => pick("Worth a Look")} active={status === "Worth a Look"} />
+        <Stat Icon={BadgeCheck} n={count("Checks Out")} label="Checks out" tone="mint" onClick={() => pick("Checks Out")} active={status === "Checks Out"} />
+      </div>
       <section className="card">
         <div className="row wrap">
           <div className="grow"><label htmlFor="sq">Search</label><input id="sq" className="field" placeholder="Business name or file number" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <div><label htmlFor="sj">Journey</label><select id="sj" className="field" value={journey} onChange={(e) => setJourney(e.target.value)}><option value="">All journeys</option>{Object.entries(JOURNEY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-          <div><label htmlFor="ss">Status</label><select id="ss" className="field" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any status</option>{["Checks Out", "Worth a Look", "Blocked — Fix Needed", "Blurry — Needs New Photo", "Not checked yet"].map((x) => <option key={x}>{x}</option>)}</select></div>
         </div>
-      </section>
-      <section className="card">
-        <h2>Inbox {apps && <span className="t3" style={{ fontWeight: 500 }}>· {list.length} of {apps.length}</span>}</h2>
         <div className="err" role="alert">{err}</div>
-        {apps === null ? <p className="t2">Loading…</p> : list.length === 0 ? <p className="t2">Nothing matches. Clear a filter to see more.</p> : (
-          <div className="tscroll"><table>
-            <thead><tr><th>File</th><th>Business</th><th>Journey</th><th>Status</th><th>Branch</th><th>Updated</th><th /></tr></thead>
-            <tbody>{list.map((a) => (
-              <tr key={a.id}><td className="num">{a.id}</td><td><b>{a.business_name}</b><br /><small className="t3">{a.documents} document{a.documents === 1 ? "" : "s"}</small></td>
-                <td>{JOURNEY[a.journey_type] ?? a.journey_type}</td><td><Pill p={pillFor(a.verdict, a.unreadable)} /></td><td>{a.assigned_branch ?? <span className="t3">Not assigned</span>}</td>
-                <td>{fmtDate(a.updated_at)}</td><td><button className="btn sm primary" onClick={() => onOpen(a.id)}>Open</button></td></tr>))}</tbody></table></div>
+        <h2 style={{ marginTop: 14 }}>Cases {apps && <span className="t3" style={{ fontWeight: 500 }}>· {list.length} of {apps.length}</span>}</h2>
+        {apps === null ? <p className="t2">Loading…</p> : list.length === 0 ? <Empty title="Nothing matches">Clear a filter to see more cases.</Empty> : (
+          <div className="case-grid">{list.map((a) => (
+            <article key={a.id} className="case-card">
+              <header><div><span className="case-id">{a.id}</span><h3>{a.business_name}</h3></div><Pill p={pillFor(a.verdict, a.unreadable)} /></header>
+              <div className="case-meta"><span>{JOURNEY[a.journey_type] ?? a.journey_type}</span><span>{a.documents} document{a.documents === 1 ? "" : "s"}</span><span>{a.assigned_branch ?? "Not assigned"}</span></div>
+              <footer><small className="t3">Updated {fmtDate(a.updated_at)}</small><button className="btn sm primary" onClick={() => onOpen(a.id)}>Open case <ArrowRight size={14} aria-hidden="true" /></button></footer>
+            </article>))}</div>
         )}
       </section>
     </div>

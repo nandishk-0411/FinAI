@@ -17,10 +17,10 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 export class OfflineError extends Error {
-  constructor() { super("PannaDesk cannot be reached right now."); }
+  constructor() { super("KYCBOT cannot be reached right now."); }
 }
 export const errText = (x: unknown) =>
-  x instanceof OfflineError ? "PannaDesk cannot be reached. Please try again in a moment."
+  x instanceof OfflineError ? "KYCBOT cannot be reached. Please try again in a moment."
     : x instanceof ApiError ? x.message : "Something went wrong. Please try again.";
 
 function detail(d: unknown): string {
@@ -36,7 +36,7 @@ async function raw(path: string, s: Pick<Session, "token"> | null, init: Request
   if (!r.ok) {
     let msg = r.statusText || `Error ${r.status}`;
     try { msg = detail((await r.json()).detail); } catch { /* non-JSON error body */ }
-    if (r.status === 401 && s) window.dispatchEvent(new Event("pannadesk:expired"));
+    if (r.status === 401 && s) window.dispatchEvent(new Event("kycbot:expired"));
     throw new ApiError(r.status, msg);
   }
   return r;
@@ -104,7 +104,7 @@ function xhr<R>(method: string, url: string, s: T | null, body: XMLHttpRequestBo
       let data: unknown = null;
       try { data = JSON.parse(x.responseText); } catch { /* empty body */ }
       if (x.status >= 200 && x.status < 300) return resolve(data as R);
-      if (x.status === 401 && s) window.dispatchEvent(new Event("pannadesk:expired"));
+      if (x.status === 401 && s) window.dispatchEvent(new Event("kycbot:expired"));
       reject(new ApiError(x.status, detail((data as { detail?: unknown } | null)?.detail)));
     };
     x.send(body);

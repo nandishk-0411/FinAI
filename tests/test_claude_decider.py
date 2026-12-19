@@ -1,0 +1,86 @@
+import json
+
+import httpx
+import pytest
+
+from finai.agents.decision import (
+    ClaudeDecisionClient,
+    DecisionError,
+    SampleDecisionClient,
+    make_decider,
+)
+from finai.agents.reply_assistant import OWNER_FALLBACK, reply
+from finai.config import Settings
+
+CTX = {
+    "status": "in_review",
+    "investigator": {"issues": []},
+    "case_partner": {"owner_checklist": ["A printed tax invoice."]},
+    "smart": {"checks": [{"id": "C-1"}]},
+    "memory": [],
+}
+
+
+def client(handler):
+    return ClaudeDecisionClient(
+        "k-test", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+
+
+def answer(text, seen=None):
+    def handler(req: httpx.Request) -> httpx.Response:
+        if seen is not None:
+            seen.append((req.headers["x-api-key"], json.loads(req.content)))
+        return httpx.Response(200, json={"content": [{"type": "text", "text": text}]})
+
+    return handler
+
+
+def test_live_reply_is_used_and_sends_only_masked_facts():
+    seen: list = []
+    c = client(
+        answer('Sure: {"text": "Please bring the printed invoice.", "citations": ["C-1"]}', seen)
+    )
+    out = reply("officer", "what is missing?", CTX, c)
+    assert out["text"] == "Please bring the printed invoice."
+    assert out["citations"] == ["C-1"] and out["decider"] == "claude"
+    key, body = seen[0]
+    assert key == "k-test" and body["model"] == "claude-sonnet-5-5"
+    sent = json.loads(body["messages"][0]["content"])
+    assert sent["audience"] == "officer" and "question" in sent
+
+
+def test_owner_never_gets_a_promise_even_from_the_model():
+    c = client(answer('{"text": "You will be approved next week.", "citations": []}'))
+    assert reply("owner", "will I get it?", CTX, c)["text"] == OWNER_FALLBACK
+
+
+def test_unknown_citations_are_dropped():
+    c = client(answer('{"text": "See it.", "citations": ["C-1", "X-99"]}'))
+    assert reply("officer", "why?", CTX, c)["citations"] == ["C-1"]
+
+
+@pytest.mark.parametrize("body", ["no json here", '{"text": 5}', "{bad json}"])
+def test_bad_model_output_falls_back_to_sample(body):
+    out = reply("owner", "what do I need?", CTX, client(answer(body)))
+    assert "fallback" in out["decider"] and "printed tax invoice" in out["text"]
+
+
+def test_http_failure_falls_back_and_other_tasks_stay_deterministic():
+    c = client(lambda r: httpx.Response(500))
+    assert "fallback" in reply("owner", "status?", CTX, c)["decider"]
+    facts = {"checks": [], "issues": [], "memory": []}
+    assert c.complete("partner", facts) == SampleDecisionClient().complete("partner", facts)
+
+
+def test_backend_selection(monkeypatch):
+    for k in ("FINAI_DECISION_BACKEND", "ANTHROPIC_API_KEY", "FINAI_DECISION_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("FINAI_DEMO_MODE", "1")
+    assert make_decider(Settings.from_env()).name == "sample"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    assert make_decider(Settings.from_env()).name == "claude"
+    monkeypatch.setenv("FINAI_DECISION_BACKEND", "sample")
+    assert make_decider(Settings.from_env()).name == "sample"
+    with pytest.raises(DecisionError):
+        ClaudeDecisionClient("")

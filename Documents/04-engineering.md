@@ -1,12 +1,12 @@
 # 04 Engineering: Claude Code Implementation
 
-## PannaDesk quick start
+## KYCBOT quick start
 ```powershell
 $env:FINAI_SEED_DEMO="1"; $env:FINAI_SEED_PASSWORD="<choose one>"; $env:FINAI_JWT_SECRET="<48+ random chars>"
 .venv\Scripts\python.exe -m uvicorn finai.api.app:default_app --factory --port 8000
 cd web; npm install; npm run dev        # http://127.0.0.1:5173 (proxy /api to :8000)
 ```
-Seeded accounts (only when `FINAI_SEED_DEMO=1`): `manager@pannadesk.test`, `officer@pannadesk.test`, `owner@pannadesk.test`, all sharing `FINAI_SEED_PASSWORD` (a random one is printed to stderr if unset). The password is never in the client bundle.
+Seeded accounts (only when `FINAI_SEED_DEMO=1`): `manager@kycbot.test`, `officer@kycbot.test`, `owner@kycbot.test`, all sharing `FINAI_SEED_PASSWORD` (a random one is printed to stderr if unset). The password is never in the client bundle.
 
 ## Environment variables (server only)
 | Variable | Purpose |

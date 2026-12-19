@@ -1,17 +1,33 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Copy, KeyRound, PauseCircle, Users } from "lucide-react";
+import { BadgeCheck, Check, Copy, Folder, KeyRound, PauseCircle, ShieldAlert, Users } from "lucide-react";
 import { api, errText, type App, type AuditRow, type Chain, type Invite, type Session, type SystemInfo, type User } from "./api";
 import { ACTION, JOURNEY, LEVEL, fmtDate, fmtSize, pillFor } from "./plain";
 import { pretty } from "./text";
-import { Pill } from "./ui";
+import { Hero, Pill, Stat } from "./ui";
 
 const TABS = ["Officer Login Codes", "Staff", "Assign Files", "System & AI", "Oversight Log"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function Manager({ s }: { s: Session }) {
   const [tab, setTab] = useState<Tab>("Officer Login Codes");
+  const [n, setN] = useState({ files: 0, codes: 0, blocked: 0, decided: 0 });
+  useEffect(() => {
+    Promise.allSettled([api.appList(s), api.invites(s)]).then(([a, i]) => setN({
+      files: a.status === "fulfilled" ? a.value.length : 0,
+      blocked: a.status === "fulfilled" ? a.value.filter((x) => x.verdict === "HARD_FAIL").length : 0,
+      decided: a.status === "fulfilled" ? a.value.filter((x) => x.status === "decided").length : 0,
+      codes: i.status === "fulfilled" ? i.value.filter((x) => x.state === "active").length : 0,
+    }));
+  }, [s, tab]);
   return (
     <div className="stack">
+      <Hero eyebrow="Branch Manager" title="Run the branch with confidence" sub="Issue expiring officer login codes, manage who has access, hand out files and read exactly who did what." kind="mint" />
+      <div className="stat-row">
+        <Stat Icon={Folder} n={n.files} label="Files in the branch" tone="blue" />
+        <Stat Icon={KeyRound} n={n.codes} label="Active login codes" tone="lilac" />
+        <Stat Icon={ShieldAlert} n={n.blocked} label="Blocked, fix needed" tone="rose" />
+        <Stat Icon={BadgeCheck} n={n.decided} label="Decisions signed off" tone="mint" />
+      </div>
       <div className="tabs" role="tablist" aria-label="Manager console">{TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
       {tab === "Officer Login Codes" && <Codes s={s} />}
       {tab === "Staff" && <Staff s={s} />}

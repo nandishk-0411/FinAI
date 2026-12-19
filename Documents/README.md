@@ -1,6 +1,6 @@
-# PannaDesk Website Blueprint: Master Index
+# KYCBOT Website Blueprint: Master Index
 
-PannaDesk (formerly KYCBOT) is a calm desk where small-business owners and bank officers review paper fairly. The Python package keeps the name `finai`. This folder holds the six documents that specify the website. Implemented UI: `web/` (React 18, Vite, Tailwind; see [02-design.md](02-design.md)). Wireframes: the interactive [pannadesk-blueprint.html](design/wireframes/pannadesk-blueprint.html) (current) and the earlier [kycbot-blueprint.html](design/wireframes/kycbot-blueprint.html) / Excalidraw file (history only).
+KYCBOT is a calm desk where small-business owners and bank officers review paper fairly. The Python package keeps the name `finai`. This folder holds the six documents that specify the website. Implemented UI: `web/` (React 18, Vite, Tailwind; see [02-design.md](02-design.md)). Wireframes: the interactive [kycbot-blueprint.html](design/wireframes/kycbot-blueprint.html) (current) and the earlier [kycbot-blueprint.html](design/wireframes/kycbot-blueprint.html) / Excalidraw file (history only).
 
 ## The six subclasses
 

@@ -48,6 +48,26 @@ const Tilt = ({ className = "", children }: { className?: string; children: Reac
   return <div ref={r} className={`tilt ${className}`}>{children}</div>;
 };
 
+
+/** Decorative CSS 3D object for a slide. Turns with scroll; still for reduced motion; hidden on narrow screens. */
+type PropKind = "stack" | "cube" | "lens" | "orbit" | "ring" | "doors" | "vault";
+function Prop({ kind }: { kind: PropKind }) {
+  const n = (c: number) => Array.from({ length: c }, (_, i) => i);
+  return (
+    <div className={`prop prop-${kind}`} aria-hidden="true">
+      <div className="prop-in">
+        {kind === "stack" && n(5).map((i) => <i key={i} className="ps" style={{ transform: `translateZ(${i * 22 - 44}px) rotateZ(${(i - 2) * 5}deg)` }} />)}
+        {kind === "cube" && ["AI", "No AI", "KB", "Read", "Check", "Reply"].map((t, i) => <i key={i} className={`cf f${i}`}>{t}</i>)}
+        {kind === "lens" && <><i className="lens-sheet" /><i className="lens-ring" /><i className="lens-handle" /></>}
+        {kind === "orbit" && <><i className="core" />{n(3).map((i) => <span key={i} className="arm" style={{ transform: `rotateY(${i * 120}deg) rotateX(${i * 25}deg)` }}><i className="orb" /></span>)}</>}
+        {kind === "ring" && n(8).map((i) => <i key={i} className="rc" style={{ transform: `rotateY(${i * 45}deg) translateZ(150px)` }} />)}
+        {kind === "doors" && <><i className="dr l" /><i className="dr r" /><i className="dr-glow" /></>}
+        {kind === "vault" && ["", "", "", "", "", ""].map((_, i) => <i key={i} className={`cf v f${i}`}>{i === 0 ? "KB" : ""}</i>)}
+      </div>
+    </div>
+  );
+}
+
 function CssStack({ still }: { still: boolean }) {
   return (
     <div className={`css-stack ${still ? "still" : ""}`} aria-hidden="true">
@@ -70,7 +90,7 @@ function Hero({ go }: { go: Go }) {
   return (
     <section className="slide hero" id="s1" aria-label="Welcome">
       <div data-reveal>
-        <p className="kicker">PannaDesk</p>
+        <p className="kicker">KYCBOT</p>
         <h1>Every small business has a story. Paper shouldn&apos;t hide it.</h1>
         <p className="lead">A calm desk where handwritten bills, licences and agreements are read fairly, checked with plain arithmetic, and explained to real people.</p>
         <div className="cta-row">
@@ -93,6 +113,7 @@ function Problem() {
   return (
     <section className="slide" id="s2" aria-label="The problem">
       <p className="kicker">The problem</p>
+      <Prop kind="stack" />
       <h2 data-reveal>Big-bank software loves neat PDFs. Real shops run on paper.</h2>
       <p className="lead" data-reveal>Handwritten bills, stamped licences, photos taken in bad light. A fair review has to read all of it without punishing the shop for being a shop.</p>
       <div className="layers" data-reveal>
@@ -123,6 +144,7 @@ function Desk() {
   return (
     <section className="slide" id="s3" aria-label="Meet the desk">
       <p className="kicker">Meet the desk</p>
+      <Prop kind="cube" />
       <h2 data-reveal>Right job. Right tool. Zero guesswork.</h2>
       <p className="lead" data-reveal>Five helpers, each with a clear job and a clear limit. Tap a card to turn it over.</p>
       <div className="flips" data-reveal>
@@ -144,6 +166,7 @@ function ReaderSlide() {
   return (
     <section className="slide" id="s4" aria-label="The Reader">
       <p className="kicker">The Reader</p>
+      <Prop kind="lens" />
       <h2 data-reveal>Reads messy ink. Never invents a number.</h2>
       <div className="reader-grid" data-reveal>
         <Tilt>
@@ -178,6 +201,7 @@ function Investigator() {
   return (
     <section className="slide" id="s5" aria-label="The Investigator">
       <p className="kicker">The Investigator</p>
+      <Prop kind="orbit" />
       <h2 data-reveal>One surprise number. Three fair possibilities.</h2>
       <p className="lead" data-reveal>Every possibility points back to the exact line it came from. Hover or tap to fan them out.</p>
       <div data-reveal>
@@ -188,7 +212,7 @@ function Investigator() {
             </div>
           ))}
         </div>
-        <div className="proof-card"><b>The proof that settles it</b><p style={{ margin: "4px 0 0", color: "#E5ECF8" }}>A printed tax invoice, or the supplier&apos;s account statement, for this invoice number.</p></div>
+        <div className="proof-card"><b>The proof that settles it</b><p style={{ margin: "4px 0 0", color: "#2B3A67" }}>A printed tax invoice, or the supplier&apos;s account statement, for this invoice number.</p></div>
       </div>
     </section>
   );
@@ -199,6 +223,7 @@ function Partner() {
   return (
     <section className="slide" id="s6" aria-label="The Case Partner">
       <p className="kicker">The Case Partner</p>
+      <Prop kind="ring" />
       <h2 data-reveal>Remembers yesterday. Helps you ask better questions today.</h2>
       <div data-reveal style={{ display: "grid", gap: 18 }}>
         <div className="visits">
@@ -230,6 +255,7 @@ function Journeys() {
   return (
     <section className="slide" id="s7" aria-label="Two journeys">
       <p className="kicker">Two journeys, one home</p>
+      <Prop kind="doors" />
       <h2 data-reveal>Whichever way you arrive, you land in the same fair desk.</h2>
       <div className="journeys" data-reveal>
         {TRACKS.map((j) => (
@@ -257,6 +283,7 @@ function Trust({ go }: { go: Go }) {
   return (
     <section className="slide" id="s8" aria-label="Privacy and manager control">
       <p className="kicker">Built-in privacy &amp; manager control</p>
+      <Prop kind="vault" />
       <h2 data-reveal>Private by design. Controlled by people.</h2>
       <div className="trust" data-reveal>
         {items.map(([Icon, t, d]) => (<Tilt key={t} className="panel"><Icon size={24} aria-hidden="true" /><h3>{t}</h3><p>{d}</p></Tilt>))}
@@ -285,6 +312,9 @@ export default function FrontDoor({ go }: { go: Go }) {
       gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach((el) => {
         gsap.from(el, { opacity: 0, y: 46, duration: 0.9, ease: "power3.out", scrollTrigger: { trigger: el, start: "top 86%", toggleActions: "play none none reverse" } });
       });
+      gsap.utils.toArray<HTMLElement>(".prop-in").forEach((el) => {
+        gsap.fromTo(el, { rotateY: -55, rotateX: 12 }, { rotateY: 55, rotateX: -8, ease: "none", scrollTrigger: { trigger: el.closest(".slide"), start: "top bottom", end: "bottom top", scrub: 0.6 } });
+      });
       gsap.utils.toArray<HTMLElement>(".slide").forEach((s, i) => {
         ScrollTrigger.create({ trigger: s, start: "top 55%", end: "bottom 55%", onToggle: (st) => st.isActive && setActive(i) });
       });
@@ -295,10 +325,10 @@ export default function FrontDoor({ go }: { go: Go }) {
   return (
     <div className="door" ref={root}>
       <header className="door-top">
-        <div className="brand"><span className="logo">PD</span><span>PannaDesk<small>Fair reviews for real paper</small></span></div>
+        <div className="brand"><span className="logo">KB</span><span>KYCBOT<small>Fair reviews for real paper</small></span></div>
         <button className="btn" onClick={() => go("in", "owner")}>Sign In</button>
       </header>
-      <nav className="rail" aria-label="Slides">{Array.from({ length: 8 }, (_, i) => <a key={i} href={`#s${i + 1}`} className={active === i ? "on" : ""} aria-label={`Slide ${i + 1}`} />)}</nav>
+      <nav className="dots" aria-label="Slides">{Array.from({ length: 8 }, (_, i) => <a key={i} href={`#s${i + 1}`} className={active === i ? "on" : ""} aria-label={`Slide ${i + 1}`} />)}</nav>
       <Hero go={go} /><Problem /><Desk /><ReaderSlide /><Investigator /><Partner /><Journeys /><Trust go={go} />
     </div>
   );
