@@ -307,6 +307,8 @@ def create_app(
                 "bucket": cfg.supabase_bucket if storage.backend == "supabase" else None,
             },
             "ai_mode": svc.flags()["ai_mode"],
+            # False means a restart signs everyone out: set FINAI_JWT_SECRET (or run locally).
+            "sessions": {"survive_restart": cfg.secret_source != "random"},
         }
 
     @app.get("/api/auth/config")

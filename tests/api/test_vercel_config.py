@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from finai.api.app import create_app
@@ -29,3 +30,27 @@ def test_vercel_uses_writable_instance_local_paths(monkeypatch, tmp_path):
     monkeypatch.setenv("VERCEL", "0")
     cfg = Settings.from_env()
     assert cfg.db_path == str(ROOT / "data" / "finai.db")
+
+
+def test_local_signing_key_survives_restart(monkeypatch, tmp_path):
+    """No FINAI_JWT_SECRET locally: the key is kept on disk so a restart keeps sessions alive."""
+    monkeypatch.setattr("finai.config.ROOT", tmp_path)
+    monkeypatch.delenv("FINAI_JWT_SECRET", raising=False)
+    monkeypatch.setenv("VERCEL", "0")
+    first, second = Settings.from_env(), Settings.from_env()
+    assert first.jwt_secret == second.jwt_secret
+    assert first.secret_source == "file"
+    assert (tmp_path / "data" / ".jwt_secret").read_text(encoding="utf-8") == first.jwt_secret
+
+
+def test_env_key_wins_and_vercel_never_writes_a_key_file(monkeypatch, tmp_path):
+    monkeypatch.setattr("finai.config.ROOT", tmp_path)
+    monkeypatch.setattr("finai.config.tempfile.gettempdir", lambda: str(tmp_path / "tmp"))
+    monkeypatch.setenv("FINAI_JWT_SECRET", "from-env")
+    assert Settings.from_env().secret_source == "env"
+    monkeypatch.delenv("FINAI_JWT_SECRET")
+    monkeypatch.setenv("VERCEL", "1")
+    with pytest.warns(RuntimeWarning):
+        cfg = Settings.from_env()
+    assert cfg.secret_source == "random"
+    assert not list(tmp_path.rglob(".jwt_secret"))
