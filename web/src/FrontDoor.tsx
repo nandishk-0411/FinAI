@@ -275,7 +275,7 @@ function Journeys() {
 function Trust({ go }: { go: Go }) {
   const items = [
     [Cloud, "A locked cloud vault", "Documents sit in private storage that only the server can open."],
-    [KeyRound, "Two-step sign-in", "An emailed code or an authenticator app protects every account."],
+    [KeyRound, "Secure sign-in", "Your account is protected by secure authentication and role-based access."],
     [ShieldCheck, "Strict safety checkpoints", "Every message passes an input check and an output check before it leaves."],
     [UserCog, "Manager access control", "Managers issue expiring officer codes and set who can do what."],
     [Fingerprint, "Permanent history", "Every action is written to a tamper-evident chain."],

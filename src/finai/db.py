@@ -79,6 +79,8 @@ CREATE TABLE IF NOT EXISTS auth_sessions(
   token_hash TEXT UNIQUE NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
   revoked_at TEXT, replaced_by TEXT);
 CREATE INDEX IF NOT EXISTS auth_sessions_user ON auth_sessions(user_id);
+CREATE TABLE IF NOT EXISTS google_identities(
+  subject TEXT PRIMARY KEY, user_id TEXT UNIQUE NOT NULL REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS case_events(
   id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT, stage TEXT NOT NULL,
   detail TEXT, created_at TEXT NOT NULL);

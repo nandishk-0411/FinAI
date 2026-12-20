@@ -12,7 +12,7 @@ export type Session = { readonly token: string; user: User };
 export type AuthStep =
   | { step: "ok"; token: string; expires_in: number; user: User }
   | { step: "email_otp" | "totp"; challenge: string; dev_note?: string | null };
-export type AuthConfig = { demo_mode: boolean; email_otp: boolean; officer_registration: boolean; otp_dev_note: string | null; banner: string };
+export type AuthConfig = { google_only?: boolean; demo_mode: boolean; email_otp: boolean; officer_registration: boolean; otp_dev_note: string | null; banner: string };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -187,6 +187,7 @@ export const SIGNED_MAX = 10 * 1024 * 1024;
 export const api = {
   ping: () => req<unknown>("/api/health", null),
   config: () => req<AuthConfig>("/api/auth/config", null),
+  googleStart: (b: { role: Role; organization: string; invite_code: string }) => req<{ url: string }>("/api/auth/google/start", null, { ...json(b), headers: { "Content-Type": "application/json", ...CSRF } }),
   register: (b: RegisterBody) => req<AuthStep>("/api/auth/register", null, json(b)),
   login: (email: string, password: string) => req<AuthStep>("/api/auth/login", null, json({ email, password })),
   verify: (challenge: string, code: string) => req<AuthStep>("/api/auth/verify-otp", null, json({ challenge, code })),
