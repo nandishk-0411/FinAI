@@ -87,7 +87,9 @@ def provision(cfg, db, auth, identity, intent):
             row = auth.users.get_invite(invite) if invite else None
             now = datetime.now(UTC).isoformat()
             if (
-                not row or row["used_by"] or row["revoked_at"]
+                not row
+                or row["used_by"]
+                or row["revoked_at"]
                 or (row["expires_at"] and row["expires_at"] <= now)
             ):
                 raise AuthError(403, "A valid manager invitation is required.")
@@ -97,8 +99,14 @@ def provision(cfg, db, auth, identity, intent):
             raise AuthError(422, "Enter your business name before your first sign-in.")
         try:
             u = auth.users.create(
-                email, name, sec.hash_password(secrets.token_urlsafe(48)),
-                role, org, None, level, branch,
+                email,
+                name,
+                sec.hash_password(secrets.token_urlsafe(48)),
+                role,
+                org,
+                None,
+                level,
+                branch,
             )
         except DuplicateEmail:
             raise AuthError(409, "An account with this email already exists.") from None
@@ -114,10 +122,17 @@ def register_google(app, cfg, db, auth, finish, per_ip, csrf):
         site = urlsplit(cfg.google_site_url)
         project = urlsplit(cfg.supabase_url)
         if not (
-            cfg.google_only and db.is_pg and cfg.google_publishable_key
-            and cfg.secret_source == "env" and site.scheme == "https"
-            and site.netloc and site.path in ("", "/") and not site.query and not site.fragment
-            and project.scheme == "https" and project.hostname
+            cfg.google_only
+            and db.is_pg
+            and cfg.google_publishable_key
+            and cfg.secret_source == "env"
+            and site.scheme == "https"
+            and site.netloc
+            and site.path in ("", "/")
+            and not site.query
+            and not site.fragment
+            and project.scheme == "https"
+            and project.hostname
             and project.hostname.endswith(".supabase.co")
         ):
             raise AuthError(503, "Google sign-in is being configured. Please try again later.")
@@ -128,19 +143,26 @@ def register_google(app, cfg, db, auth, finish, per_ip, csrf):
         verifier = secrets.token_urlsafe(48)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
         challenge = challenge.decode().rstrip("=")
-        state = sec.make_token(
-            cfg.jwt_secret, verifier, "google_pkce", 10, **body.model_dump()
-        )
+        state = sec.make_token(cfg.jwt_secret, verifier, "google_pkce", 10, **body.model_dump())
         response.set_cookie(
-            FLOW, state, max_age=600, httponly=True, secure=True, samesite="lax",
+            FLOW,
+            state,
+            max_age=600,
+            httponly=True,
+            secure=True,
+            samesite="lax",
             path=CALLBACK,
         )
         response.headers["Cache-Control"] = "no-store"
-        params = urlencode({
-            "provider": "google", "redirect_to": cfg.google_site_url.rstrip("/") + CALLBACK,
-            "code_challenge": challenge, "code_challenge_method": "s256",
-            "prompt": "select_account",
-        })
+        params = urlencode(
+            {
+                "provider": "google",
+                "redirect_to": cfg.google_site_url.rstrip("/") + CALLBACK,
+                "code_challenge": challenge,
+                "code_challenge_method": "s256",
+                "prompt": "select_account",
+            }
+        )
         return {"url": cfg.supabase_url.rstrip("/") + "/auth/v1/authorize?" + params}
 
     @app.get(CALLBACK, dependencies=[Depends(per_ip)])
@@ -158,7 +180,9 @@ def register_google(app, cfg, db, auth, finish, per_ip, csrf):
             headers = {"apikey": cfg.google_publishable_key}
             with httpx.Client(timeout=12, follow_redirects=False) as client:
                 token = client.post(
-                    base + "/token", params={"grant_type": "pkce"}, headers=headers,
+                    base + "/token",
+                    params={"grant_type": "pkce"},
+                    headers=headers,
                     json={"auth_code": code, "code_verifier": state["sub"]},
                 )
                 token.raise_for_status()
@@ -175,8 +199,8 @@ def register_google(app, cfg, db, auth, finish, per_ip, csrf):
         except (httpx.HTTPError, KeyError, ValueError, TypeError):
             problem = "Google sign-in could not be confirmed. Please try again."
         # No tokens or identity details in redirects; the browser boots via existing refresh flow.
-        location = "/" if result else (
-            "/?" + urlencode({"auth_error": problem}) + f"#/signin/{role}"
+        location = (
+            "/" if result else ("/?" + urlencode({"auth_error": problem}) + f"#/signin/{role}")
         )
         response = RedirectResponse(location, status_code=303)
         response.delete_cookie(FLOW, path=CALLBACK, secure=True, httponly=True, samesite="lax")

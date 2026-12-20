@@ -14,10 +14,12 @@ def google_user():
         "email": "owner@example.com",
         "email_confirmed_at": "2026-01-01",
         "app_metadata": {"provider": "google"},
-        "identities": [{
-            "provider": "google",
-            "identity_data": {"email": "owner@example.com", "email_verified": True},
-        }],
+        "identities": [
+            {
+                "provider": "google",
+                "identity_data": {"email": "owner@example.com", "email_verified": True},
+            }
+        ],
     }
 
 
@@ -44,7 +46,15 @@ def test_client_cannot_make_itself_manager():
     cfg = SimpleNamespace(google_manager_emails="authorized@example.com")
     auth = SimpleNamespace(users=SqliteUserRepository(db))
     with pytest.raises(AuthError):
-        provision(cfg, db, auth, validated_google(google_user()), {
-            "role": "manager", "organization": "", "invite_code": "",
-        })
+        provision(
+            cfg,
+            db,
+            auth,
+            validated_google(google_user()),
+            {
+                "role": "manager",
+                "organization": "",
+                "invite_code": "",
+            },
+        )
     assert not db.run("SELECT id FROM users")
