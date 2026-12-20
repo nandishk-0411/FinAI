@@ -148,7 +148,9 @@ class SqliteUserRepository:
         return self._one("email", email)
 
     def google_linked(self, user_id):
-        return bool(self.db.run("SELECT subject FROM google_identities WHERE user_id=?", (user_id,)))
+        return bool(
+            self.db.run("SELECT subject FROM google_identities WHERE user_id=?", (user_id,))
+        )
 
     def update_profile(self, user_id, full_name, org, phone):
         self.db.run(
