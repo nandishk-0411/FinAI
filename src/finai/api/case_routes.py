@@ -74,7 +74,12 @@ def replace_document(
                 if not f["suspected_injection"]
             },
         }
-    new = svc._store(owner.id, app_id, _opaque_id("doc"), name, mime, data)  # may 409/413/422
+    # One replacement flow: the supervisor's replacement service stores the new version, supersedes the
+    # old one, re-queues only the affected work and notifies. This route adds the owner-facing history.
+    from finai.ai import replacement as _replacement
+
+    res = _replacement.replace_document(svc, owner, app_id, old_doc_id, filename, content_type, data)
+    new = {**svc.doc_row(res["id"]), **res}
     svc.db.run(
         "INSERT INTO document_replacements(id,application_id,old_document_id,new_document_id,old_filename,"
         "old_sha256,old_size_bytes,old_doc_type,old_uploaded_at,old_summary_json,reason,replaced_by,replaced_at) "
@@ -95,17 +100,7 @@ def replace_document(
             datetime.now(UTC).isoformat(),
         ),
     )
-    svc.delete_document(owner, old_doc_id)  # retires the old object; clears stale AI results
-    svc._stage(app_id, new["id"], "saved", "Replacement stored privately and recorded.")
     hooks.on_document_replaced(app_id, new["id"], svc=svc)
-    svc._touch(app_id)
-    svc.audit.append(
-        owner.id,
-        owner.role,
-        "document.replace",
-        new["id"],
-        {"application": app_id, "replaces": old_doc_id, "sha256": new["sha256"]},
-    )
     return new
 
 
