@@ -7,9 +7,13 @@ from tests.ai import synth
 
 from finai.ai.docread import Limits, read_document
 from finai.ai.fields import ReadStatus
-from finai.ai.ocr import OcrUnavailable, TesseractEngine, estimate_skew, make_engine
-
-from finai.ai.ocr import rapidocr_installed  # noqa: E402
+from finai.ai.ocr import (
+    OcrUnavailable,
+    TesseractEngine,
+    estimate_skew,
+    make_engine,
+    rapidocr_installed,  # noqa: E402
+)
 
 if not rapidocr_installed():  # the classic package or the newer `rapidocr` both qualify
     pytest.skip("no RapidOCR package installed", allow_module_level=True)

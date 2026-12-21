@@ -105,7 +105,8 @@ def requirements(facts: dict) -> list[dict]:
                     "message": "Please upload a clearer copy of this document."
                     if e["outcome"]["code"] != "replacement_requested"
                     else e["outcome"]["detail"],
-                    "blocking": e["outcome"]["code"] in ("replace_required", "replacement_requested"),
+                    "blocking": e["outcome"]["code"]
+                    in ("replace_required", "replacement_requested"),
                 }
             )
     last = facts["decisions"][-1] if facts["decisions"] else None

@@ -238,7 +238,9 @@ class CommunicationAgent:
             )[0]
             return {"duplicate": True, "disposition": old["disposition"], "log_id": old["id"]}
         log_id = claim[0]["id"]
-        body, gen_mode = self._phrase(text, kind, must_keep) if rephrase else (text, "deterministic")
+        body, gen_mode = (
+            self._phrase(text, kind, must_keep) if rephrase else (text, "deterministic")
+        )
         problem = gates(body)
         if problem and body != text:  # model text failed: fall back to the approved template
             body, gen_mode, problem = text, "deterministic", gates(text)

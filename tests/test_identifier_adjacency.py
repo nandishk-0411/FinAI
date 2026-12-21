@@ -17,7 +17,20 @@ IDS = {
     "email": "a@b.in",
     "pan": "ABCDE1234F",
 }
-LABELS = ["Mobile:", "Aadhaar:", "PAN:", "Ph:", "Email:", "Contact/", "ref/", "x=", "(", "|", ";", '"']
+LABELS = [
+    "Mobile:",
+    "Aadhaar:",
+    "PAN:",
+    "Ph:",
+    "Email:",
+    "Contact/",
+    "ref/",
+    "x=",
+    "(",
+    "|",
+    ";",
+    '"',
+]
 CASES = [(lab, key) for lab in LABELS for key in IDS]
 
 
@@ -36,7 +49,13 @@ def test_identifier_glued_to_punctuation_is_detected_everywhere(label, key):
 
 @pytest.mark.parametrize(
     "text",
-    ["id_ABCDE1234F", "PAN_ABCDE1234F_copy", "key=ABCDE1234Fx", "PAN:ABCDE1234Fabc", "_ABCDE1234F_"],
+    [
+        "id_ABCDE1234F",
+        "PAN_ABCDE1234F_copy",
+        "key=ABCDE1234Fx",
+        "PAN:ABCDE1234Fabc",
+        "_ABCDE1234F_",
+    ],
 )
 def test_pan_next_to_underscore_or_lowercase_is_detected(text):
     assert detect(text, frozenset()), text

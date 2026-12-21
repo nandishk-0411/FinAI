@@ -86,7 +86,9 @@ def replace_document(
     # old one, re-queues only the affected work and notifies. This route adds the owner-facing history.
     from finai.ai import replacement as _replacement
 
-    res = _replacement.replace_document(svc, owner, app_id, old_doc_id, filename, content_type, data)
+    res = _replacement.replace_document(
+        svc, owner, app_id, old_doc_id, filename, content_type, data
+    )
     new = {**svc.doc_row(res["id"]), **res}
     svc.db.run(
         "INSERT INTO document_replacements(id,application_id,old_document_id,new_document_id,old_filename,"
