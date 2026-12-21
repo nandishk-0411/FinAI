@@ -205,6 +205,7 @@ export const api = {
   appOwner: (s: T, id: string, signal?: AbortSignal) => req<OwnerApp>(`/api/applications/${id}`, s, sig(signal)),
   appOfficer: (s: T, id: string, signal?: AbortSignal) => req<OfficerApp>(`/api/applications/${id}`, s, sig(signal)),
   /** Authorised, audited original (ADR-0020). Returns bytes; the caller owns the object URL. */
+  ownDocFile: async (s: T, id: string, docId: string) => { const r = await raw(`/api/applications/${id}/documents/${docId}/content?download=true`, s, sig()); return r.blob(); },
   docFile: async (s: T, id: string, docId: string, signal?: AbortSignal) => { const r = await raw(`/api/officer/applications/${id}/documents/${docId}/content`, s, sig(signal)); return { blob: await r.blob(), type: (r.headers.get("content-type") ?? "").split(";")[0] }; },
   appDeleteDoc: (s: T, docId: string) => req<unknown>(`/api/documents/${docId}`, s, del()),
   appAnalyze: (s: T, id: string) => req<unknown>(`/api/applications/${id}/analyze`, s, { method: "POST" }),

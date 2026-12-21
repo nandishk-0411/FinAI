@@ -219,8 +219,17 @@ def register(
                     app_id,
                 ),
             )
-            svc._touch(app_id, "decided")
-            svc._stage(app_id, None, "decided", "A reviewer recorded a decision.")
+            # A rescan request must leave the file open, or the owner cannot send what was asked.
+            rescan = b.decision == "REQUEST_RESCAN"
+            svc._touch(app_id, "draft" if rescan else "decided")
+            svc._stage(
+                app_id,
+                None,
+                "rescan_requested" if rescan else "decided",
+                "A reviewer asked for clearer or additional documents."
+                if rescan
+                else "A reviewer recorded a decision.",
+            )
             audit.append(u.id, u.role, "decision.recorded", app_id, {"decision": b.decision})
         return {"recorded": b.decision}
 
@@ -268,9 +277,7 @@ def register(
         svc.get_for(u, app_id)
         return safe(svc.client_identity(app_id))
 
-    @app.get("/api/officer/applications/{app_id}/documents/{doc_id}/content")
-    def doc_content(app_id: str, doc_id: str, download: bool = False, u: User = any_officer):
-        """Authorised, audited stream of a synthetic original (ADR-0020). Never AI/MCP-reachable."""
+    def stream_document(app_id: str, doc_id: str, download: bool, u: User) -> Response:
         data, mime, name = svc.document_content(u, app_id, doc_id)
         inline_ok = mime == "application/pdf" or mime.startswith("image/")
         if not inline_ok:
@@ -288,6 +295,16 @@ def register(
                 "Referrer-Policy": "no-referrer",
             },
         )
+
+    @app.get("/api/officer/applications/{app_id}/documents/{doc_id}/content")
+    def doc_content(app_id: str, doc_id: str, download: bool = False, u: User = any_officer):
+        """Authorised, audited stream of a synthetic original (ADR-0020). Never AI/MCP-reachable."""
+        return stream_document(app_id, doc_id, download, u)
+
+    @app.get("/api/applications/{app_id}/documents/{doc_id}/content")
+    def owner_doc_content(app_id: str, doc_id: str, download: bool = False, u: User = owner_only):
+        """An owner opens their own upload; get_for 404s for anyone else's application."""
+        return stream_document(app_id, doc_id, download, u)
 
     @app.get("/api/officer/applications/{app_id}/forecast")
     def app_forecast(app_id: str, u: User = any_officer):

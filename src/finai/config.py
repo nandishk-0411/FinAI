@@ -66,6 +66,7 @@ class Settings:
     google_publishable_key: str = ""
     google_site_url: str = ""
     google_manager_emails: str = ""
+    google_allowed_origins: str = ""  # exact https origins that may start Google sign-in
     database_url: str = ""  # Supabase Postgres connection string; empty = local SQLite (offline)
     seed_demo: bool = False
     seed_demo_cases: bool = True
@@ -130,9 +131,12 @@ class Settings:
             google_publishable_key=e("SUPABASE_PUBLISHABLE_KEY", ""),
             google_site_url=e("FINAI_GOOGLE_SITE_URL", ""),
             google_manager_emails=e("FINAI_GOOGLE_MANAGER_EMAILS", ""),
+            google_allowed_origins=e("FINAI_GOOGLE_ALLOWED_ORIGINS", ""),
             seed_demo=_flag("FINAI_SEED_DEMO"),
             seed_demo_cases=e("FINAI_SEED_DEMO_CASES", "1") == "1",
-            require_persistence=_flag("FINAI_REQUIRE_PERSISTENCE"),
+            # Production never silently degrades to SQLite or instance-local files.
+            require_persistence=_flag("FINAI_REQUIRE_PERSISTENCE")
+            or os.environ.get("VERCEL_ENV") == "production",
             seed_password=e("FINAI_SEED_PASSWORD", ""),
             direct_upload_max=int(e("FINAI_DIRECT_UPLOAD_MAX_MB", "4")) * 1024 * 1024,
             decision_backend=e("FINAI_DECISION_BACKEND", ""),

@@ -58,7 +58,7 @@ function Inbox({ apps, err, onOpen }: { apps: App[] | null; err: string; onOpen:
           <div className="case-grid">{list.map((a) => (
             <article key={a.id} className="case-card">
               <header><div><span className="case-id">{a.id}</span><h3>{a.business_name}</h3></div><Pill p={pillFor(a.verdict, a.unreadable)} /></header>
-              <div className="case-meta"><span>{JOURNEY[a.journey_type] ?? a.journey_type}</span><span>{a.documents} document{a.documents === 1 ? "" : "s"}</span><span>{a.assigned_branch ?? "Not assigned"}</span></div>
+              <div className="case-meta"><span>{JOURNEY[a.journey_type] ?? a.journey_type}</span><span>{a.documents} document{a.documents === 1 ? "" : "s"}</span><span>{a.assigned_officer_id ? "Assigned to an officer" : (a.assigned_branch ?? "Open queue")}</span></div>
               <footer><small className="t3">Updated {fmtDate(a.updated_at)}</small><button className="btn sm primary" onClick={() => onOpen(a.id)}>Open case <ArrowRight size={14} aria-hidden="true" /></button></footer>
             </article>))}</div>
         )}

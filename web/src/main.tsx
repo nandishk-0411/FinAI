@@ -10,6 +10,16 @@ import "./index.css";
 import "./door.css";
 import App from "./App";
 
+// A tab left open across a deployment asks for chunks that no longer exist: reload once for the new build.
+window.addEventListener("vite:preloadError", (e) => {
+  e.preventDefault();
+  if (sessionStorage.getItem("kycbot:chunk-reload") !== "1") {
+    sessionStorage.setItem("kycbot:chunk-reload", "1");
+    location.reload();
+  }
+});
+window.addEventListener("load", () => setTimeout(() => sessionStorage.removeItem("kycbot:chunk-reload"), 10000));
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />

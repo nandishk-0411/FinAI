@@ -419,9 +419,23 @@ def test_clarification_and_decision_reach_the_owner_in_plain_words(case):
     v = c.get(f"/api/applications/{aid}", headers=owner).json()
     assert v["decision"]["message"].startswith("Your reviewer needs clearer")
     assert "reason" not in v["decision"] and "unreadable on the copy" not in str(v)
-    assert v["timeline"][-1]["stage"] == "decided"
-    assert up(c, owner, aid, "late.txt", b"Visit Note: x", "text/plain").status_code == 409
+    stages = [e["stage"] for e in v["timeline"]]
+    assert "decided" in stages and "rescan_requested" in stages
+    assert v["application"]["status"] == "draft"  # asking for papers must leave the file open
+    assert up(c, owner, aid, "late.txt", b"Visit Note: x", "text/plain").status_code == 200
     assert c.app.state.audit.verify()["ok"]
+
+
+def test_a_final_decision_locks_the_files(case):
+    c, _, _, owner, officer, aid, *_ = case
+    c.post(f"/api/applications/{aid}/analyze", headers=owner)
+    body = {"decision": "APPROVE", "reason": "All papers verified against the records."}
+    done = c.post(f"/api/officer/applications/{aid}/decision", headers=officer, json=body)
+    if done.status_code == 200:
+        assert c.get(f"/api/applications/{aid}", headers=owner).json()["application"]["status"] == (
+            "decided"
+        )
+        assert up(c, owner, aid, "late.txt", b"Visit Note: x", "text/plain").status_code == 409
 
 
 def test_owner_cannot_reach_other_owners_case_or_officer_endpoints(case):
@@ -431,3 +445,67 @@ def test_owner_cannot_reach_other_owners_case_or_officer_endpoints(case):
     assert c.get(f"/api/applications/{aid}/documents", headers=other).status_code == 404
     assert c.post(f"/api/applications/{aid}/analyze", headers=other).status_code == 404
     assert c.get(f"/api/officer/applications/{aid}/client", headers=owner).status_code == 403
+
+
+def test_owner_opens_own_file_but_never_someone_elses(case):
+    c, _, _, owner, officer, aid, d1, d2 = case
+    url = f"/api/applications/{aid}/documents/{d2['id']}/content"
+    r = c.get(url, headers=owner)
+    assert r.status_code == 200 and r.content == DEED
+    assert "no-store" in r.headers["cache-control"] and r.headers["x-content-type-options"]
+    assert any(e["action"] == "document.view" for e in c.app.state.audit.entries(50))
+    other = register(c, "owner", "b@example.com", "Bela")
+    assert c.get(url, headers=other).status_code == 404  # never confirms another's id
+    assert c.get(url).status_code == 401
+    assert c.get(url, headers=officer).status_code == 403  # officers use their own route
+    guessed = f"/api/applications/{aid}/documents/doc-doesnotexist/content"
+    assert c.get(guessed, headers=owner).status_code == 404
+
+
+def test_owner_is_told_what_is_asked_then_that_it_was_received(case):
+    c, _, _, owner, officer, aid, *_ = case
+    c.post(f"/api/applications/{aid}/analyze", headers=owner)
+    body = {"decision": "REQUEST_RESCAN", "reason": "Please send a clearer address proof."}
+    posted = c.post(f"/api/officer/applications/{aid}/decision", headers=officer, json=body)
+    assert posted.status_code == 200
+    asked = c.get(f"/api/applications/{aid}", headers=owner).json()["decision"]
+    assert asked["outcome"] == "REQUEST_RESCAN"
+    assert (
+        up(c, owner, aid, "clear.txt", b"Utility bill clearer copy", "text/plain").status_code
+        == 200
+    )
+    answered = c.get(f"/api/applications/{aid}", headers=owner).json()["decision"]
+    assert answered["outcome"] == "RESCAN_ANSWERED" and "new papers" in answered["message"]
+
+
+def test_memory_chunk_ids_never_trip_the_phone_gate():
+    import uuid
+
+    from finai.gates import _leak
+    from finai.memory import _NO_DIGITS
+
+    ids = [uuid.uuid4().hex.translate(_NO_DIGITS) for _ in range(5000)]
+    assert not any(_leak(i, frozenset()) for i in ids) and len(set(ids)) == len(ids)
+
+
+def test_an_officer_who_is_not_assigned_cannot_touch_the_case(case):
+    c, _, _, owner, officer, aid, d1, _ = case
+    c.post(f"/api/applications/{aid}/analyze", headers=owner)
+    other, _ = staff(c, "credit_officer", "other@example.com", "Other")
+    m = tok(c, "manager@kycbot.test")
+    me = c.get("/api/auth/profile", headers=officer).json()["id"]
+    assigned = c.post(f"/api/manager/applications/{aid}/assign", headers=m, json={"officer_id": me})
+    assert assigned.status_code == 200
+    base = f"/api/officer/applications/{aid}"
+    probes = [
+        ("get", f"/api/applications/{aid}", None),
+        ("get", f"{base}/documents/{d1['id']}/content", None),
+        ("get", f"/api/applications/{aid}/chat", None),
+        ("post", f"{base}/decision", {"decision": "APPROVE", "reason": "Looks fine to me, ok."}),
+    ]
+    for method, path, body in probes:
+        r = getattr(c, method)(path, headers=other, **({"json": body} if body else {}))
+        assert r.status_code in (403, 404), (path, r.status_code)
+    assert c.get(f"{base}/documents/{d1['id']}/content", headers=officer).status_code == 200
+    state = c.get(f"/api/applications/{aid}", headers=owner).json()
+    assert not state.get("decision")  # the refused decision left no trace

@@ -671,7 +671,7 @@ class ApplicationService:
     def document_content(self, officer: User, app_id: str, doc_id: str) -> tuple[bytes, str, str]:
         """ADR-0020: audited human-review access to a synthetic original. Authorisation is
         re-checked on every call: role, active account, assignment, and doc-to-application."""
-        if not self.cfg.original_view:
+        if officer.role != "owner" and not self.cfg.original_view:
             raise AppError(403, "Viewing original files is switched off on this server.")
         self.get_for(officer, app_id)  # role/assignment/active; 404s for anyone else's case
         rows = self.db.run(
@@ -792,6 +792,14 @@ class ApplicationService:
             if dec
             else None
         )
+        if decision and decision["outcome"] == "REQUEST_RESCAN":
+            sent = datetime.fromisoformat(decision["recorded_at"])
+            if any(datetime.fromisoformat(d["created_at"]) > sent for d in docs):
+                decision = {
+                    **decision,
+                    "outcome": "RESCAN_ANSWERED",
+                    "message": "You sent new papers. A bank officer will take another look.",
+                }
         events = [
             {
                 "stage": e["stage"],

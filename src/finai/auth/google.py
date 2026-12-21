@@ -34,6 +34,25 @@ def manager_emails(cfg):
     return {e.strip().lower() for e in cfg.google_manager_emails.split(",") if e.strip()}
 
 
+def origin_of(value):
+    """scheme://host[:port] for a bare https origin, else None (no path, query or userinfo)."""
+    try:
+        u = urlsplit((value or "").strip())
+        bare = not (u.path.strip("/") or u.query or u.fragment or u.username or u.password)
+        if u.scheme == "https" and u.hostname and bare:
+            return f"https://{u.netloc.lower()}"
+    except ValueError:
+        pass
+    return None
+
+
+def allowed_origins(cfg):
+    """The only origins that may begin or finish a Google sign-in: the site URL plus the
+    explicit FINAI_GOOGLE_ALLOWED_ORIGINS list. Request Host headers never add to it."""
+    raw = [cfg.google_site_url, *cfg.google_allowed_origins.split(",")]
+    return {o for o in (origin_of(v) for v in raw) if o}
+
+
 def validated_google(user):
     """Only Google identity claims supplied by the verified Supabase Auth API qualify."""
     email = str(user.get("email") or "").strip().lower()
@@ -138,12 +157,19 @@ def register_google(app, cfg, db, auth, finish, per_ip, csrf):
             raise AuthError(503, "Google sign-in is being configured. Please try again later.")
 
     @app.post("/api/auth/google/start", dependencies=[Depends(per_ip), Depends(csrf)])
-    def start(body: GoogleStart, response: Response):
+    def start(body: GoogleStart, request: Request, response: Response):
         ready()
+        allowed = allowed_origins(cfg)
+        sent = request.headers.get("origin")
+        origin = origin_of(sent) if sent else origin_of(cfg.google_site_url)
+        if origin is None or origin not in allowed:
+            raise AuthError(403, "Google sign-in is not enabled for this address.")
         verifier = secrets.token_urlsafe(48)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
         challenge = challenge.decode().rstrip("=")
-        state = sec.make_token(cfg.jwt_secret, verifier, "google_pkce", 10, **body.model_dump())
+        state = sec.make_token(
+            cfg.jwt_secret, verifier, "google_pkce", 10, origin=origin, **body.model_dump()
+        )
         response.set_cookie(
             FLOW,
             state,
@@ -157,7 +183,7 @@ def register_google(app, cfg, db, auth, finish, per_ip, csrf):
         params = urlencode(
             {
                 "provider": "google",
-                "redirect_to": cfg.google_site_url.rstrip("/") + CALLBACK,
+                "redirect_to": origin + CALLBACK,
                 "code_challenge": challenge,
                 "code_challenge_method": "s256",
                 "prompt": "select_account",
@@ -174,6 +200,8 @@ def register_google(app, cfg, db, auth, finish, per_ip, csrf):
             ready()
             state = sec.read_token(cfg.jwt_secret, request.cookies.get(FLOW, ""), "google_pkce")
             role = state["role"]
+            if state.get("origin") not in allowed_origins(cfg):
+                raise AuthError(403, "Google sign-in is not enabled for this address.")
             if role not in ("owner", "officer", "manager") or not code:
                 raise AuthError(400, "Google sign-in was cancelled. Please try again.")
             base = cfg.supabase_url.rstrip("/") + "/auth/v1"

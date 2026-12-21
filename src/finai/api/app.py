@@ -20,7 +20,6 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
@@ -289,7 +288,10 @@ def create_app(
     @app.get("/")
     def home():
         if frontend_dir is not None and (frontend_dir / "index.html").is_file():
-            return FileResponse(frontend_dir / "index.html", media_type="text/html")
+            # Read the file instead of FileResponse: its ETag is mtime+size, and on Vercel the
+            # mtime is fixed, so a new build with same-length asset names kept the old page cached.
+            html = (frontend_dir / "index.html").read_bytes()
+            return Response(html, media_type="text/html", headers={"Cache-Control": "no-store"})
         return {"service": "KYCBOT API", "docs": "/docs", "ui": "Run the Vite app in web/."}
 
     @app.get("/api/health")
