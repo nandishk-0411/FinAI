@@ -1,3 +1,5 @@
+import pytest
+
 from finai.agent1.synth_scans import VARIANTS, json_lines, make_synthetic_scans
 
 
@@ -10,6 +12,7 @@ def test_json_lines_flattens_and_skips_marker():
 
 
 def test_make_synthetic_scans(tmp_path):
+    pytest.importorskip("PIL")  # pillow is in the optional ocr extra, not in CI's dev install
     out = make_synthetic_scans(tmp_path)
     assert len(out) == 5 * len(VARIANTS) * 2  # 5 docs x variants x (png, pdf)
     assert all(o["path"].exists() and o["truth"] for o in out)
