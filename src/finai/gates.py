@@ -16,6 +16,11 @@ log = logging.getLogger("finai.gates")
 WITHHELD = "[WITHHELD: possible personal identifier]"
 PACKET_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _NONNEG = {"actual", "expected", "lo", "hi", "band", "count", "counts"}
+# A SHA-256 digest is 64 hex characters and can contain a ten-digit run that looks like a phone
+# number. Only the whole value of a field named for a digest is exempt, and it must be exactly one
+# lowercase hex digest, so no personal identifier can hide in it.
+_DIGEST = re.compile(r"[0-9a-f]{64}")
+_DIGEST_KEYS = {"sha256"}
 
 
 class GateError(ValueError):
@@ -64,11 +69,13 @@ def pii_guard(payload: Any, allowed_pans: Iterable[str] = ()) -> Any:
     """Return payload with any leaking string replaced by WITHHELD."""
     allowed = frozenset(allowed_pans)
 
-    def walk(n: Any, path: str) -> Any:
+    def walk(n: Any, path: str, key: str = "") -> Any:
         if isinstance(n, dict):
-            return {k: walk(v, f"{path}/{k}") for k, v in n.items()}
+            return {k: walk(v, f"{path}/{k}", k) for k, v in n.items()}
         if isinstance(n, list):
-            return [walk(v, f"{path}/{i}") for i, v in enumerate(n)]
+            return [walk(v, f"{path}/{i}", key) for i, v in enumerate(n)]
+        if isinstance(n, str) and key in _DIGEST_KEYS and _DIGEST.fullmatch(n):
+            return n
         if isinstance(n, str) and (cat := _leak(n, allowed)):
             log.error("outbound PII gate withheld a %s match at %s", cat, path)
             return WITHHELD

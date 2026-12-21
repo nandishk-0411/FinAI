@@ -205,4 +205,23 @@ test.describe.serial("persistent KYCBOT workflow", () => {
       await ctx.close();
     });
   }
+  for (const [label, viewport] of [["390px mobile", { width: 390, height: 844 }], ["1280px desktop", { width: 1280, height: 900 }]] as const) {
+    test(`homepage navigation stays on screen and reaches each portal (${label})`, async ({ browser }) => {
+      const { ctx, page } = await fresh(browser, viewport);
+      await page.goto("/");
+      const nav = page.getByRole("navigation", { name: "Sign in to a portal" });
+      await expect(nav).toBeVisible();
+      await page.mouse.wheel(0, 3000);
+      await page.waitForTimeout(600);
+      await expect(nav).toBeInViewport();
+      await noSideScroll(page);
+      for (const [role, label] of [["owner", "Business Owner"], ["officer", "Officer"], ["manager", "Manager"]]) {
+        await page.getByRole("button", { name: `${label} portal sign in` }).click();
+        await expect(page).toHaveURL(new RegExp(`#/signin/${role}`));
+        await page.goBack(); // in-app navigation: no reload, so no extra session probe against the per-IP cap
+        await expect(nav).toBeVisible();
+      }
+      await ctx.close();
+    });
+  }
 });

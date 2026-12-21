@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
-import { ArrowRight, Cloud, Fingerprint, KeyRound, Lock, ShieldCheck, UserCog } from "lucide-react";
+import { ArrowRight, Cloud, Fingerprint, KeyRound, Landmark, Lock, ShieldCheck, Store, UserCog } from "lucide-react";
 import type { Role } from "./api";
 import { reduced } from "./anim";
 
@@ -12,6 +12,14 @@ const Hero3D = lazy(() => import("./Hero3D"));
 gsap.registerPlugin(ScrollTrigger);
 
 export type Go = (mode: "in" | "up", role: Role) => void;
+
+// Sign-in goes to /signin/<role>; the existing Auth page offers "Create Account" for owners and
+// officers (officers still need a manager invite code). Managers are sign-in only.
+const PORTALS = [
+  { role: "owner", label: "Business Owner", short: "Owner", Icon: Store },
+  { role: "officer", label: "Officer", short: "Officer", Icon: Landmark },
+  { role: "manager", label: "Manager", short: "Manager", Icon: UserCog },
+] as const;
 
 function webglOk(): boolean {
   try {
@@ -290,9 +298,8 @@ function Trust({ go }: { go: Go }) {
         {items.map(([Icon, t, d]) => (<Tilt key={t} className="panel"><Icon size={24} aria-hidden="true" /><h3>{t}</h3><p>{d}</p></Tilt>))}
       </div>
       <div className="final-cta" data-reveal>
-        <button className="btn primary" onClick={() => go("up", "owner")}>Continue as Business Owner</button>
-        <button className="btn primary" onClick={() => go("up", "officer")}>Continue as Bank Officer</button>
-        <button className="btn" onClick={() => go("in", "manager")}>Manager Sign In</button>
+        <button className="btn primary" onClick={() => go("up", "owner")}>Get Started <ArrowRight size={16} aria-hidden="true" /></button>
+        <p className="lead">Officers and managers: use the portal links at the top of the page.</p>
       </div>
     </section>
   );
@@ -326,8 +333,15 @@ export default function FrontDoor({ go }: { go: Go }) {
   return (
     <div className="door" ref={root}>
       <header className="door-top">
-        <div className="brand"><span className="logo">KB</span><span>KYCBOT<small>Fair reviews for real paper</small></span></div>
-        <button className="btn" onClick={() => go("in", "owner")}>Sign In</button>
+        <a className="brand" href="#s1" aria-label="KYCBOT home"><span className="logo">KB</span><span>KYCBOT<small>Fair reviews for real paper</small></span></a>
+        <nav className="portals" aria-label="Sign in to a portal">
+          {PORTALS.map(({ role, label, short, Icon }) => (
+            <button key={role} type="button" className="portal" onClick={() => go("in", role)} aria-label={`${label} portal sign in`}>
+              <Icon size={16} aria-hidden="true" /><span className="long">{label}</span><span className="short">{short}</span>
+            </button>
+          ))}
+          <button type="button" className="btn primary portal-cta" onClick={() => go("up", "owner")}>Get Started</button>
+        </nav>
       </header>
       <nav className="dots" aria-label="Slides">{Array.from({ length: 8 }, (_, i) => <a key={i} href={`#s${i + 1}`} className={active === i ? "on" : ""} aria-label={`Slide ${i + 1}`} />)}</nav>
       <Hero go={go} /><Problem /><Desk /><ReaderSlide /><Investigator /><Partner /><Journeys /><Trust go={go} />
