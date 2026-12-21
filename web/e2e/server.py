@@ -24,4 +24,4 @@ import uvicorn  # noqa: E402
 
 from finai.api.app import default_app  # noqa: E402
 
-uvicorn.run(default_app(frontend_dir=ROOT / "web" / "dist"), host="127.0.0.1", port=8765)
+uvicorn.run(default_app(frontend_dir=ROOT / "web" / "dist"), host="127.0.0.1", port=int(os.environ.get("E2E_PORT", "8765")))

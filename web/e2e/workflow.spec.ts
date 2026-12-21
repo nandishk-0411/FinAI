@@ -26,6 +26,23 @@ async function signUp(page: Page, role: "owner" | "officer", who: { name: string
   if (code) await page.getByLabel("Officer invite code").fill(code);
   await page.getByRole("button", { name: /^Create Account/ }).click();
 }
+// Originals open only for an explicitly assigned officer: a manager assigns the case, as in real use.
+async function assignCaseToOfficer(browser: Browser, caseId: string, officerEmail: string) {
+  const ctx = await browser.newContext();
+  const login = async (email: string) => {
+    const r = await ctx.request.post("/api/auth/login", { data: { email, password: PW } });
+    expect(r.ok()).toBe(true);
+    return { Authorization: `Bearer ${(await r.json()).token}` };
+  };
+  const officer = await login(officerEmail);
+  const id = (await (await ctx.request.get("/api/auth/profile", { headers: officer })).json()).id;
+  const r = await ctx.request.post(`/api/manager/applications/${caseId}/assign`, {
+    headers: await login("manager@kycbot.test"),
+    data: { officer_id: id },
+  });
+  expect(r.ok()).toBe(true);
+  await ctx.close();
+}
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
@@ -118,6 +135,7 @@ test.describe.serial("persistent KYCBOT workflow", () => {
   });
 
   test("officer sees the case, client and enterprise, opens originals and a citation, asks and decides", async ({ browser }) => {
+    await assignCaseToOfficer(browser, state.caseId!, OFFICER.email);
     const { ctx, page } = await fresh(browser);
     await signIn(page, "officer", OFFICER.email);
     await expect(page).toHaveURL(/#\/inbox/);

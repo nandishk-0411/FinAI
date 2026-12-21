@@ -75,6 +75,18 @@ def make_app(c, h, name="Lakeshore Sample Traders"):
     return r.json()["id"]
 
 
+def assign_to(c, app_id, officer):
+    """A manager explicitly assigns the case to this officer (needed to open original files)."""
+    oid = c.get("/api/auth/profile", headers=officer).json()["id"]
+    r = c.post(
+        f"/api/manager/applications/{app_id}/assign",
+        headers=tok(c, "manager@kycbot.test"),
+        json={"officer_id": oid},
+    )
+    assert r.status_code == 200, r.text
+    return oid
+
+
 def up(c, h, app_id, name, data, ct=None):
     return c.post(
         f"/api/applications/{app_id}/documents", headers=h, files={"file": (name, data, ct)}
@@ -258,6 +270,7 @@ def test_officer_sees_client_name_and_enterprise_only(case):
 
 def test_viewer_streams_safely_and_is_audited(case):
     c, _, _, owner, officer, aid, d1, d2 = case
+    assign_to(c, aid, officer)
     r = c.get(f"/api/officer/applications/{aid}/documents/{d2['id']}/content", headers=officer)
     assert r.status_code == 200 and r.content == DEED
     h = r.headers
@@ -279,6 +292,7 @@ def test_viewer_streams_safely_and_is_audited(case):
 
 def test_viewer_denies_owner_manager_guessed_ids_and_other_cases(case):
     c, _, _, owner, officer, aid, d1, _ = case
+    assign_to(c, aid, officer)
     url = f"/api/officer/applications/{aid}/documents/{d1['id']}/content"
     assert c.get(url, headers=owner).status_code == 403
     assert c.get(url, headers=tok(c, "manager@kycbot.test")).status_code == 403
@@ -286,6 +300,7 @@ def test_viewer_denies_owner_manager_guessed_ids_and_other_cases(case):
     # a real doc id under a different (own) application, and invented ids
     owner2 = register(c, "owner", "ravi@example.com", "Ravi")
     aid2 = make_app(c, owner2, "Other Traders")
+    assign_to(c, aid2, officer)
     assert (
         c.get(
             f"/api/officer/applications/{aid2}/documents/{d1['id']}/content", headers=officer
@@ -303,6 +318,7 @@ def test_viewer_denies_owner_manager_guessed_ids_and_other_cases(case):
 
 def test_viewer_is_off_unless_enabled(case):
     c, _, cfg, _, officer, aid, d1, _ = case
+    assign_to(c, aid, officer)
     cfg.original_view = False
     r = c.get(f"/api/officer/applications/{aid}/documents/{d1['id']}/content", headers=officer)
     assert r.status_code == 403
@@ -310,6 +326,7 @@ def test_viewer_is_off_unless_enabled(case):
 
 def test_viewer_detects_tampered_storage(case):
     c, st, _, owner, officer, aid, d1, _ = case
+    assign_to(c, aid, officer)
     uid = c.get("/api/auth/profile", headers=owner).json()["id"]
     st.put(uid, aid, f"{d1['id']}_invoice.txt", b"tampered")
     r = c.get(f"/api/officer/applications/{aid}/documents/{d1['id']}/content", headers=officer)
@@ -361,8 +378,10 @@ def test_staff_levels_for_viewing_and_deciding(case):
     junior, _ = staff(c, "junior_reviewer", "j@example.com")
     auditor, _ = staff(c, "auditor", "au@example.com")
     path = f"/api/officer/applications/{aid}/documents/{d1['id']}/content"
-    for h in (officer, junior, auditor):
-        assert c.get(path, headers=h).status_code == 200
+    assign_to(c, aid, officer)
+    assert c.get(path, headers=officer).status_code == 200
+    for h in (junior, auditor):  # an exclusive assignment hides the case from everyone else
+        assert c.get(path, headers=h).status_code in (403, 404)
     body = {"decision": "REQUEST_RESCAN", "reason": "Please send a clearer invoice copy."}
     assert (
         c.post(f"/api/officer/applications/{aid}/decision", headers=junior, json=body).status_code
@@ -377,7 +396,7 @@ def test_staff_levels_for_viewing_and_deciding(case):
 def test_suspended_officer_loses_document_access(case):
     c, _, _, owner, officer, aid, d1, _ = case
     m = tok(c, "manager@kycbot.test")
-    oid = c.get("/api/auth/profile", headers=officer).json()["id"]
+    oid = assign_to(c, aid, officer)
     c.patch(f"/api/manager/staff/{oid}", headers=m, json={"is_active": False})
     path = f"/api/officer/applications/{aid}/documents/{d1['id']}/content"
     assert c.get(path, headers=officer).status_code == 401
@@ -509,3 +528,35 @@ def test_an_officer_who_is_not_assigned_cannot_touch_the_case(case):
     assert c.get(f"{base}/documents/{d1['id']}/content", headers=officer).status_code == 200
     state = c.get(f"/api/applications/{aid}", headers=owner).json()
     assert not state.get("decision")  # the refused decision left no trace
+
+
+# ---- original files need an explicit assignment ------------------------------------------
+def test_originals_need_explicit_assignment_and_refusals_are_audited(case):
+    c, _, _, owner, officer, aid, d1, _ = case
+    path = f"/api/officer/applications/{aid}/documents/{d1['id']}/content"
+    other, _ = staff(c, "credit_officer", "second@example.com", "North")
+    m = tok(c, "manager@kycbot.test")
+    # unassigned triage queue: the officer can see the case but not open its originals
+    assert aid in {a["id"] for a in c.get("/api/applications", headers=officer).json()}
+    r = c.get(path, headers=officer)
+    assert r.status_code == 403 and "assigned" in r.json()["detail"]
+    assert c.get(path, headers=other).status_code == 403
+    # a branch queue is not an assignment either
+    c.post(f"/api/manager/applications/{aid}/assign", headers=m, json={"branch": "North"})
+    assert c.get(path, headers=other).status_code == 403
+    # an explicit assignment opens it for that officer only
+    assign_to(c, aid, other)
+    assert c.get(path, headers=other).status_code == 200
+    assert c.get(path, headers=officer).status_code in (403, 404)
+    # re-assignment moves access with it
+    assign_to(c, aid, officer)
+    assert c.get(path, headers=officer).status_code == 200
+    assert c.get(path, headers=other).status_code in (403, 404)
+    # the owner still opens their own upload; the manager still cannot use the officer route
+    own = c.get(f"/api/applications/{aid}/documents/{d1['id']}/content", headers=owner)
+    assert own.status_code == 200
+    assert c.get(path, headers=m).status_code == 403
+    rows = c.app.state.audit.entries() if hasattr(c.app.state.audit, "entries") else []
+    denied = [e for e in rows if e["action"] == "document.view_denied"]
+    assert denied and all("content" not in str(e["details"]).lower() for e in denied)
+    assert c.app.state.audit.verify()["ok"]
