@@ -17,9 +17,12 @@ const AV: { id: Availability["availability"]; label: string }[] = [{ id: "availa
 function Inbox({ s, offline, open }: { s: Session; offline: boolean; open: (id: string) => void }) {
   const inbox = useLoad((signal) => api.inbox(s, signal), [s], () => 20000);
   const av = useLoad(() => api.availability(s), [s]);
-  const [tab, setTab] = useState<Tab>("pending");
+  const [pick, setPick] = useState<Tab | null>(null);
   const [avErr, setAvErr] = useState("");
   const d = inbox.data;
+  // Land on the queue that has something in it: pending reviews first, otherwise everything assigned.
+  const tab: Tab = pick ?? (d && d.pending_reviews.length === 0 && d.cases.length > 0 ? "all" : "pending");
+  const setTab = setPick;
   async function setAv(v: Availability["availability"]) {
     setAvErr("");
     try { av.setData(await api.setAvailability(s, v)); } catch (x) { setAvErr(errText(x)); }

@@ -52,7 +52,7 @@ export default function CaseWorkspace({ s, id, offline, onBack }: { s: Session; 
           {d.flags.exceptions > 0 && <Chip tone="warn">{d.flags.exceptions} exception{d.flags.exceptions > 1 ? "s" : ""}</Chip>}
           {d.flags.needs_replacement > 0 && <Chip tone="warn">{d.flags.needs_replacement} replacement{d.flags.needs_replacement > 1 ? "s" : ""} needed</Chip>}
           {d.flags.failed_jobs > 0 && <Chip tone="danger">{d.flags.failed_jobs} failed read{d.flags.failed_jobs > 1 ? "s" : ""}</Chip>}
-          {d.decision && <Chip tone="ok">Decided: {DECISION[d.decision.decision] ?? d.decision.decision}</Chip>}</>}
+          {d.decision && <Chip tone={d.decision.outcome === "REQUEST_RESCAN" ? "warn" : "ok"}>Latest decision: {DECISION[d.decision.outcome] ?? d.decision.outcome}</Chip>}</>}
       />
       {ws.error && <ErrorState message={`Could not refresh: ${ws.error}`} onRetry={() => void ws.reload()} />}
       <div className={`case-grid ${wide ? "with-dock" : ""}`}>
@@ -97,7 +97,7 @@ function Brief({ d, onEvidence }: { d: Workspace; onEvidence: (id: string) => vo
   const sev: Record<string, Tone> = { high: "warn", medium: "info", low: "neutral" };
   return (
     <div className="k-stack">
-      {d.human_review_required && <Callout tone="info" title="Human review required">AI output here supports your review. Only you can record a decision.</Callout>}
+      {d.human_review_required && d.stage.slug !== "completed" && <Callout tone="info" title="Human review required">AI output here supports your review. Only you can record a decision.</Callout>}
       <Card title="AI case brief" actions={d.ai_status && <ModeBadge mode={d.ai_status.mode} prefix="Brief" />} sub={d.ai_status?.status ? `Status: ${titleCase(d.ai_status.status)}` : undefined}>
         {!b ? <EmptyState title="No brief yet">The brief is prepared after the documents have been read and checked.</EmptyState> : (
           <>
@@ -139,7 +139,7 @@ function Documents({ d, s, view, onView, onClose, onEvidence }: { d: Workspace; 
                 <div className="doc-status"><Chip tone={checkTone(x.check_outcome.code)}>{x.check_outcome.label}</Chip></div>
               </div>
               <p className="muted">{x.check_outcome.detail}</p>
-              <p className="fine">Reading: {titleCase(x.reading.status)}{x.reading.pages.length ? ` · ${x.reading.pages.length} page${x.reading.pages.length > 1 ? "s" : ""} (${[...new Set(x.reading.pages.map((p) => titleCase(p.method)))].join(", ")})` : ""}
+              <p className="fine">Reading: {x.reading.status ? titleCase(x.reading.status) : "not completed"}{x.reading.pages.length ? ` · ${x.reading.pages.length} page${x.reading.pages.length > 1 ? "s" : ""} (${[...new Set(x.reading.pages.map((p) => titleCase(p.method)))].join(", ")})` : ""}
                 {x.reading.pages.some((p) => p.mean_confidence !== null) ? ` · confidence ${Math.round((x.reading.pages.reduce((n, p) => n + (p.mean_confidence ?? 0), 0) / x.reading.pages.length) * 100)}%` : ""}. {x.verification}</p>
               {[...x.reading.reasons, ...x.reading.warnings].map((r, i) => <p key={i} className="doc-why need">{r}</p>)}
               {x.findings.length > 0 && <ul className="check-list">{x.findings.map((f, i) => { const st = checkStatus[f.status] ?? { label: titleCase(f.status), tone: "neutral" as Tone };
@@ -240,9 +240,9 @@ function Decision({ d, s, id, offline, reload }: { d: Workspace; s: Session; id:
   const open = d.stage.slug !== "completed";
   return (
     <div className="k-stack">
-      {dec && <Card title="Latest decision"><p><Chip tone="ok">{DECISION[dec.decision] ?? dec.decision}</Chip></p><p>{dec.reason}</p><p className="muted">{dec.officer ? `${dec.officer} · ` : ""}{fmtDate(dec.recorded_at ?? "")}</p></Card>}
+      {dec && <Card title="Latest decision"><p><Chip tone={dec.outcome === "REQUEST_RESCAN" ? "warn" : "ok"}>{DECISION[dec.outcome] ?? dec.outcome}</Chip></p><p className="muted">{dec.by ? `Recorded by ${dec.by} · ` : ""}{fmtDate(dec.at)}. The reason is kept in the permanent history.</p></Card>}
       <Card title="Record your decision" sub="The decision is yours alone. AI output, checks and the copilot never decide.">
-        <fieldset className="choices" disabled={!open && !!dec}>
+        <fieldset className="choices" disabled={!open}>
           <legend>Decision</legend>
           {CHOICES.map((c) => (
             <label key={c.id} className={`choice ${choice === c.id ? "on" : ""}`}>
@@ -253,7 +253,7 @@ function Decision({ d, s, id, offline, reload }: { d: Workspace; s: Session; id:
         <textarea id="reason" className="field" rows={3} value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} placeholder="Explain your reasoning in at least 10 characters. It is stored with the decision." />
         <div className="err" role="alert">{err}</div>{ok && <div className="okmsg" role="status"><CheckCircle2 size={14} aria-hidden="true" /> {ok}</div>}
         {d.flags.exceptions > 0 && choice === "APPROVE" && <Callout tone="warn" title="Open exceptions"><AlertTriangle size={14} aria-hidden="true" /> This case still has {d.flags.exceptions} exception{d.flags.exceptions > 1 ? "s" : ""}. Review them before approving.</Callout>}
-        <button className="btn primary" disabled={offline || busy || reason.trim().length < 10} onClick={() => setConfirm(true)}>Record decision</button>
+        <button className="btn primary" disabled={offline || busy || !open || reason.trim().length < 10} onClick={() => setConfirm(true)}>Record decision</button>
       </Card>
       {confirm && (
         <Dialog title="Confirm your decision" onClose={() => setConfirm(false)}>

@@ -160,7 +160,7 @@ export type PageRead = { page: number; method: string; mean_confidence: number |
 export type CaseDoc = {
   document_id: string; filename: string; mime_type: string; type: string | null; version: number; uploaded_at: string; sha256: string; stage: string;
   check_outcome: CheckStatus; verification: string;
-  reading: { status: string; pages: PageRead[]; reasons: string[]; warnings: string[] };
+  reading: { status: string | null; pages: PageRead[]; reasons: string[]; warnings: string[] };
   findings: Finding[]; job: { status: string; stage: string; attempts: number; failure_code: string | null } | null; masked_view_url: string;
   previous_versions: { version: number; document_id: string; filename: string; sha256: string; type: string | null; uploaded_at: string; replaced_at: string | null }[];
 };
@@ -181,7 +181,7 @@ export type Workspace = {
   replacement_requests: { document_id?: string; message?: string; created_at?: string }[];
   replacement_history: { old_document_id: string; new_document_id: string; old_filename: string; replaced_at: string }[];
   customer_communication: CaseMsg[]; customer_drafts: CaseMsg[];
-  decision: { decision: string; reason: string; officer?: string; recorded_at?: string } | null;
+  decision: { outcome: string; at: string; by: string | null } | null;
   corrections: unknown[]; jobs: { id: string; document_id: string; stage: string; status: string; attempts: number; max_attempts: number; failure_code: string | null }[];
   pipeline_version: string; human_review_required: boolean; original_access?: string;
 };

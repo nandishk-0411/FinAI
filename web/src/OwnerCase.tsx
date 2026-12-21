@@ -11,7 +11,7 @@ const ACTIVE = new Set(["queued", "reading", "checking", "investigation"]);
 
 export default function OwnerCase({ s, id, offline, onBack }: { s: Session; id: string; offline: boolean; onBack: () => void }) {
   const [sending, setSending] = useState(0);
-  const ov = useLoad((signal) => api.ownerOverview(s, id, signal), [s, id], (d) => (d && (ACTIVE.has(d.stage_slug) || d.documents_detail.some((x) => ["waiting", "reading"].includes(x.status.code))) ? 2500 : 20000));
+  const ov = useLoad((signal) => api.ownerOverview(s, id, signal), [s, id], (d) => (!d ? 5000 : ACTIVE.has(d.stage_slug) || d.documents_detail.some((x) => ["waiting", "reading"].includes(x.status.code)) ? 2500 : !d.assigned_officer && d.documents_detail.length > 0 && d.stage_slug !== "completed" ? 5000 : 20000));
   const [uploads, setUploads] = useState<Record<string, Busy>>({}); // key: "new:<n>" or document id for a replacement
   const [notice, setNotice] = useState("");
   const [err, setErr] = useState("");

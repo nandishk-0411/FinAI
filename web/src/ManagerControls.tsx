@@ -6,6 +6,8 @@ import { Card, Chip, EmptyState, ErrorState, ModeBadge, Skeleton, useLoad } from
 
 type Props = { s: Session; d: OpsOverview; section: "people" | "cases" | "governance"; offline: boolean; reload: () => void };
 const MIN = 10;
+/** One officer role: older access-level names are shown as KYC officer. */
+const pol = (v: unknown) => [...new Set((Array.isArray(v) ? v : [v]).map((x) => String(x).replace(/credit_officer|junior_reviewer|auditor/g, "KYC officer")))].join(", ");
 
 export default function Controls({ s, d, section, offline, reload }: Props) {
   return section === "people" ? <People s={s} d={d} offline={offline} reload={reload} />
@@ -122,7 +124,7 @@ function Cases({ s, d, offline, reload }: Omit<Props, "section">) {
                 <td>{x.decided_by}{!x.decided_by_assigned_officer && <> <Chip tone="warn">Not the assigned officer</Chip></>}</td><td>{x.assigned_officer ?? "n/a"}</td><td>{x.reason}</td><td>{fmtDate(x.recorded_at)}</td></tr>))}</tbody></table></div>
         )}
       </Card>
-      <Card title="Assignment policy"><dl className="kv">{Object.entries(d.assignment_policy).map(([k, v]) => <><dt key={`k${k}`}>{titleCase(k)}</dt><dd key={`v${k}`}>{Array.isArray(v) ? v.map((x) => titleCase(String(x))).join(", ") : String(v)}</dd></>)}</dl>
+      <Card title="Assignment policy"><dl className="kv">{Object.entries(d.assignment_policy).map(([k, v]) => <><dt key={`k${k}`}>{titleCase(k)}</dt><dd key={`v${k}`}>{pol(v)}</dd></>)}</dl>
         <p className="fine">Assignment recorded by: <ModeBadge mode={Object.entries(d.assignments.auto_by_mode).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null} /></p></Card>
     </div>
   );

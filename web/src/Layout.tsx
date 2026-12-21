@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Component, useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Bell, ChevronDown, FileText, Inbox, KeyRound, LogOut, Menu, ShieldCheck, SlidersHorizontal, User as UserIcon, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -57,6 +57,17 @@ function Bell2({ s, onOpenCase }: { s: Session; onOpenCase: (id: string) => void
       )}
     </div>
   );
+}
+
+/** A screen that fails to render shows a message and a way back instead of a blank page. */
+class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    return this.state.failed
+      ? <div className="error-s" role="alert"><span>This screen could not be shown. Your data is safe.</span><button className="btn sm" onClick={() => window.location.reload()}>Reload</button></div>
+      : this.props.children;
+  }
 }
 
 export default function Layout({ s, view, onView, onSignOut, onOpenCase, offline, children }: Props) {
@@ -126,7 +137,7 @@ export default function Layout({ s, view, onView, onSignOut, onOpenCase, offline
           </div>
         </header>
         {offline && <div className="banner-warn" role="alert">KYCBOT cannot be reached right now. This page keeps trying every few seconds.</div>}
-        <main id="main" className="k-main" tabIndex={-1}>{children}</main>
+        <main id="main" className="k-main" tabIndex={-1}><Boundary>{children}</Boundary></main>
       </div>
       {nav && (
         <>
