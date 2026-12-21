@@ -22,9 +22,11 @@ def steps(path):
             continue
         if r["type"] == "assistant":
             m = r["message"]
-            what = []
+            what, agents = [], {}
             for b in m["content"]:
                 if b["type"] == "tool_use":
+                    if b["name"] == "Agent":
+                        agents[b["id"]] = b["input"].get("description", "")
                     what.append(f"{b['name']}: {json.dumps(b['input'])[:160]}")
                 elif b["type"] == "text":
                     what.append("said: " + b["text"][:160])
@@ -32,9 +34,10 @@ def steps(path):
                     what.append(b["type"])
             if m["id"] in seen:  # one API reply is split across records
                 seen[m["id"]]["what"] += what
+                seen[m["id"]]["agents"].update(agents)
             else:
                 u = m["usage"]
-                s = {"what": what, "secs": (ts(r) - prev).total_seconds() if prev else 0.0,
+                s = {"what": what, "agents": agents, "secs": (ts(r) - prev).total_seconds() if prev else 0.0,
                      "tok_in": u["input_tokens"] + u.get("cache_creation_input_tokens", 0)
                      + u.get("cache_read_input_tokens", 0), "tok_out": u["output_tokens"]}
                 seen[m["id"]] = s
@@ -55,7 +58,51 @@ def render(rows, title):
             f"<th>tokens in</th><th>tokens out</th></tr>{body}{tot}</table>")
 
 
+def total(rows):
+    return (sum(s["secs"] for s in rows), sum(s["tok_in"] for s in rows), sum(s["tok_out"] for s in rows))
+
+
+def nums(rows):
+    t = total(rows)
+    return f"{t[0]:.1f} s · {t[1]:,} in · {t[2]:,} out"
+
+
+def team(path, match=""):
+    """Tree: the main session on top, each matching helper (Agent call) under the step that started it."""
+    path = Path(path)
+    metas = {}
+    for m in (path.with_suffix("") / "subagents").glob("agent-*.meta.json"):
+        metas[json.loads(m.read_text())["toolUseId"]] = (m, json.loads(m.read_text()))
+    main, kids, helper_rows, mr = steps(path), [], [], []
+    for s in main:
+        subs = ""
+        for tid, desc in s["agents"].items():
+            if match in desc and tid in metas:
+                mp, meta = metas[tid]
+                rows = steps(str(mp).replace(".meta.json", ".jsonl"))
+                helper_rows += rows
+                li = "".join(f"<li>{html.escape('; '.join(r['what']))}<span> {r['secs']:.1f} s · "
+                             f"{r['tok_in']:,} in · {r['tok_out']:,} out</span></li>" for r in rows)
+                subs += (f"<ul><li><b>Helper: {html.escape(desc)}</b> ({html.escape(meta.get('model', '?'))})"
+                         f"<span> {nums(rows)}</span><ul>{li}</ul></li></ul>")
+        if subs:
+            kids.append(f"<li>{html.escape('; '.join(s['what']))[:120]}<span> {s['secs']:.1f} s · "
+                        f"{s['tok_in']:,} in · {s['tok_out']:,} out</span>{subs}</li>")
+            mr.append(s)
+    allr = mr + helper_rows
+    return (f"<!DOCTYPE html><meta charset=utf-8><title>trace-team</title><style>body{{font:14px sans-serif}}"
+            f"span{{color:#555;font-size:12px}}li{{margin:4px 0}}</style><h1>Team run</h1><ul><li>"
+            f"<b>Main session (you)</b><span> own steps below: {nums(mr)}; with helpers: {nums(allr)}</span>"
+            f"<ul>{''.join(kids)}</ul></li></ul>")
+
+
 if __name__ == "__main__":
+    if "--team" in sys.argv:  # python trace.py --team [session.jsonl] [description-filter]
+        a = [x for x in sys.argv[1:] if x != "--team"]
+        p = Path(a[0]) if a else max((Path.home() / ".claude/projects").glob("*/*.jsonl"), key=lambda f: f.stat().st_mtime)
+        Path("trace-team.html").write_text(team(p, a[1] if len(a) > 1 else ""), encoding="utf-8")
+        print("saved trace-team.html")
+        sys.exit()
     # shortcut: seconds = gap since the previous record (model + tool time together), no split
     if len(sys.argv) > 1:
         p = Path(sys.argv[1])
