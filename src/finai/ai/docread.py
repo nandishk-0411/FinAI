@@ -55,6 +55,62 @@ class Line(BaseModel):
     bbox: tuple[float, float, float, float] | None = None
 
 
+class ReadOptions(BaseModel):
+    """Per-call reading choices. `engine=None` means: select by language/quality/benchmark."""
+
+    engine: str | None = None  # rapidocr | tesseract
+    dpi: int = 200  # PDF rasterisation / Docling images_scale = dpi / 72
+    langs: list[str] = ["en"]
+    preprocess: bool = True  # EXIF, deskew, contrast for images and scans
+    force_ocr: bool = False  # OCR every page even when a text layer exists
+
+
+class Heading(BaseModel):
+    page: int
+    level: int = 1
+    text: str
+    bbox: tuple[float, float, float, float] | None = None
+
+
+class TableCell(BaseModel):
+    row: int
+    col: int
+    text: str
+    header: bool = False
+    bbox: tuple[float, float, float, float] | None = None
+
+
+class Table(BaseModel):
+    """A structured table (Docling TableFormer or a text-layer grid). `grid` is rows of cell text."""
+
+    table_id: str
+    page: int
+    n_rows: int
+    n_cols: int
+    header_rows: int = 0
+    grid: list[list[str]] = []
+    cells: list[TableCell] = []
+    bbox: tuple[float, float, float, float] | None = None
+
+
+class Region(BaseModel):
+    """A layout region Docling found (title, text, table, list, figure...), normalised bbox."""
+
+    region_id: str
+    page: int
+    kind: str
+    bbox: tuple[float, float, float, float] | None = None
+    text_preview: str = ""
+
+
+class KeyValue(BaseModel):
+    page: int
+    key: str
+    value: str
+    bbox: tuple[float, float, float, float] | None = None
+    source: str = "docling"  # docling | label_pattern
+
+
 class ReadDocument(BaseModel):
     document_id: str
     version: int
@@ -68,6 +124,17 @@ class ReadDocument(BaseModel):
     table_rows: list[TableRow] = []
     warnings: list[str] = []
     reasons: list[str] = []  # sanitised, owner-safe wording
+    # Optional, additive (Docling path). Older stored documents simply lack them.
+    parser: str = "legacy"  # docling | legacy
+    engine: str | None = None  # OCR engine actually used, None when no OCR ran
+    parser_version: str | None = None
+    headings: list[Heading] = []
+    tables: list[Table] = []
+    regions: list[Region] = []
+    key_values: list[KeyValue] = []
+    quality_score: float | None = None  # 0..1 overall reading quality
+    reading_uncertainty: float | None = None  # 1 - mean OCR confidence (None for exact text)
+    elapsed_seconds: float | None = None
 
     def text(self) -> str:
         return "\n".join(ln.text for ln in self.lines)
@@ -169,8 +236,15 @@ def read_document(
     engine: OcrEngine | None = None,
     limits: Limits = Limits(),  # noqa: B008 - frozen dataclass
     langs: list[str] | None = None,
+    options: ReadOptions | None = None,
+    parser: str | None = None,
 ) -> ReadDocument:
-    langs = langs or ["en"]
+    """`parser`: docling | legacy | auto (default: env FINAI_PARSER, else auto = Docling if importable).
+
+    Docling is the primary parser (ADR-0022); the legacy reader (text layer + RapidOCR/Tesseract
+    directly) is the fallback when Docling is not installed, or when `engine` is injected (tests).
+    """
+    langs = langs or (options.langs if options else None) or ["en"]
     base = dict(document_id=document_id, version=version, sha256=hashlib.sha256(data).hexdigest())
     ext, why = verify_file(name, data, limits)
     if why:
@@ -183,6 +257,16 @@ def read_document(
             "This file could not be accepted. Please upload a PDF, image or text file.",
         )
     doc = ReadDocument(**base, status=ReadStatus.OK)
+    # An injected engine with no explicit parser means "use exactly this engine" (tests, legacy).
+    mode = parser or ("legacy" if engine is not None else None)
+    if ext in (".pdf", ".png", ".jpg", ".jpeg"):
+        from finai.ai import docling_reader as dr
+
+        if dr.wanted(mode):
+            opts = (options or ReadOptions()).model_copy(update={"langs": langs})
+            done = dr.read_with_docling(name, data, ext, base, limits, opts)
+            if done is not None:
+                return done
     try:
         if ext in (".txt", ".json"):
             _read_plain(doc, ext, data)

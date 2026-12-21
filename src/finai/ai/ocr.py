@@ -7,6 +7,7 @@ Heavy packages are imported lazily so the API bundle never loads them (ADR-0005)
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +16,23 @@ from pathlib import Path
 from typing import Protocol
 
 LANG_TESSERACT = {"en": "eng", "hi": "hin", "gu": "guj"}
+DEFAULT_TESSERACT_PATHS = (r"C:\Program Files\Tesseract-OCR\tesseract.exe",)
+
+
+def tessdata_dir() -> str | None:
+    """Directory with *.traineddata: FINAI_TESSDATA_DIR wins, then TESSDATA_PREFIX, else the default."""
+    for var in ("FINAI_TESSDATA_DIR", "TESSDATA_PREFIX"):
+        v = os.environ.get(var, "").strip()
+        if v and Path(v).is_dir():
+            return v
+    return None
+
+
+def find_tesseract() -> str | None:
+    found = shutil.which("tesseract")
+    if found:
+        return found
+    return next((p for p in DEFAULT_TESSERACT_PATHS if Path(p).exists()), None)
 
 
 class OcrUnavailable(RuntimeError):
@@ -81,39 +99,62 @@ class RapidOcrEngine:
         if self._engine is None:
             try:
                 from rapidocr_onnxruntime import RapidOCR
-            except ImportError as e:
-                raise OcrUnavailable("pip install rapidocr-onnxruntime") from e
-            self._engine = RapidOCR()
+
+                self._engine = ("legacy", RapidOCR())
+            except ImportError:
+                try:  # the maintained package name (also what Docling uses)
+                    from rapidocr import RapidOCR as RapidOCR2
+
+                    self._engine = ("new", RapidOCR2())
+                except ImportError as e:
+                    raise OcrUnavailable("pip install rapidocr onnxruntime") from e
         return self._engine
 
     def languages(self) -> set[str]:
         return {"en"}
 
-    def read(self, img, langs: list[str]) -> list[OcrLine]:
+    def read_raw(self, img) -> list[OcrLine]:
+        """Ungrouped detections (one box per text segment), normalised boxes."""
         import numpy as np
 
         w, h = img.size
-        result, _ = self._load()(np.array(img.convert("RGB")))
-        items = []
-        for box, text, score in result or []:
-            if str(text).strip():
-                items.append(OcrLine(str(text).strip(), float(score), _norm_box(box, w, h)))
-        return group_lines(items)
+        kind, eng = self._load()
+        arr = np.array(img.convert("RGB"))
+        triples = []
+        if kind == "legacy":
+            result, _ = eng(arr)
+            triples = list(result or [])
+        else:
+            res = eng(arr)
+            if res is not None and res.boxes is not None:
+                triples = list(zip(res.boxes, res.txts, res.scores, strict=False))
+        return [
+            OcrLine(str(t).strip(), float(sc), _norm_box(box, w, h))
+            for box, t, sc in triples
+            if str(t).strip()
+        ]
+
+    def read(self, img, langs: list[str]) -> list[OcrLine]:
+        return group_lines(self.read_raw(img))
 
 
 class TesseractEngine:
     name = "tesseract"
 
     def __init__(self, binary: str | None = None):
-        self.binary = binary or shutil.which("tesseract")
+        self.binary = binary or find_tesseract()
         self._langs: set[str] | None = None
+
+    def _argv(self, *args: str) -> list[str]:
+        td = tessdata_dir()
+        return [self.binary, *args] + (["--tessdata-dir", td] if td else [])
 
     def _installed(self) -> set[str]:
         if not self.binary:
             raise OcrUnavailable("tesseract binary not found")
         if self._langs is None:
             out = subprocess.run(  # noqa: S603 - fixed argv, no shell
-                [self.binary, "--list-langs"], capture_output=True, text=True, timeout=20
+                self._argv("--list-langs"), capture_output=True, text=True, timeout=20
             ).stdout.split()
             self._langs = set(out[1:])
         return self._langs
@@ -130,13 +171,17 @@ class TesseractEngine:
             p = Path(d) / "page.png"
             img.save(p)
             proc = subprocess.run(  # noqa: S603 - fixed argv, validated language codes
-                [self.binary, str(p), "stdout", "-l", "+".join(use), "tsv"],
+                [*self._argv(str(p), "stdout", "-l", "+".join(use)), "tsv"],
                 capture_output=True,
                 text=True,
                 timeout=120,
             )
+        return group_lines(_merge_words(self._parse_tsv(proc.stdout, w, h)))
+
+    @staticmethod
+    def _parse_tsv(tsv: str, w: int, h: int) -> list[OcrLine]:
         items = []
-        for row in proc.stdout.splitlines()[1:]:
+        for row in tsv.splitlines()[1:]:
             c = row.split("\t")
             if len(c) < 12 or not c[11].strip() or float(c[10]) < 0:
                 continue
@@ -146,7 +191,23 @@ class TesseractEngine:
                     c[11].strip(), float(c[10]) / 100, _norm_box([(x, y), (x + bw, y + bh)], w, h)
                 )
             )
-        return group_lines(_merge_words(items))
+        return items
+
+    def read_words(self, img, langs: list[str]) -> list[OcrLine]:
+        """Word-level boxes (no merging); used to place redaction boxes tightly."""
+        have = self._installed()
+        use = [LANG_TESSERACT[lg] for lg in langs if LANG_TESSERACT.get(lg) in have] or ["eng"]
+        w, h = img.size
+        with tempfile.TemporaryDirectory(prefix="kycbot-tess-") as d:
+            p = Path(d) / "page.png"
+            img.save(p)
+            proc = subprocess.run(  # noqa: S603 - fixed argv, validated language codes
+                [*self._argv(str(p), "stdout", "-l", "+".join(use)), "tsv"],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+        return self._parse_tsv(proc.stdout, w, h)
 
 
 def _merge_words(words: list[OcrLine]) -> list[OcrLine]:
@@ -179,9 +240,11 @@ def make_engine(preference: str = "auto", langs: list[str] | None = None) -> Ocr
         return tess
     if preference in ("auto", "rapidocr"):
         try:
-            import rapidocr_onnxruntime  # noqa: F401
+            import importlib.util
 
-            return RapidOcrEngine()
+            if any(importlib.util.find_spec(m) for m in ("rapidocr", "rapidocr_onnxruntime")):
+                return RapidOcrEngine()
+            raise ImportError
         except ImportError:
             if preference == "auto" and tess.binary:
                 return tess
