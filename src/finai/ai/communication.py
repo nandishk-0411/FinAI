@@ -58,6 +58,7 @@ class Policy:
 KINDS: dict[str, Policy] = {
     "status_update": Policy(True, "status_update"),
     "replacement_request": Policy(True, "replacement_request"),
+    "officer_replacement_request": Policy(True, "officer_replacement_request"),
     "clarification_request": Policy(False, "clarification_request"),
     "adverse_notice": Policy(False, "adverse_notice"),
     "decision_notice": Policy(False, "decision_notice"),
@@ -72,6 +73,9 @@ STATUS_TEXT = {
 TEMPLATES = {
     "replacement_request": "Please upload a clearer or corrected copy of your {label}: {reason}. "
     "You can replace just this one document; your other documents stay as they are.",
+    "officer_replacement_request": "Your KYC officer asks you to upload a clearer or corrected copy "
+    "of your {label} ({filename}): {reason}. You can replace just this one document; your other "
+    "documents stay as they are.",
     "clarification_request": "A KYC officer may need a short clarification about your {label}.",
     "adverse_notice": "A KYC officer needs to discuss your application with you.",
     "decision_notice": "Your KYC officer has an update on your application.",
@@ -134,6 +138,31 @@ class CommunicationAgent:
             must_keep=label,
         )
 
+    def officer_replacement_request(
+        self, app_id: str, doc_id: str, reason: str, subject_key: str
+    ) -> dict:
+        """The assigned officer's own wording about exactly one document. Published straight away
+        because the officer wrote it and it passes every owner-safety gate; wording that fails a gate
+        raises ValueError(code) BEFORE anything is stored (it is never silently rewritten)."""
+        label = self._label(app_id, doc_id)
+        filename = self.svc.doc_row(doc_id)["original_filename"]
+        text = TEMPLATES["officer_replacement_request"].format(
+            label=label, filename=filename, reason=reason.rstrip(".")
+        )
+        problem = gates(text)
+        if problem and (problem := gates(text.replace(f" ({filename})", ""))) is None:
+            text = text.replace(f" ({filename})", "")  # an odd filename is dropped, never sent
+        if problem:
+            raise ValueError(problem)
+        return self._deliver(
+            app_id,
+            "officer_replacement_request",
+            text,
+            subject_key,
+            "officer_replacement_request",
+            rephrase=False,
+        )
+
     def draft(self, app_id: str, kind: str, subject: str, *, doc_id: str | None = None) -> dict:
         """Ambiguous / adverse / consequential: always a draft for the officer."""
         assert not KINDS[kind].auto_publish
@@ -183,6 +212,7 @@ class CommunicationAgent:
         *,
         force_draft: bool = False,
         must_keep: str | None = None,
+        rephrase: bool = True,
     ) -> dict:
         db = self.svc.db
         claim = db.run(
@@ -208,7 +238,9 @@ class CommunicationAgent:
             )[0]
             return {"duplicate": True, "disposition": old["disposition"], "log_id": old["id"]}
         log_id = claim[0]["id"]
-        body, gen_mode = self._phrase(text, kind, must_keep)
+        body, gen_mode = (
+            self._phrase(text, kind, must_keep) if rephrase else (text, "deterministic")
+        )
         problem = gates(body)
         if problem and body != text:  # model text failed: fall back to the approved template
             body, gen_mode, problem = text, "deterministic", gates(text)

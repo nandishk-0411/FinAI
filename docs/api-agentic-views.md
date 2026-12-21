@@ -88,7 +88,43 @@ job, masked_view_url, previous_versions[{version,document_id,filename,sha256,typ
 `ai_brief` (stored briefing), `ai_status{status,mode,provider,model}`, `checks`, `exceptions`,
 `missing_document_types`, `evidence_references[{evidence_id,document_id,doc_type,version,field,value,page,line,bbox,method,reading_uncertainty,verification,suspected_injection}]`,
 `replacement_requests`, `replacement_history`, `customer_communication` (sent messages),
-`customer_drafts`, `decision`, `corrections`, `jobs`, `pipeline_version`, `human_review_required`.
+`customer_drafts`, `decision`, `document_replacement_requests`, `corrections`, `jobs`,
+`pipeline_version`, `human_review_required`.
+
+**`decision`** is `null` until an officer decides, then exactly
+`{"outcome": "APPROVE|REQUEST_RESCAN|ESCALATE_HARD_FAIL", "at": "<iso>", "by": "<officer name>", "reason": "<text>"}`
+for the latest decision. `reason` is the officer's recorded wording (identifier-masked) and is
+**officer-visible only**: no owner endpoint (`overview`, `summary`, `report`, chat) returns it.
+
+**`documents[].reading`** is `{status, state, pages, reasons, warnings}`. `status` is the extraction
+status (`readable`, `needs_review`, `unreadable`, ...) and stays `null` for a document that has not
+been read yet (unchanged, so existing clients keep working). `state` is always a string: it equals
+`status` when one exists and is `"not_read"` otherwise. Prefer `state` in new code.
+
+**`document_replacement_requests`**: `[{request_id, document_id, filename, reason, requested_by, at,
+status}]` for requests made with the endpoint below; `status` is `pending` while that document is
+still the current version and `replaced` after the owner replaced it.
+
+### POST /api/officer/cases/{id}/documents/{doc_id}/request-replacement
+Body `{"reason": "<10 to 300 characters>"}`. Only the officer the case is assigned to (everyone
+else, including other officers, gets 404 `Unknown case.`; owners and managers 403). It asks the owner to
+replace exactly ONE current document:
+* the reason is trimmed and whitespace-collapsed; missing or out-of-bounds reasons are 422; wording that
+  fails the Communication Agent gates (identifiers, approval promises, internal terms) is 422 and
+  nothing is stored or sent;
+* 404 unknown document, 409 for a document that was already replaced or for a decided case;
+* the owner receives a published chat message that names the document (type label and filename) and
+  the reason, plus a notification of kind `officer_replacement_request`;
+* the case moves to the owner stage `Additional Documents Required`; that document's status becomes
+  `replacement_requested` / `needs_replacement: true` and appears in `outstanding`; replacing the
+  document resolves the request;
+* audited as `document.replacement_requested` (target = document id; details application, request id,
+  reason);
+* idempotent per (document, normalised reason): a repeat returns `{"duplicate": true, ...}` without a
+  second message, notification or audit entry. A different reason is a new request.
+
+Response: `{"duplicate": false, "request_id", "document_id", "reason", "message_id", "disposition":
+"published"}`.
 
 ### GET /api/officer/cases/{id}/documents/{doc_id}/masked
 Returns **bytes** of a server-generated redacted derivative (`application/pdf`, `image/png`, or

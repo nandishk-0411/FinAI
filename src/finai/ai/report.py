@@ -102,8 +102,11 @@ def requirements(facts: dict) -> list[dict]:
                 {
                     "kind": "replace_document",
                     "document_id": e["doc"]["id"],
-                    "message": "Please upload a clearer copy of this document.",
-                    "blocking": e["outcome"]["code"] == "replace_required",
+                    "message": "Please upload a clearer copy of this document."
+                    if e["outcome"]["code"] != "replacement_requested"
+                    else e["outcome"]["detail"],
+                    "blocking": e["outcome"]["code"]
+                    in ("replace_required", "replacement_requested"),
                 }
             )
     last = facts["decisions"][-1] if facts["decisions"] else None

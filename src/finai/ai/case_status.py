@@ -103,9 +103,11 @@ def derive_stage(
     docs: list[dict],
     jobs: list[dict],
     extraction_status: dict[str, str] | None = None,
+    requested_docs: frozenset[str] | set[str] | None = None,
 ) -> StageResult:
     """docs: {id, stage, created_at}; jobs: {document_id, status, stage, attempts, failure_code};
-    extraction_status: document id -> ReadStatus value of the current extraction."""
+    extraction_status: document id -> ReadStatus value of the current extraction;
+    requested_docs: ids of current documents the assigned officer asked the owner to replace."""
     ext = extraction_status or {}
     # 1. a recorded final decision closes the case. A rescan request does not.
     if decision in CLOSING_DECISIONS or (app_status == "decided" and decision != "REQUEST_RESCAN"):
@@ -138,6 +140,9 @@ def derive_stage(
             blocking.append(d["id"])
     if blocking:
         return _result("Additional Documents Required", "unreadable_document", blocking)
+    asked = [d["id"] for d in docs if d["id"] in (requested_docs or ())]
+    if asked:
+        return _result("Additional Documents Required", "replacement_requested", asked)
 
     # 3. work still in flight: the least advanced active job decides
     active = [j for j in jobs if j["status"] in ("queued", "running")]
@@ -171,9 +176,18 @@ def document_outcome(
     has_discrepancy: bool = False,
     job_status: str | None = None,
     failure_code: str | None = None,
+    requested_reason: str | None = None,
 ) -> dict:
-    """The outcome of the DOCUMENT CHECK only. It is not a KYC decision and never says verified."""
+    """The outcome of the DOCUMENT CHECK only. It is not a KYC decision and never says verified.
+    `requested_reason`: the owner-safe reason when the assigned officer asked for a replacement."""
     base = {"verification": VERIFICATION_NOTE, "needs_replacement": False}
+    if requested_reason and stage not in ("saved", "queued", "reading", "checking"):
+        return base | {
+            "code": "replacement_requested",
+            "label": "Replacement requested",
+            "detail": f"Your bank officer asked for a replacement: {requested_reason}",
+            "needs_replacement": True,
+        }
     if (
         stage == "read_failed"
         or extraction_status in UNREADABLE_STATUSES

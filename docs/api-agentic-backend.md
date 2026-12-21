@@ -189,6 +189,16 @@ Everything below in one payload; every number is computed from stored records.
   `POST /api/manager/ops/role-migrations/{id}/decide` `{"approve": true, "reason": "≥10 chars"}` →
   `{"id","status": "approved|rejected","legacy_role"}`; 409 already decided.
 
+### Two audit feeds with different shapes (kept as is)
+* `GET /api/manager/ops/audit?limit=` (limit 1..100) returns the **operations view**: only agentic,
+  assignment, role, AI, decision and document-replacement actions, with renamed keys:
+  `{"entries": [{"id", "action", "target", "actor_role", "details", "at"}], "chain": {...}}`.
+* `GET /api/manager/audit?limit=&offset=` (manager or auditor; limit 1..500) returns the **raw log**,
+  every action, newest first, with the stored column names:
+  `{"entries": [{"id", "actor_user_id", "actor_role", "action", "target_id", "details_json",
+  "details", "prev_hash", "entry_hash", "created_at"}], "chain": {...}}`.
+Mapping: `target` = `target_id`, `at` = `created_at`; the ops feed omits actor id and hashes.
+
 ### Existing manager routes kept and verified
 Invite codes `POST/GET/DELETE /api/manager/invite-codes`, staff activation/suspension
 `GET /api/manager/staff`, `PATCH /api/manager/staff/{id}` (`is_active`, `staff_level`), audit

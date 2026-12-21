@@ -62,6 +62,15 @@ def load(svc, queue, app_id: str) -> dict:
             (app_id,),
         )
     ]
+    doc_requests = [
+        dict(r)
+        for r in db.run(
+            "SELECT * FROM document_replacement_requests WHERE application_id=? ORDER BY created_at, id",
+            (app_id,),
+        )
+    ]
+    current = {d["id"] for d in docs}
+    asked = {r["document_id"]: r["reason"] for r in doc_requests if r["document_id"] in current}
     corrections = [
         dict(r)
         for r in db.run(
@@ -83,6 +92,7 @@ def load(svc, queue, app_id: str) -> dict:
         docs=docs,
         jobs=jobs,
         extraction_status={k: v["status"] for k, v in exts.items()},
+        requested_docs=set(asked),
     )
     by_new = {r["new_document_id"]: r for r in replacements}
     entries = []
@@ -101,6 +111,7 @@ def load(svc, queue, app_id: str) -> dict:
             has_discrepancy=disc,
             job_status=latest["status"] if latest else None,
             failure_code=(latest or {}).get("failure_code"),
+            requested_reason=asked.get(d["id"]),
         )
         chain, cur = [], d["id"]
         while cur in by_new and len(chain) < 20:
@@ -133,6 +144,7 @@ def load(svc, queue, app_id: str) -> dict:
         "briefing": briefing,
         "replacements": replacements,
         "corrections": corrections,
+        "doc_requests": doc_requests,
         "officer": officer,
         "officer_name": officer_display_name(officer["full_name"]) if officer else None,
         "stage": stage,

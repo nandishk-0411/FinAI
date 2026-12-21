@@ -156,6 +156,26 @@ def inbox_item(facts: dict) -> dict:
     }
 
 
+def _doc_requests(facts: dict) -> list[dict]:
+    """Officer-made replacement requests: pending while that document is still the current version,
+    `replaced` once the owner supplied a newer one."""
+    current = {d["id"]: d for d in facts["docs"]}
+    names = {r["old_document_id"]: r["old_filename"] for r in facts["replacements"]}
+    return [
+        {
+            "request_id": r["id"],
+            "document_id": r["document_id"],
+            "filename": (current.get(r["document_id"]) or {}).get("original_filename")
+            or names.get(r["document_id"]),
+            "reason": r["reason"],
+            "requested_by": r["requested_by"],
+            "at": r["created_at"],
+            "status": "pending" if r["document_id"] in current else "replaced",
+        }
+        for r in facts.get("doc_requests", [])
+    ]
+
+
 def workspace(facts: dict, svc, app_id: str) -> dict:
     app = facts["app"]
     briefing = facts["briefing"]
@@ -187,6 +207,8 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
                 "verification": VERIFICATION_NOTE,
                 "reading": {
                     "status": ex.get("status"),
+                    # explicit, never null: "not_read" until an extraction exists, else the status
+                    "state": ex.get("status") or "not_read",
                     "pages": ex.get("read", {}).get("pages", []),
                     "reasons": ex.get("read", {}).get("reasons", []),
                     "warnings": ex.get("read", {}).get("warnings", []),
@@ -252,6 +274,7 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
             for d in facts["decisions"]
             if d["decision"] == "REQUEST_RESCAN"
         ],
+        "document_replacement_requests": _doc_requests(facts),
         "replacement_history": [
             {
                 "old_document_id": r["old_document_id"],
@@ -264,7 +287,12 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
         "customer_communication": [m for m in chats if not m["is_draft"]],
         "customer_drafts": [m for m in chats if m["is_draft"]],
         "decision": last
-        and {"outcome": last["decision"], "at": last["recorded_at"], "by": last["officer"]},
+        and {
+            "outcome": last["decision"],
+            "at": last["recorded_at"],
+            "by": last["officer"],
+            "reason": cf.masked(last["reason"]),  # officer-visible only; never in owner views
+        },
         "corrections": [
             {k: c[k] for k in ("field_name", "corrected_value", "reason", "created_at")}
             for c in facts["corrections"]
