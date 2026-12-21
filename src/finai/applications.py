@@ -792,6 +792,14 @@ class ApplicationService:
             if dec
             else None
         )
+        if decision and decision["outcome"] == "REQUEST_RESCAN":
+            sent = datetime.fromisoformat(decision["recorded_at"])
+            if any(datetime.fromisoformat(d["created_at"]) > sent for d in docs):
+                decision = {
+                    **decision,
+                    "outcome": "RESCAN_ANSWERED",
+                    "message": "You sent new papers. A bank officer will take another look.",
+                }
         events = [
             {
                 "stage": e["stage"],

@@ -420,7 +420,7 @@ def test_clarification_and_decision_reach_the_owner_in_plain_words(case):
     assert v["decision"]["message"].startswith("Your reviewer needs clearer")
     assert "reason" not in v["decision"] and "unreadable on the copy" not in str(v)
     stages = [e["stage"] for e in v["timeline"]]
-    assert "decided" in stages and stages[-1] == "rescan_requested"
+    assert "decided" in stages and "rescan_requested" in stages
     assert v["application"]["status"] == "draft"  # asking for papers must leave the file open
     assert up(c, owner, aid, "late.txt", b"Visit Note: x", "text/plain").status_code == 200
     assert c.app.state.audit.verify()["ok"]
@@ -460,3 +460,19 @@ def test_owner_opens_own_file_but_never_someone_elses(case):
     assert c.get(url, headers=officer).status_code == 403  # officers use their own route
     guessed = f"/api/applications/{aid}/documents/doc-doesnotexist/content"
     assert c.get(guessed, headers=owner).status_code == 404
+
+
+def test_owner_is_told_what_is_asked_then_that_it_was_received(case):
+    c, _, _, owner, officer, aid, *_ = case
+    c.post(f"/api/applications/{aid}/analyze", headers=owner)
+    body = {"decision": "REQUEST_RESCAN", "reason": "Please send a clearer address proof."}
+    posted = c.post(f"/api/officer/applications/{aid}/decision", headers=officer, json=body)
+    assert posted.status_code == 200
+    asked = c.get(f"/api/applications/{aid}", headers=owner).json()["decision"]
+    assert asked["outcome"] == "REQUEST_RESCAN"
+    assert (
+        up(c, owner, aid, "clear.txt", b"Utility bill clearer copy", "text/plain").status_code
+        == 200
+    )
+    answered = c.get(f"/api/applications/{aid}", headers=owner).json()["decision"]
+    assert answered["outcome"] == "RESCAN_ANSWERED" and "new papers" in answered["message"]

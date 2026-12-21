@@ -181,7 +181,8 @@ function Detail({ s, id, offline, onBack }: { s: Session; id: string; offline: b
         </section>
         <section className="card">
           <h2>What We Need From You</h2>
-          {!d.reviewed ? <p className="t2">Upload your papers and we will tell you here if anything else is needed.</p>
+          {d.decision?.outcome === "REQUEST_RESCAN" ? <p className="t2">Your reviewer asked for clearer or additional papers. Upload them above and read their message in the Help Chat.</p>
+            : !d.reviewed ? <p className="t2">Upload your papers and we will tell you here if anything else is needed.</p>
             : d.checklist.length === 0 ? <p className="t2"><CheckCircle2 size={15} aria-hidden="true" /> Nothing else is needed right now. A bank officer will take it from here.</p>
               : <ul className="plain">{d.checklist.map((c) => <li key={c}>{c}</li>)}</ul>}
           <p className="hint">This list is a helpful guide. Only a bank officer can make a decision.</p>
