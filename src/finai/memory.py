@@ -9,6 +9,8 @@ from finai.agent1.shield import mask
 from finai.db import Database
 from finai.vectors import cosine, embed
 
+_NO_DIGITS = str.maketrans("0123456789", "ghijklmnop")
+
 
 class CaseMemory:
     def __init__(self, db: Database, presidio: bool = False):
@@ -23,7 +25,8 @@ class CaseMemory:
         text: str,
     ) -> str:
         clean = mask(text, strict=True, presidio=self.presidio).text  # raises if unmaskable
-        cid = uuid.uuid4().hex
+        # Digit-free ids: a long digit run inside a hex id looks like a phone number to the gate.
+        cid = uuid.uuid4().hex.translate(_NO_DIGITS)
         vec = json.dumps([round(x, 6) for x in embed(clean)])
         self.db.run(
             "INSERT INTO case_memory_chunks(id,business_key,application_id,visit_label,"

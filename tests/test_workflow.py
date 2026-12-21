@@ -476,3 +476,13 @@ def test_owner_is_told_what_is_asked_then_that_it_was_received(case):
     )
     answered = c.get(f"/api/applications/{aid}", headers=owner).json()["decision"]
     assert answered["outcome"] == "RESCAN_ANSWERED" and "new papers" in answered["message"]
+
+
+def test_memory_chunk_ids_never_trip_the_phone_gate():
+    import uuid
+
+    from finai.gates import _leak
+    from finai.memory import _NO_DIGITS
+
+    ids = [uuid.uuid4().hex.translate(_NO_DIGITS) for _ in range(5000)]
+    assert not any(_leak(i, frozenset()) for i in ids) and len(set(ids)) == len(ids)
