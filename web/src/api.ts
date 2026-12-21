@@ -159,6 +159,23 @@ export type Enrolment = { secret: string; otpauth_uri: string; qr: string };
 export type RegisterBody = { full_name: string; email: string; password: string; account_type: Role; organization: string; phone?: string; invite_code?: string };
 export type SystemInfo = { ai_mode: "sample" | "live"; live_available: boolean; chat_enabled: boolean; usage: { documents: number; bytes: number; storage: { backend: string }; bucket: string | null } };
 
+export type ProcessingDoc = { document_id: string; file: string; step: string; state: "queued" | "running" | "succeeded" | "needs_human" | "failed"; attempts: number; max_attempts: number; updated_at: string; completed_at: string | null; needs_replacement: boolean; message: string | null; retrying: boolean };
+export type AiField = { name: string; observed: string; normalized: string | null; method: string; page: number; evidence_id: string; bbox: number[] | null; reading_uncertainty: number; reason: string; verification: string; suspected_injection: boolean; correction: { value: string; reviewer: string; reason: string; at: string } | null };
+export type AiView = {
+  application_id: string; pipeline_version: string; mode: string; status: string; human_review_required: boolean;
+  documents: { document_id: string; version: number; type: string; status: string; reasons: string[]; warnings: string[]; fields: AiField[] }[];
+  checks: { id: string; kind: string; status: string; detail: string; synthetic: boolean }[];
+  investigator: { status: string; mode: string; provider: string; model: string; needs_manual_review: boolean } | null;
+  briefing: { business: { name: string; entity_type: string }; missing_evidence: string[]; discrepancies: string[]; follow_up_questions: string[] } | null;
+};
+export type PipelineHealth = {
+  queue: { queued: number; running: number; succeeded: number; needs_human: number; failed: number; expired_leases: number; retries: number };
+  workers: { worker_id: string; alive: boolean; ocr_engine: string; ai_mode: string; jobs_done: number }[];
+  failures: { id: string; application_id: string; status: string; failure_code: string; attempts: number }[];
+  provider: { configured: boolean; mode: string; provider?: string; model?: string; external?: boolean; external_allowed?: boolean; note?: string };
+  ocr: { available: boolean }; policy: { pipeline_enabled: boolean; real_kyc_allowed: boolean; demo_mode: boolean };
+};
+
 type T = Pick<Session, "token">;
 const del = (): RequestInit => ({ method: "DELETE" });
 
@@ -242,4 +259,10 @@ export const api = {
   system: (s: T) => req<SystemInfo>("/api/manager/system", s),
   systemSet: (s: T, b: { ai_mode?: "sample" | "live"; chat_enabled?: boolean }) => req<unknown>("/api/manager/system", s, send("PUT", b)),
   audit: (s: T) => req<{ entries: AuditRow[]; chain: Chain }>("/api/manager/audit", s),
+
+  processing: (s: T, id: string) => req<{ documents: ProcessingDoc[] }>(`/api/applications/${id}/processing`, s),
+  aiView: (s: T, id: string) => req<AiView>(`/api/officer/applications/${id}/ai`, s),
+  aiCorrect: (s: T, id: string, b: { document_id: string; evidence_id: string; corrected_value: string; reason: string }) => req<unknown>(`/api/officer/applications/${id}/ai/corrections`, s, json(b)),
+  aiRerun: (s: T, id: string) => req<{ requeued: number }>(`/api/officer/applications/${id}/ai/rerun`, s, { method: "POST" }),
+  pipeline: (s: T) => req<PipelineHealth>("/api/manager/pipeline", s),
 };

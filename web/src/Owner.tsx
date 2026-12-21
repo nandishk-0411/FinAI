@@ -4,6 +4,7 @@ import { api, errText, isAbort, type App, type OwnerApp, type Session } from "./
 import { JOURNEY, STAGE, STAGE_STEPS, fmtDate, fmtSize, fmtTime, ownerStage } from "./plain";
 import { Empty, Hero, Pill, Stat, Stepper } from "./ui";
 import Chat from "./Chat";
+import { OwnerProcessing } from "./AiPanels";
 
 type Item = { key: string; name: string; pct: number; error?: string };
 const OK_EXT = /\.(pdf|png|jpe?g|txt)$/i;
@@ -218,6 +219,7 @@ function Detail({ s, id, offline, onBack }: { s: Session; id: string; offline: b
             <li key={i}><time dateTime={e.at}>{fmtTime(e.at)}</time><span>{e.detail}</span></li>))}</ol>
         )}
       </section>
+      <OwnerProcessing s={s} id={id} refresh={() => void load()} />
       <Chat s={s} id={id} mode="owner" offline={offline} />
     </div>
   );

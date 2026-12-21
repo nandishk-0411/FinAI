@@ -268,6 +268,9 @@ def create_app(
     svc = ApplicationService(
         cfg, db, storage, audit, CaseMemory(db, cfg.presidio), make_decider(cfg), ocr=ocr
     )
+    from finai.ai.jobs import JobQueue
+
+    svc.ai_queue = JobQueue(db)
     traces = TraceStore(db)
     tools = KycbotTools(packets, apps=svc, traces=traces)
     svc.gateway = McpGateway(tools)

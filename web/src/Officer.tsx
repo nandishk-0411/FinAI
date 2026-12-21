@@ -5,13 +5,14 @@ import { api, errText, isAbort, type App, type Forecast, type OfficerApp, type R
 import { CHECK_NAME, JOURNEY, checkPill, fmtDate, money, pillFor } from "./plain";
 import { Drawer, Empty, Hero, Pill, Stat, Stepper } from "./ui";
 import Chat from "./Chat";
+import { OfficerAi } from "./AiPanels";
 import { UNREAD, clean, pretty } from "./text";
 import { Decision, Partner, Safety, Story } from "./OfficerMore";
 import DocViewer, { type Cite } from "./DocViewer";
 
 export const isSettled = (d: OfficerApp, file: string, f: RField) => d.overrides.some((o) => o.source_file === file && o.line === f.line && o.field === f.name);
 
-const TABS = ["Original Files", "Paper Review", "Numbers & Rules", "Story & Agreements", "History, Call Guide & Sign-Off", "Case Chat & Draft Replies", "Safety & Activity"] as const;
+const TABS = ["Original Files", "Paper Review", "AI Extraction", "Numbers & Rules", "Story & Agreements", "History, Call Guide & Sign-Off", "Case Chat & Draft Replies", "Safety & Activity"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function Officer({ s, offline, id, open }: { s: Session; offline: boolean; id: string | null; open: (id: string | null) => void }) {
@@ -109,6 +110,7 @@ function Case({ s, id, offline, onBack }: { s: Session; id: string; offline: boo
       <div className="tabs" role="tablist" aria-label="Case sections">{TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
       {tab === "Original Files" && <DocViewer s={s} appId={id} docs={d.documents} cite={cite} />}
       {tab === "Paper Review" && <PaperReview s={s} d={d} unread={unread} onDone={load} onOpen={(file, line) => { setCite({ file, line }); setTab("Original Files"); }} />}
+      {tab === "AI Extraction" && <OfficerAi s={s} id={id} />}
       {tab === "Numbers & Rules" && <Numbers s={s} d={d} tech={tech} />}
       {tab === "Story & Agreements" && <Story d={d} tech={tech} />}
       {tab === "History, Call Guide & Sign-Off" && <><Partner d={d} tech={tech} /><Decision s={s} d={d} unread={unread} /></>}

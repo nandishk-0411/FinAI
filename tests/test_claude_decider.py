@@ -21,9 +21,13 @@ CTX = {
 }
 
 
-def client(handler):
+def client(handler, live_tasks=frozenset({"reply"})):
+    """Reply-only by default: the investigate/partner tasks are covered in tests/agents."""
     return ClaudeDecisionClient(
-        "k-test", client=httpx.Client(transport=httpx.MockTransport(handler))
+        "k-test",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+        live_tasks=live_tasks,
+        backoff=0,
     )
 
 

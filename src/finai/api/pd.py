@@ -244,6 +244,10 @@ def register(
             "request_officer_decision",
             "verify_gstin_checksum",
             "lookup_mock_registry",
+            "get_document_evidence",
+            "get_verification_status",
+            "list_missing_documents",
+            "get_investigator_findings",
         )
         if b.tool not in allowed:
             raise HTTPException(422, f"Unknown tool. Available: {', '.join(allowed)}.")
@@ -260,7 +264,7 @@ def register(
             else:
                 svc.get_for(u, ident)
         try:
-            out = svc.gateway.call(b.tool, b.args, f"workbench:{u.id[:8]}")
+            out = svc.gateway.call(b.tool, b.args, f"workbench:{u.id[:8]}", principal=u)
             return safe({"blocked": False, "tool": b.tool, "result": out})
         except McpBlocked as e:
             return {"blocked": True, "tool": b.tool, "gate": "gate_1", "reason": str(e)}
@@ -391,3 +395,7 @@ def register(
             "entries": audit.entries(min(max(limit, 1), 500), max(offset, 0)),
             "chain": audit.verify(),
         }
+
+    from finai.api.ai_routes import register_ai
+
+    register_ai(app, who=who, role=role, svc=svc, audit=audit, queue=svc.ai_queue, writer=writer)

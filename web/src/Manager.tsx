@@ -4,8 +4,9 @@ import { api, errText, type App, type AuditRow, type Chain, type Invite, type Se
 import { ACTION, JOURNEY, LEVEL, fmtDate, fmtSize, pillFor } from "./plain";
 import { pretty } from "./text";
 import { Hero, Pill, Stat } from "./ui";
+import { ManagerPipeline } from "./AiPanels";
 
-const TABS = ["Officer Login Codes", "Staff", "Assign Files", "System & AI", "Oversight Log"] as const;
+const TABS = ["Officer Login Codes", "Staff", "Assign Files", "System & AI", "AI Pipeline", "Oversight Log"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function Manager({ s }: { s: Session }) {
@@ -33,6 +34,7 @@ export default function Manager({ s }: { s: Session }) {
       {tab === "Staff" && <Staff s={s} />}
       {tab === "Assign Files" && <Assign s={s} />}
       {tab === "System & AI" && <System s={s} />}
+      {tab === "AI Pipeline" && <ManagerPipeline s={s} />}
       {tab === "Oversight Log" && <Oversight s={s} />}
     </div>
   );

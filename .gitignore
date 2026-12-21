@@ -19,3 +19,4 @@ web/.env
 .claude/
 web/test-results/
 web/playwright-report/
+worker/worker.env

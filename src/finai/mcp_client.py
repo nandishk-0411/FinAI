@@ -6,6 +6,7 @@ call made through this client is checked and recorded exactly like one from any 
 """
 
 import asyncio
+import contextvars
 import json
 import threading
 from typing import Any
@@ -24,10 +25,11 @@ def _run(coro):
     except RuntimeError:
         return asyncio.run(coro)
     box: dict[str, Any] = {}  # called from inside a running loop: use a worker thread
+    ctx = contextvars.copy_context()  # keeps the trusted principal across the thread hop
 
     def go():
         try:
-            box["r"] = asyncio.run(coro)
+            box["r"] = ctx.run(asyncio.run, coro)
         except BaseException as e:  # noqa: BLE001
             box["e"] = e
 
@@ -61,8 +63,16 @@ class McpGateway:
             data = json.loads(res.content[0].text)
         return data
 
-    def call(self, tool: str, args: dict, caller: str = "agent") -> Any:
-        data = _run(self._call(tool, args, caller))
+    def call(self, tool: str, args: dict, caller: str = "agent", principal=None) -> Any:
+        """`principal` is the signed-in User, supplied by server code only. It is bound to a context
+        variable the tools read; no argument a model can write can set or override it."""
+        from finai.mcp_server import PRINCIPAL
+
+        token = PRINCIPAL.set(principal)
+        try:
+            data = _run(self._call(tool, args, caller))
+        finally:
+            PRINCIPAL.reset(token)
         if isinstance(data, dict) and set(data) == {"result"}:  # fastmcp wraps non-object returns
             data = data["result"]
         return data

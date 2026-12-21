@@ -82,6 +82,7 @@ class ApplicationService:
         self.sample_decider = SampleDecisionClient()
         self.eval_date = eval_date or date(2026, 12, 15)  # matches the mock registry's as_of
         self.gateway = None  # set by the app: an McpGateway over this service
+        self.ai_queue = None  # set by the app: durable job queue for the AI worker
 
     # ---- settings ------------------------------------------------------------------------
     def setting(self, key: str, default: str) -> str:
@@ -279,6 +280,10 @@ class ApplicationService:
             for d in self.documents(app_id):
                 self._stage(app_id, d["id"], "saved", "Files changed, so checks must run again.")
             self._stage(app_id, None, "reset", why)
+        if self.ai_queue is not None:
+            from finai.ai.worker import reset_case
+
+            reset_case(self, app_id)
         self.db.run(
             "UPDATE applications SET status='draft', updated_at=? WHERE id=? AND status<>'decided'",
             (_now(), app_id),
@@ -352,6 +357,7 @@ class ApplicationService:
         except uploads.UploadError as e:
             raise AppError(e.status, e.message) from None
         doc = self._store(owner.id, app_id, _opaque_id("doc"), name, mime, data)
+        self._ai_enqueue(doc)
         self._touch(app_id)
         self.audit.append(
             owner.id,
@@ -427,6 +433,7 @@ class ApplicationService:
         except BaseException:
             self.storage.delete(owner.id, app_id, key)
             raise
+        self._ai_enqueue(doc)
         self.audit.append(
             owner.id,
             owner.role,
@@ -440,6 +447,18 @@ class ApplicationService:
             },
         )
         return doc
+
+    def _ai_enqueue(self, doc: dict) -> None:
+        """Upload returns at once; the AI worker picks the job up later. Off unless enabled."""
+        if self.ai_queue is None or not self.cfg.ai_pipeline:
+            return
+        from finai.ai.worker import enqueue_document
+
+        enqueue_document(self, self.ai_queue, doc)
+        self._stage(self.row_app_of(doc["id"]), doc["id"], "queued", "Waiting to be read.")
+
+    def row_app_of(self, doc_id: str) -> str:
+        return self.doc_row(doc_id)["application_id"]
 
     def doc_row(self, doc_id: str) -> dict:
         rows = self.db.run("SELECT * FROM documents WHERE id=?", (doc_id,))

@@ -5,7 +5,7 @@ checklist for the owner. The owner checklist passes the same client-safety gate 
 
 from pydantic import BaseModel, ValidationError
 
-from finai.agent3.gate import client_safe
+from finai.agent3.gate import APPROVAL, client_safe
 from finai.agent3.llm import GENERIC_ITEM
 from finai.agents.decision import (
     DecisionClient,
@@ -13,6 +13,7 @@ from finai.agents.decision import (
     SampleDecisionClient,
     task_backend,
 )
+from finai.agents.reply_assistant import PROMISE
 
 GENERIC_QS = [
     "What changed in the business since we last spoke?",
@@ -42,12 +43,18 @@ def partner(base: dict, investigator: dict, memory: list[dict], decider: Decisio
     except ValidationError:
         out = PartnerOut.model_validate(SampleDecisionClient().complete("partner", facts))
         note = "fallback: invalid model output"
-    qs = [q for q in out.officer_questions if q.strip()][:5]
+    qs = [
+        q
+        for q in out.officer_questions
+        if q.strip() and not (APPROVAL.search(q) or PROMISE.search(q))
+    ][:5]
     for g in GENERIC_QS:
         if len(qs) >= 3:
             break
         qs.append(g)
-    checklist = [t if client_safe(t) else GENERIC_ITEM for t in out.owner_checklist]
+    checklist = [
+        t if client_safe(t) and not PROMISE.search(t) else GENERIC_ITEM for t in out.owner_checklist
+    ]
     return {
         **out.model_dump(),
         "officer_questions": qs,

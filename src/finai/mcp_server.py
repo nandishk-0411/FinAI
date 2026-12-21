@@ -7,6 +7,7 @@ request that waits for a human in the officer UI. TODO(security-pass): the reque
 memory, and the stdio transport has no authentication (ADR-0008).
 """
 
+import contextvars
 import functools
 import inspect
 import json
@@ -28,6 +29,10 @@ from finai.gates import GateError, business_pans_of, check_packet_id, output_gat
 
 if TYPE_CHECKING:
     from finai.applications import ApplicationService
+
+# Trusted caller context, set by Python code (never by a model or a tool argument).
+PRINCIPAL: contextvars.ContextVar = contextvars.ContextVar("kycbot_principal", default=None)
+_DOC_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 
 Decision = Literal["APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL"]
 DECISIONS = ("APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL")
@@ -206,6 +211,117 @@ class KycbotTools:
         run = self.apps.run_row(application_id) or {}  # type: ignore[union-attr]
         return run.get("investigator") or {"flags": [], "issues": []}
 
+    # ---- AI pipeline evidence tools (read-only, per-case, trusted caller) ----
+    def _authorize(self, application_id: str) -> dict:
+        """Gate 1 for case data: the caller identity comes from PRINCIPAL (server context). An owner
+        never reaches staff tools; an officer needs assignment; a case that is not theirs is
+        'unknown', not 'forbidden', so ids are never confirmed."""
+        app = self._app(application_id)
+        who = PRINCIPAL.get()
+        if who is not None:
+            if who.role == "owner" or not self.apps.can_see(who, app):  # type: ignore[union-attr]
+                raise GateError("Unknown application.")
+        return app
+
+    def _ai_row(self, application_id: str) -> dict | None:
+        rows = self.apps.db.run(
+            "SELECT * FROM ai_case_results WHERE application_id=?", (application_id,)
+        )  # type: ignore[union-attr]
+        return dict(rows[0]) if rows else None
+
+    def get_document_evidence(
+        self, application_id: str, document_id: str = "", field: str = "", limit: int = 30
+    ) -> dict:
+        """Masked extracted fields with evidence ids, for ONE case. Read-only."""
+        from finai.agent1.shield import ShieldError, mask
+
+        self._authorize(application_id)
+        if document_id and not _DOC_ID.match(document_id):
+            raise GateError("document_id is not valid.")
+        if not isinstance(limit, int) or not 1 <= limit <= 50:
+            raise GateError("limit must be 1 to 50.")
+        rows = self.apps.db.run(  # type: ignore[union-attr]
+            "SELECT document_id, doc_type, result_json FROM document_extractions WHERE application_id=? "
+            "AND superseded_at IS NULL",
+            (application_id,),
+        )
+        out = []
+        for r in rows:
+            if document_id and r["document_id"] != document_id:
+                continue  # a document of another case simply is not in this query
+            for f in json.loads(r["result_json"])["fields"]:
+                if field and f["name"] != field:
+                    continue
+                try:
+                    shown = mask(f["observed"], strict=False).text
+                except ShieldError:
+                    shown = "[WITHHELD]"
+                out.append(
+                    {
+                        "document_id": r["document_id"],
+                        "type": r["doc_type"],
+                        "field": f["name"],
+                        "value": shown,
+                        "evidence_id": f["evidence"]["evidence_id"],
+                        "page": f["page"],
+                        "reading_uncertainty": f["reading_uncertainty"],
+                        "verification": f["verification"],
+                    }
+                )
+        return {
+            "application_id": application_id,
+            "fields": out[:limit],
+            "truncated": len(out) > limit,
+        }
+
+    def get_verification_status(self, application_id: str) -> dict:
+        """Check results grouped by the shared status vocabulary. Read-only."""
+        self._authorize(application_id)
+        row = self._ai_row(application_id)
+        checks = json.loads(row["checks_json"]) if row and row["checks_json"] else []
+        counts: dict[str, int] = {}
+        for c in checks:
+            counts[c["status"]] = counts.get(c["status"], 0) + 1
+        return {
+            "application_id": application_id,
+            "counts": counts,
+            "checks": checks,
+            "externally_verified": False,
+            "note": "Nothing is externally verified in this build.",
+        }
+
+    def list_missing_documents(self, application_id: str) -> dict:
+        """Required document types not yet received, from the stored briefing. Read-only."""
+        self._authorize(application_id)
+        row = self._ai_row(application_id)
+        b = json.loads(row["briefing_json"]) if row and row["briefing_json"] else {}
+        return {
+            "application_id": application_id,
+            "missing": (b.get("completeness") or {}).get("missing", []),
+            "entity_type": (b.get("business") or {}).get("entity_type", "not provided"),
+        }
+
+    def get_investigator_findings(self, application_id: str) -> dict:
+        """The evidence-grounded investigator outcome, including an honest failure status. Read-only."""
+        self._authorize(application_id)
+        row = self._ai_row(application_id)
+        if not row:
+            return {"application_id": application_id, "status": "not_run", "report": None}
+        o = json.loads(row["outcome_json"])
+        return {
+            "application_id": application_id,
+            "status": o["status"],
+            "mode": o["mode"],
+            "provider": o.get("provider", ""),
+            "report": (
+                json.loads(row["briefing_json"]).get("investigator")
+                if row["briefing_json"]
+                else None
+            ),
+            "needs_manual_review": o["needs_manual_review"],
+            "human_review_required": True,
+        }
+
     # ---- human-gated, request only ----
     def request_officer_decision(self, packet_id: str, decision: Decision, reason: str) -> dict:
         """Ask a human officer to decide. Records a PENDING request; never approves anything."""
@@ -243,6 +359,10 @@ READ_ONLY = (
     "search_case_memory",
     "get_smart_check_results",
     "get_investigator_report",
+    "get_document_evidence",
+    "get_verification_status",
+    "list_missing_documents",
+    "get_investigator_findings",
 )
 
 

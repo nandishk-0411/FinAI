@@ -1,0 +1,22 @@
+# Pinned for reproducible builds. Update deliberately and re-run the full test suite.
+pydantic==2.14.4
+pypdf==7.4.2
+pypdfium2==5.15.2
+Pillow==13.0.0
+numpy==2.4.6
+onnxruntime==1.32.0
+rapidocr-onnxruntime==1.4.4
+presidio-analyzer==2.2.366
+presidio-anonymizer==2.2.366
+spacy==3.8.21
+httpx
+fastapi==0.168.3
+python-multipart
+uvicorn
+pwdlib[argon2]
+pyjwt
+pyotp
+segno
+email-validator
+fastmcp
+psycopg[binary]==3.3.10

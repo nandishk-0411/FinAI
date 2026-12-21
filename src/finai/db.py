@@ -85,6 +85,35 @@ CREATE TABLE IF NOT EXISTS case_events(
   id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT, stage TEXT NOT NULL,
   detail TEXT, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS case_events_app ON case_events(application_id);
+CREATE TABLE IF NOT EXISTS processing_jobs(
+  id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT NOT NULL,
+  document_version INTEGER NOT NULL DEFAULT 1, document_sha256 TEXT NOT NULL,
+  pipeline_version TEXT NOT NULL, stage TEXT NOT NULL DEFAULT 'queued',
+  status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 3, lease_owner TEXT, lease_expires_at TEXT,
+  next_attempt_at TEXT NOT NULL, failure_code TEXT, failure_detail TEXT, checkpoint_json TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, completed_at TEXT,
+  UNIQUE(application_id, document_id, document_sha256, pipeline_version));
+CREATE INDEX IF NOT EXISTS processing_jobs_claim ON processing_jobs(status, next_attempt_at);
+CREATE TABLE IF NOT EXISTS document_extractions(
+  id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT NOT NULL,
+  document_version INTEGER NOT NULL, document_sha256 TEXT NOT NULL, pipeline_version TEXT NOT NULL,
+  status TEXT NOT NULL, doc_type TEXT NOT NULL DEFAULT 'unknown', result_json TEXT NOT NULL,
+  superseded_at TEXT, created_at TEXT NOT NULL,
+  UNIQUE(document_id, document_version, pipeline_version));
+CREATE TABLE IF NOT EXISTS field_corrections(
+  id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT NOT NULL,
+  evidence_id TEXT NOT NULL, field_name TEXT NOT NULL, original_value TEXT NOT NULL,
+  corrected_value TEXT NOT NULL, reviewer_id TEXT NOT NULL, reason TEXT NOT NULL,
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ai_case_results(
+  application_id TEXT PRIMARY KEY, checks_json TEXT, outcome_json TEXT, briefing_json TEXT,
+  status TEXT NOT NULL DEFAULT 'pending', mode TEXT NOT NULL DEFAULT 'rule_based', provider TEXT,
+  model TEXT, pipeline_version TEXT, privacy_blocked INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS worker_heartbeats(
+  worker_id TEXT PRIMARY KEY, last_seen TEXT NOT NULL, ocr_engine TEXT, ai_mode TEXT,
+  jobs_done INTEGER NOT NULL DEFAULT 0);
 """
 
 # Columns added after the first release; applied to an existing local SQLite file.
