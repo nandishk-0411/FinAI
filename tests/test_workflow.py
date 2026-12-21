@@ -486,3 +486,26 @@ def test_memory_chunk_ids_never_trip_the_phone_gate():
 
     ids = [uuid.uuid4().hex.translate(_NO_DIGITS) for _ in range(5000)]
     assert not any(_leak(i, frozenset()) for i in ids) and len(set(ids)) == len(ids)
+
+
+def test_an_officer_who_is_not_assigned_cannot_touch_the_case(case):
+    c, _, _, owner, officer, aid, d1, _ = case
+    c.post(f"/api/applications/{aid}/analyze", headers=owner)
+    other, _ = staff(c, "credit_officer", "other@example.com", "Other")
+    m = tok(c, "manager@kycbot.test")
+    me = c.get("/api/auth/profile", headers=officer).json()["id"]
+    assigned = c.post(f"/api/manager/applications/{aid}/assign", headers=m, json={"officer_id": me})
+    assert assigned.status_code == 200
+    base = f"/api/officer/applications/{aid}"
+    probes = [
+        ("get", f"/api/applications/{aid}", None),
+        ("get", f"{base}/documents/{d1['id']}/content", None),
+        ("get", f"/api/applications/{aid}/chat", None),
+        ("post", f"{base}/decision", {"decision": "APPROVE", "reason": "Looks fine to me, ok."}),
+    ]
+    for method, path, body in probes:
+        r = getattr(c, method)(path, headers=other, **({"json": body} if body else {}))
+        assert r.status_code in (403, 404), (path, r.status_code)
+    assert c.get(f"{base}/documents/{d1['id']}/content", headers=officer).status_code == 200
+    state = c.get(f"/api/applications/{aid}", headers=owner).json()
+    assert not state.get("decision")  # the refused decision left no trace

@@ -147,3 +147,31 @@ def test_2fa_challenge_does_not_set_a_cookie(c):
 def test_wrong_credentials_never_issue_a_session(c):
     r = c.post("/api/auth/login", json={"email": "owner@kycbot.test", "password": "nope-nope-1A!"})
     assert r.status_code == 401 and "set-cookie" not in r.headers
+
+
+def test_every_dead_or_bad_token_is_401_never_500(c):
+    """Logged-out, rotated-away, tampered, wrong-type, expired and junk tokens all answer 401."""
+    first = sign_in(c)
+    old = first.json()["token"]
+    rotated = c.post("/api/auth/refresh", headers=CSRF)  # old session is revoked by rotation
+    assert rotated.status_code == 200
+    live = rotated.json()["token"]
+    assert (
+        c.post("/api/auth/logout", headers={"Authorization": f"Bearer {live}", **CSRF}).status_code
+        == 200
+    )
+    secret = c.app.state.cfg.jwt_secret if hasattr(c.app.state, "cfg") else None
+    tokens = {
+        "rotated": old,
+        "logged_out": live,
+        "junk": "x.y.z",
+        "empty": "",
+        "tampered": live[:-3] + "abc",
+    }
+    if secret:
+        tokens["wrong_type"] = sec.make_token(secret, "someone", "refresh", 5)
+        tokens["expired"] = sec.make_token(secret, "someone", "access", -5)
+    for name, tok in tokens.items():
+        for path in ("/api/applications", "/api/applications/APP-00000000", "/api/manager/staff"):
+            r = c.get(path, headers={"Authorization": f"Bearer {tok}"})
+            assert r.status_code == 401, (name, path, r.status_code, r.text)
