@@ -77,6 +77,7 @@ class Settings:
     decision_backend: str = ""  # sample | jev | clef | claude | local ("" = claude if a key is set)
     anthropic_key: str = ""
     claude_model: str = "claude-sonnet-5-5"
+    live_tasks: str = ""  # comma list of reply,investigate,partner; "" = all three
     decision_url: str = ""
     decision_key: str = ""
     presidio: bool = False
@@ -142,6 +143,7 @@ class Settings:
             decision_backend=e("FINAI_DECISION_BACKEND", ""),
             anthropic_key=e("ANTHROPIC_API_KEY", ""),
             claude_model=e("FINAI_CLAUDE_MODEL", "claude-sonnet-5-5"),
+            live_tasks=e("FINAI_LIVE_TASKS", ""),
             decision_url=e("FINAI_DECISION_URL", ""),
             decision_key=e("FINAI_DECISION_KEY", ""),
             presidio=_flag("FINAI_PRESIDIO"),
