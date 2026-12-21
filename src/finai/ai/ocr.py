@@ -80,11 +80,24 @@ class RapidOcrEngine:
     def _load(self):
         if self._engine is None:
             try:
-                from rapidocr_onnxruntime import RapidOCR
-            except ImportError as e:
-                raise OcrUnavailable("pip install rapidocr-onnxruntime") from e
+                from rapidocr_onnxruntime import RapidOCR  # classic package
+            except ImportError:
+                try:
+                    from rapidocr import RapidOCR  # current package (3.x), same models bundled
+                except ImportError as e:
+                    raise OcrUnavailable("pip install rapidocr-onnxruntime (or rapidocr)") from e
             self._engine = RapidOCR()
         return self._engine
+
+    @staticmethod
+    def _triples(raw):
+        """Both packages as (box, text, score): classic returns ([[box, text, score], ...], elapsed);
+        the 3.x package returns an object with parallel `boxes`, `txts` and `scores`."""
+        if hasattr(raw, "txts"):
+            boxes = raw.boxes if raw.boxes is not None else []
+            return list(zip(boxes, raw.txts or (), raw.scores or (), strict=False))
+        result = raw[0] if isinstance(raw, tuple) else raw
+        return result or []
 
     def languages(self) -> set[str]:
         return {"en"}
@@ -93,9 +106,9 @@ class RapidOcrEngine:
         import numpy as np
 
         w, h = img.size
-        result, _ = self._load()(np.array(img.convert("RGB")))
+        raw = self._load()(np.array(img.convert("RGB")))
         items = []
-        for box, text, score in result or []:
+        for box, text, score in self._triples(raw):
             if str(text).strip():
                 items.append(OcrLine(str(text).strip(), float(score), _norm_box(box, w, h)))
         return group_lines(items)
@@ -169,6 +182,17 @@ def _merge_words(words: list[OcrLine]) -> list[OcrLine]:
     return out
 
 
+def rapidocr_installed() -> bool:
+    """True when either RapidOCR package can be imported."""
+    for mod in ("rapidocr_onnxruntime", "rapidocr"):
+        try:
+            __import__(mod)
+            return True
+        except ImportError:
+            continue
+    return False
+
+
 def make_engine(preference: str = "auto", langs: list[str] | None = None) -> OcrEngine:
     """`auto`: Tesseract when a non-English language is wanted and installed, else RapidOCR."""
     langs = langs or ["en"]
@@ -178,13 +202,10 @@ def make_engine(preference: str = "auto", langs: list[str] | None = None) -> Ocr
         tess._installed()  # raises OcrUnavailable if the binary is missing
         return tess
     if preference in ("auto", "rapidocr"):
-        try:
-            import rapidocr_onnxruntime  # noqa: F401
-
+        if rapidocr_installed():
             return RapidOcrEngine()
-        except ImportError:
-            if preference == "auto" and tess.binary:
-                return tess
+        if preference == "auto" and tess.binary:
+            return tess
     raise OcrUnavailable("No OCR engine installed (pip install rapidocr-onnxruntime).")
 
 

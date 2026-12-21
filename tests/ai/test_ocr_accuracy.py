@@ -6,7 +6,10 @@ real photos, handwriting and stamps will score lower.
 
 import pytest
 
-pytest.importorskip("rapidocr_onnxruntime")
+from finai.ai.ocr import rapidocr_installed  # noqa: E402
+
+if not rapidocr_installed():  # the classic package or the newer `rapidocr` both qualify
+    pytest.skip("no RapidOCR package installed", allow_module_level=True)
 pytest.importorskip("pypdfium2")
 from finai.agent1.synth_scans import make_synthetic_scans  # noqa: E402
 from finai.ai.docread import read_document  # noqa: E402
