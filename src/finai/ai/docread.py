@@ -161,8 +161,37 @@ def verify_file(name: str, data: bytes, limits: Limits) -> tuple[str, str | None
     return ext, None
 
 
+_STREAM_RE = re.compile(rb"stream\r?\n.*?endstream", re.S)
+
+
 def _pdf_active_content(data: bytes) -> bool:
-    return _ACTIVE_RE.search(data) is not None
+    """Active-content keys in the PDF's object syntax. Compressed stream bodies are skipped: random
+    bytes there contain "/AA" or "/JS" often enough to reject ordinary scans (measured), so objects
+    hidden inside object streams are checked structurally through pypdf instead."""
+    if _ACTIVE_RE.search(_STREAM_RE.sub(b"", data)) is not None:
+        return True
+    if b"/ObjStm" not in data:
+        return False
+    try:
+        from pypdf import PdfReader
+
+        r = PdfReader(io.BytesIO(data))
+        if r.is_encrypted:
+            return False
+        root = r.trailer["/Root"]
+        names = root.get("/Names") or {}
+        if any(k in root for k in ("/OpenAction", "/AA")) or any(k in names for k in ("/JavaScript", "/EmbeddedFiles")):
+            return True
+        for pg in r.pages:
+            if "/AA" in pg:
+                return True
+            for a in pg.get("/Annots") or []:
+                act = (a.get_object().get("/A") or {})
+                if act.get("/S") in ("/JavaScript", "/Launch"):
+                    return True
+    except Exception:  # noqa: BLE001 - unreadable structure: let the normal reader decide
+        return False
+    return False
 
 
 def detect_scripts(text: str) -> list[str]:

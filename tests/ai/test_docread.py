@@ -1,3 +1,4 @@
+import importlib.util as _ilu  # noqa: E402
 import io
 import shutil
 
@@ -9,8 +10,15 @@ from finai.ai.docread import Limits, read_document
 from finai.ai.fields import ReadStatus
 from finai.ai.ocr import OcrUnavailable, TesseractEngine, estimate_skew, make_engine
 
-rapid = pytest.importorskip("rapidocr_onnxruntime")
+if not (_ilu.find_spec("rapidocr") or _ilu.find_spec("rapidocr_onnxruntime")):
+    pytest.skip("no RapidOCR package installed", allow_module_level=True)
 pytest.importorskip("pypdfium2")
+
+
+@pytest.fixture(autouse=True)
+def _legacy_parser(monkeypatch):
+    """These tests pin the legacy reader (text layer + direct engines); Docling has its own tests."""
+    monkeypatch.setenv("FINAI_PARSER", "legacy")
 
 
 @pytest.fixture(scope="module")
@@ -182,8 +190,7 @@ def test_hindi_gujarati_printed_text(script, text):
     assert text.split()[0] in r.text()
 
 
-def test_missing_ocr_engine_is_a_clear_error():
+def test_missing_ocr_engine_is_a_clear_error(monkeypatch):
+    monkeypatch.setattr("finai.ai.ocr.find_tesseract", lambda: None)
     with pytest.raises(OcrUnavailable):
-        make_engine("tesseract") if not shutil.which("tesseract") else (_ for _ in ()).throw(
-            OcrUnavailable("x")
-        )
+        make_engine("tesseract")

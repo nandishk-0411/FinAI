@@ -66,7 +66,6 @@ def test_scanned_pdf_derivative_is_image_only_with_fresh_metadata(page):
 
 def test_digital_pdf_text_layer_is_removed():
     from pypdf import PdfReader
-
     from tests.ai import synth
 
     src = synth.digital_pdf([LINES])

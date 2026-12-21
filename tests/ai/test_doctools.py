@@ -5,6 +5,7 @@ All tests here use a STUB reader (marked `mocked`): they test the tool interface
 
 import pytest
 
+from finai.ai.docread import Line, ReadDocument, ReadOptions
 from finai.ai.doctools import (
     REGISTRY,
     DocumentRecord,
@@ -14,7 +15,6 @@ from finai.ai.doctools import (
     call_tool,
     run_document_intelligence,
 )
-from finai.ai.docread import Line, ReadDocument, ReadOptions
 from finai.ai.engine_select import select_engine
 from finai.ai.fields import PageRead, ReadStatus
 

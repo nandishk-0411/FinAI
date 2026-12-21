@@ -1,0 +1,45 @@
+{
+ "H1_dpi": {
+  "72": 1.0,
+  "100": 1.0,
+  "150": 1.0,
+  "200": 1.0,
+  "300": 1.0,
+  "native(150)": 1.0,
+  "png_original_1240px": 1.0
+ },
+ "H2_jpeg": {
+  "lossless_flate": 1.0,
+  "jpeg_q90": 1.0,
+  "jpeg_q75_old_default": 1.0,
+  "jpeg_q60": 0.917
+ },
+ "H3_docling": {
+  "picture_only_pages": {
+   "pdf_native_scale1": 3,
+   "pdf_native_scale2.78": 3
+  },
+  "field_acc": {
+   "png_old_backend": 1.0,
+   "pdf_old_backend": 0.25,
+   "pdf_jpeg75_old_backend": 0.5,
+   "pdf_native_scale1": 1.0,
+   "pdf_native_scale2.78": 1.0,
+   "png_new_reader": 1.0,
+   "pdf_new_reader": 1.0,
+   "pdf_jpeg75_new_reader": 1.0
+  },
+  "documents_with_table_detected": {
+   "png_old_backend": 0,
+   "pdf_old_backend": 0,
+   "pdf_jpeg75_old_backend": 0,
+   "pdf_native_scale1": 0,
+   "pdf_native_scale2.78": 0,
+   "png_new_reader": 1,
+   "pdf_new_reader": 1,
+   "pdf_jpeg75_new_reader": 1
+  }
+ },
+ "n_docs": 4,
+ "generated": "2026-12-22"
+}

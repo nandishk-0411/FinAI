@@ -204,7 +204,7 @@ def make_redacted_derivative(
             except Exception:  # noqa: BLE001 - OCR below still runs
                 pass
         boxes += _scan_page(img, engines, business)
-        for cat, b in boxes:
+        for cat, _b in boxes:
             rep.boxes[cat] = rep.boxes.get(cat, 0) + 1
         _paint(img, [_px(b, w, h) for _, b in boxes])
         for _ in range(2):  # re-OCR the painted page; box whatever is still readable

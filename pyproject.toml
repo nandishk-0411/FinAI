@@ -46,6 +46,7 @@ pythonpath = ["."]  # lets tests import `tests.api.apihelp` when run via the `py
 "src/finai/applications.py" = ["E501"]
 "src/finai/ai/*.py" = ["E501"]  # long SQL and user-facing sentences
 "src/finai/eval/*.py" = ["E501", "E731", "B905"]
+"worker/*.py" = ["E501", "E402"]
 "src/finai/api/ai_routes.py" = ["E501", "B008"]
 "src/finai/mcp_server.py" = ["E501"]
 "src/finai/memory.py" = ["E501"]

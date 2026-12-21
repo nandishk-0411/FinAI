@@ -347,7 +347,7 @@ def write_report(path_json: Path, path_md: Path, payload: dict) -> None:
          f"Tesseract {payload['meta']['tesseract']}). All numbers below come from real engine runs; no mocks. "
          f"{payload['meta']['n_cases']} synthetic files, invented names and numbers. CPU only.", "",
          "## Summary per system", "",
-         "| system | real engine | char acc | field acc | table cell acc | s/page (warm mean) | peak RSS MB | wall s (all) | accepted | accepted-but-wrong | review | replace | controls silently accepted |",
+         "| system | real engine | char acc | field acc | table cell acc | s/page (warm mean) | peak RSS MB | 4-file run wall s | accepted | accepted-but-wrong | review | replace | controls silently accepted |",
          "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for s, a in payload["aggregate"].items():
         pr = payload["process"][s]
@@ -362,7 +362,7 @@ def write_report(path_json: Path, path_md: Path, payload: dict) -> None:
     for lg in ("en", "hi", "gu"):
         for v in variants:
             vals = []
-            for s, rows in payload["rows"].items():
+            for _s, rows in payload["rows"].items():
                 xs = [r["field_acc"] for r in rows if r["lang"] == lg and r["variant"] == v and r["field_acc"] is not None]
                 vals.append(f"{statistics.mean(xs):.2f} (n={len(xs)})" if xs else "-")
             if any(x != "-" for x in vals):

@@ -7,10 +7,10 @@ real-engine path into the same functions is exercised by test_docling_real.py an
 import pytest
 
 from finai.agent1.shield import mask
-from finai.ai.docling_reader import mask_structures
 from finai.ai.docread import KeyValue, Line, ReadDocument, Table
 from finai.ai.fields import ReadStatus
 from finai.ai.privacy import PrivacyBlocked, PrivacyGate
+from finai.ai.worker import _mask_stored_text
 
 pytestmark = pytest.mark.mocked
 PHONE, AADHAAR = "9876543210", "2345 6789 0123"
@@ -26,7 +26,7 @@ def doc():
 
 def test_structures_are_masked_before_storage():
     d = doc()
-    mask_structures(d, lambda t: mask(t, strict=False).text)
+    _mask_stored_text(d)  # the worker's pre-storage step: lines plus tables, headings, key values
     blob = d.model_dump_json()
     assert PHONE not in blob and AADHAAR not in blob
 
