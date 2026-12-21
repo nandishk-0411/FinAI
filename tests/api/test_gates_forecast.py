@@ -57,6 +57,33 @@ def test_pii_guard_withholds_values_and_keeps_business_pan():
     assert out["e"] == "SYNTF0001R"
 
 
+DIGEST_WITH_PHONE_RUN = "ab9876543210" + "c" * 52  # 64 hex chars containing a 10-digit run
+
+
+def test_sha256_digests_are_not_mistaken_for_phones():
+    assert len(DIGEST_WITH_PHONE_RUN) == 64
+    out = pii_guard(
+        {"sha256": DIGEST_WITH_PHONE_RUN, "documents": [{"sha256": DIGEST_WITH_PHONE_RUN}]}
+    )
+    assert out["sha256"] == DIGEST_WITH_PHONE_RUN
+    assert out["documents"][0]["sha256"] == DIGEST_WITH_PHONE_RUN
+
+
+def test_digest_exemption_does_not_hide_real_pii():
+    w = "[WITHHELD: possible personal identifier]"
+    p = {
+        "sha256": "call 9876543210",  # right key, not a digest
+        "note": DIGEST_WITH_PHONE_RUN,  # a digest-shaped value under another key is still checked
+        "sha256_extra": "9876543210" + "a" * 54,  # not an exempt key
+        "email": "x@y.com",
+    }
+    out = pii_guard(p)
+    assert [out[k] for k in p] == [w, w, w, w]
+    # the exemption is the whole value: a digest with extra text around it is still withheld
+    assert pii_guard({"sha256": DIGEST_WITH_PHONE_RUN + " 9876543210"})["sha256"] == w
+    assert pii_guard({"sha256": DIGEST_WITH_PHONE_RUN[:63]})["sha256"] == w
+
+
 def test_output_gate_rejects_impossible_numbers():
     with pytest.raises(GateError):
         output_gate({"actual": -1.0})

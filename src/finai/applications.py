@@ -692,7 +692,18 @@ class ApplicationService:
         re-checked on every call: role, active account, assignment, and doc-to-application."""
         if officer.role != "owner" and not self.cfg.original_view:
             raise AppError(403, "Viewing original files is switched off on this server.")
-        self.get_for(officer, app_id)  # role/assignment/active; 404s for anyone else's case
+        case = self.get_for(officer, app_id)  # role/active; 404s for anyone else's case
+        if officer.role == "officer" and case["assigned_officer_id"] != officer.id:
+            # Seeing a case in the queue is not enough: originals open only for the officer a
+            # manager explicitly assigned. The refusal is audited, without any document content.
+            self.audit.append(
+                officer.id,
+                officer.role,
+                "document.view_denied",
+                doc_id,
+                {"application": app_id, "reason": "not_assigned"},
+            )
+            raise AppError(403, "Original files open only for the officer assigned to this case.")
         rows = self.db.run(
             "SELECT * FROM documents WHERE id=? AND application_id=?", (doc_id, app_id)
         )
