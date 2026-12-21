@@ -105,10 +105,10 @@ export default function App() {
   const id = caseId(path);
   const open = (next: string | null) => go(next ? `${HOME[user.role]}/${next}` : HOME[user.role]);
   return (
-    <Layout user={user} view={view} onView={onView} onSignOut={signOut} offline={offline}>
-      {notice && <div className="banner-off" role="status">{notice}</div>}
+    <Layout s={s} view={view} onView={onView} onSignOut={signOut} onOpenCase={(cid) => open(cid)} offline={offline}>
+      {notice && <div className="banner-warn" role="status">{notice}</div>}
       <Suspense fallback={<div className="boot" role="status">Opening your workspace…</div>}>
-        {view === "home" && (user.role === "owner" ? <Owner key={s.user.id} s={s} offline={offline} id={id} open={open} /> : user.role === "manager" ? <Manager s={s} /> : <Officer key={s.user.id} s={s} offline={offline} id={id} open={open} />)}
+        {view === "home" && (user.role === "owner" ? <Owner key={s.user.id} s={s} offline={offline} id={id} open={open} /> : user.role === "manager" ? <Manager s={s} offline={offline} /> : <Officer key={s.user.id} s={s} offline={offline} id={id} open={open} />)}
         {view !== "home" && <Profile s={s} section={view === "security" ? "security" : "profile"} onUser={setUser} onSignOut={signOut} />}
       </Suspense>
     </Layout>

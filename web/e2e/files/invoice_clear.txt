@@ -1,0 +1,9 @@
+Invoice No: INV-113
+Supplier: Sample Steel Traders
+Item: Steel rods 12mm
+Qty: 40
+Rate: 1250
+Total: 50000
+GSTIN: 29SYNTF0001R1ZI
+Date: 2026-01-15
+Remarks: clear typed copy
