@@ -290,15 +290,45 @@ def to_jpeg(img, quality: int = 85) -> bytes:
 
 
 def scanned_pdf(imgs, dpi: int = 150, jpeg: bool = False, quality: int = 90) -> bytes:
-    """Image-only PDF (no text layer): page size = pixels / dpi, as a flatbed scanner writes it."""
-    from PIL import Image
+    """Image-only PDF (no text layer): page size = pixels / dpi, as a flatbed scanner writes it.
+
+    Lossless by default (Flate-compressed RGB, written by hand: Pillow always JPEG-encodes RGB in
+    PDF, at quality 75 unless told otherwise). `jpeg=True` embeds a DCT stream at `quality`.
+    """
+    import zlib
 
     imgs = [i.convert("RGB") for i in imgs]
-    if jpeg:  # lossy embedding: round-trip through JPEG first
-        imgs = [Image.open(io.BytesIO(to_jpeg(i, quality))).convert("RGB") for i in imgs]
-    b = io.BytesIO()
-    imgs[0].save(b, "PDF", save_all=True, append_images=imgs[1:], resolution=dpi)
-    return b.getvalue()
+    if jpeg:
+        b = io.BytesIO()
+        imgs[0].save(b, "PDF", save_all=True, append_images=imgs[1:], resolution=dpi, quality=quality)
+        return b.getvalue()
+    objs: list[bytes] = []
+    kids = []
+    for i, im in enumerate(imgs):
+        w, h = im.size
+        pw, ph = w * 72 / dpi, h * 72 / dpi
+        data = zlib.compress(im.tobytes(), 6)
+        page_id, content_id, image_id = 3 + 3 * i, 4 + 3 * i, 5 + 3 * i
+        kids.append(f"{page_id} 0 R")
+        content = f"q {pw:.2f} 0 0 {ph:.2f} 0 0 cm /Im0 Do Q".encode()
+        objs += [
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw:.2f} {ph:.2f}] /Contents {content_id} 0 R "
+            f"/Resources << /XObject << /Im0 {image_id} 0 R >> >> >>".encode(),
+            f"<< /Length {len(content)} >>\nstream\n".encode() + content + b"\nendstream",
+            f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB "
+            f"/BitsPerComponent 8 /Filter /FlateDecode /Length {len(data)} >>\nstream\n".encode() + data + b"\nendstream",
+        ]
+    allobjs = [b"<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(imgs)} >>".encode(), *objs]
+    out = bytearray(b"%PDF-1.4\n")
+    offs = []
+    for n, body in enumerate(allobjs, 1):
+        offs.append(len(out))
+        out += f"{n} 0 obj\n".encode() + body + b"\nendobj\n"
+    x = len(out)
+    out += f"xref\n0 {len(allobjs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offs)
+    out += f"trailer\n<< /Size {len(allobjs) + 1} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF".encode()
+    return bytes(out)
 
 
 def rotated(img, degrees: float):

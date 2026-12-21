@@ -192,9 +192,34 @@ def _ingest(doc: dr.ReadDocument, result, method_for_page: dict[int, str], page_
         line_state.setdefault("pages", {})[real] = {"method": method, "conf": ocr_score if method == "ocr" else None}
     tcount = len(doc.tables)
     seen: set[str] = set()
-    items = [it for it, _ in d.iterate_items()]
-    items += [t for t in d.texts]  # texts under a page-sized PictureItem are not iterated
-    for item in items:
+    got_cells: set[int] = set()
+    # 1) per-line text with its own bbox and confidence: the clusters keep Docling's original cells,
+    #    whereas layout items merge a paragraph into one text block (which breaks field-per-line).
+    for pg in getattr(result, "pages", []) or []:
+        asm = getattr(pg, "assembled", None)
+        if asm is None or pg.size is None:
+            continue
+        real = page_map.get(pg.page_no, pg.page_no)
+        method = method_for_page.get(real, "ocr")
+        for el in asm.elements:
+            if type(el).__name__ == "Table":
+                continue
+            for c in getattr(el.cluster, "cells", []) or []:
+                t = (c.text or "").strip()
+                if not t:
+                    continue
+                box = c.rect.to_bounding_box()
+                nb = _norm_bbox(box, pg.size)
+                key = (real, t, tuple(round(v, 2) for v in nb) if nb else None)
+                if key in line_state.setdefault("seen_cells", set()):
+                    continue  # overlapping layout clusters can carry the same cell twice
+                line_state["seen_cells"].add(key)
+                cf = getattr(c, "confidence", None)
+                conf = None if method == "text_layer" else (float(cf) if cf is not None else line_state["pages"][real]["conf"])
+                line_state["lines"].append((real, t, method, conf, nb))
+                got_cells.add(real)
+    # 2) tables, headings, regions from the structured items
+    for item in [it for it, _ in d.iterate_items()] + list(d.texts):
         ref = getattr(item, "self_ref", None)
         if ref is not None:
             if ref in seen:
@@ -210,23 +235,21 @@ def _ingest(doc: dr.ReadDocument, result, method_for_page: dict[int, str], page_
         bbox = _norm_bbox(prov[0].bbox, size) if size else None
         label = getattr(item, "label", None)
         conf = line_state["pages"][real]["conf"]
-        cls = type(item).__name__
-        if cls == "TableItem":
+        if type(item).__name__ == "TableItem":
             grid = [[(c.text or "").strip() for c in row] for row in item.data.grid]
             hdr = sum(1 for row in item.data.grid if row and all(getattr(c, "column_header", False) for c in row))
-            cells = []
-            for r_i, row in enumerate(item.data.grid):
-                for c_i, c in enumerate(row):
-                    cells.append(dr.TableCell(row=r_i, col=c_i, text=(c.text or "").strip(),
-                                              header=bool(getattr(c, "column_header", False))))
+            cells = [dr.TableCell(row=r_i, col=c_i, text=(c.text or "").strip(), header=bool(getattr(c, "column_header", False)))
+                     for r_i, row in enumerate(item.data.grid) for c_i, c in enumerate(row)]
             tid = f"{doc.document_id}:v{doc.version}:t{tcount}"
             tcount += 1
             doc.tables.append(dr.Table(table_id=tid, page=real, n_rows=len(grid), n_cols=max((len(r) for r in grid), default=0),
                                        header_rows=hdr, grid=grid, cells=cells, bbox=bbox))
-            doc.regions.append(dr.Region(region_id=f"r{len(doc.regions)}", page=real, kind="table", bbox=bbox, text_preview=""))
-            for row in grid:
+            doc.regions.append(dr.Region(region_id=f"r{len(doc.regions)}", page=real, kind="table", bbox=bbox))
+            y0 = bbox[1] if bbox else 0.0
+            for i, row in enumerate(grid):
                 if any(row):
-                    line_state["lines"].append((real, "  ".join(c for c in row), method, conf, bbox))
+                    tb = (bbox[0], y0 + i * 1e-5, bbox[2], bbox[3]) if bbox else None
+                    line_state["lines"].append((real, "  ".join(c for c in row), method, conf, tb))
             continue
         text = (getattr(item, "text", "") or "").strip()
         if not text:
@@ -235,12 +258,17 @@ def _ingest(doc: dr.ReadDocument, result, method_for_page: dict[int, str], page_
         doc.regions.append(dr.Region(region_id=f"r{len(doc.regions)}", page=real, kind=kind, bbox=bbox, text_preview=text[:40]))
         if label in (DocItemLabel.SECTION_HEADER, DocItemLabel.TITLE):
             doc.headings.append(dr.Heading(page=real, level=getattr(item, "level", 1) or 1, text=text, bbox=bbox))
-        line_state["lines"].append((real, text, method, conf, bbox))
+        if real not in got_cells:  # no per-line cells for this page: fall back to the item text
+            line_state["lines"].append((real, text, method, conf, bbox))
 
 
 def _finalise(doc: dr.ReadDocument, state: dict, langs: list[str], engine: str | None) -> None:
     per_page_no: dict[int, int] = {}
-    for real, text, method, conf, bbox in sorted(state["lines"], key=lambda x: x[0]):  # stable: reading order kept
+    def pos(x):  # page, then top edge (rounded so one row is one band), then left edge
+        b = x[4]
+        return (x[0], round(b[1], 3) if b else 0.0, b[0] if b else 0.0)
+
+    for real, text, method, conf, bbox in sorted(state["lines"], key=pos):
         per_page_no[real] = per_page_no.get(real, 0) + 1
         doc.lines.append(dr.Line(page=real, line=per_page_no[real], text=text, method=method,
                                  conf=None if conf is None else round(conf, 3), bbox=bbox))
@@ -322,6 +350,19 @@ def dr_scores(doc: dr.ReadDocument) -> float:
     return round(sum(vals) / len(vals), 3) if vals else 0.0
 
 
+def native_dpi(page, floor: int = 150, ceil: int = 300) -> int | None:
+    """Resolution of the page's embedded scan, from its pixel width vs page width in points.
+    Rendering at that resolution avoids resampling the scan (up-sampling blurs small Indic glyphs)."""
+    try:
+        imgs = list(page.images)
+        if not imgs:
+            return None
+        px = max(i.image.size[0] for i in imgs)
+        return int(max(floor, min(ceil, round(px / float(page.mediabox.width) * 72))))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _read_pdf(doc, data, limits, opts, state, langs):
     from pypdf import PdfReader
 
@@ -351,7 +392,8 @@ def _read_pdf(doc, data, limits, opts, state, langs):
             _ingest(doc, res, {p: "text_layer" for p in range(a, b + 1)}, {}, None, state)
         else:
             for pg in range(a, b + 1):  # rasterise at opts.dpi, then the same route as an image
-                img = dr._render_pdf_page(data, pg - 1, opts.dpi, limits.max_pixels)
+                dpi = native_dpi(reader.pages[pg - 1]) if opts.dpi == dr.ReadOptions().dpi else None
+                img = dr._render_pdf_page(data, pg - 1, dpi or opts.dpi, limits.max_pixels)
                 engine_used = _ocr_pil(doc, img, pg, opts, state, langs)
     doc.engine = engine_used
     return None

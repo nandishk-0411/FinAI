@@ -124,7 +124,10 @@ def _direct(system: str, path: Path, lang: list[str]):
         from pypdf import PdfReader
 
         n = len(PdfReader(io.BytesIO(data)).pages)
-        imgs = [dr._render_pdf_page(data, i, 200) for i in range(n)]
+        from finai.ai.docling_reader import native_dpi
+
+        rd = PdfReader(io.BytesIO(data))
+        imgs = [dr._render_pdf_page(data, i, native_dpi(rd.pages[i]) or 200) for i in range(n)]
     else:
         from PIL import Image
 
@@ -350,7 +353,7 @@ def write_report(path_json: Path, path_md: Path, payload: dict) -> None:
         pr = payload["process"][s]
         L.append(f"| {s} | REAL | {a['char_acc']} | {a['field_acc']} | {a['table_acc']} | {a['mean_seconds_per_page']} | {pr['peak_rss_mb']} | {pr['wall_seconds']} | "
                  f"{a['accepted']}/{a['n_readable']} | {a['accepted_but_wrong']} | {a['needs_review']} | {a['replacement']} | {a['controls_silently_accepted']}/{a['controls']} |")
-    L += ["", "Peak RSS is the whole process tree of that system's subprocess (includes model load). "
+    L += ["", "Peak RSS comes from `--resources` (4 representative files in a fresh subprocess per system, whole process tree, includes model load); wall s is the full benchmark run. "
           "`accepted-but-wrong` = routed `accept` with field accuracy below 0.8 (a silent failure).", "",
           "## Field accuracy by language and variant (field exact match)", ""]
     variants = sorted({r["variant"] for rows in payload["rows"].values() for r in rows if r["expect"] == "readable"})
@@ -427,6 +430,7 @@ def main() -> None:
     ap.add_argument("--worker")
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--investigate", action="store_true")
+    ap.add_argument("--resources", action="store_true", help="measure peak RSS / cold / warm time per system on 4 files")
     ap.add_argument("--systems", default=",".join(SYSTEMS))
     ap.add_argument("--out", default=str(ROOT / "docs"))
     ap.add_argument("rest", nargs="*")
@@ -445,11 +449,31 @@ def main() -> None:
     cases = build_cases(a.quick)
     manifest = CACHE / "manifest.json"
     manifest.write_text(json.dumps(cases), "utf-8")
+    if a.resources:
+        pick = [c for c in cases if c["id"] in ("pan_card_en__clean", "bank_statement_en__scanpdf", "bank_statement_en__digipdf", "pan_card_hi__clean")]
+        rm = CACHE / "manifest_resources.json"
+        rm.write_text(json.dumps(pick), "utf-8")
+        report = {}
+        for s in a.systems.split(","):
+            rf = CACHE / f"resources_{s}.json"
+            rf.unlink(missing_ok=True)
+            pr = run_system(s, rm, rf)
+            res = json.loads(rf.read_text("utf-8"))
+            secs = [v["seconds"] for k, v in res.items() if not k.startswith("_")]
+            report[s] = {**pr, "cold_first_case_s": secs[0] if secs else None, "warm_mean_s": round(statistics.mean(secs[1:]), 2) if len(secs) > 1 else None, "cases": len(secs)}
+            (CACHE / f"proc_{s}.json").write_text(json.dumps(report[s]), "utf-8")
+        print(json.dumps(report, indent=1))
+        return
     all_rows, proc, agg = {}, {}, {}
     for s in a.systems.split(","):
         resf = CACHE / f"results_{s}{'_quick' if a.quick else ''}.json"
-        proc[s] = run_system(s, manifest, resf)
+        done = resf.exists() and "_meta" in json.loads(resf.read_text("utf-8"))
+        if not done:
+            run_system(s, manifest, resf)
         res = json.loads(resf.read_text("utf-8"))
+        pf = CACHE / f"proc_{s}.json"
+        proc[s] = json.loads(pf.read_text("utf-8")) if pf.exists() else {"wall_seconds": res.get("_meta", {}).get("total_seconds"), "peak_rss_mb": None}
+        proc[s].setdefault("wall_seconds", res.get("_meta", {}).get("total_seconds"))
         all_rows[s] = score(cases, res)
         agg[s] = aggregate(all_rows[s])
     inv_json = (out / "ocr-png-vs-pdf.json")

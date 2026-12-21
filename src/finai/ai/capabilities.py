@@ -71,7 +71,9 @@ def tesseract_info() -> dict:
     from finai.ai.ocr import TesseractEngine, find_tesseract, tessdata_dir
 
     b = find_tesseract()
-    info: dict = {"binary": b, "tessdata_dir": tessdata_dir(), "languages": []}
+    td = tessdata_dir()
+    info: dict = {"binary": b, "tessdata_dir": td, "languages": [],
+                  "tsv_config": bool(td and (Path(td) / "configs" / "tsv").exists()) if td else None}
     if b:
         try:
             info["languages"] = sorted(TesseractEngine(b).languages())
@@ -184,6 +186,8 @@ def capability_report(*, smoke: bool = False) -> dict:
     for lg in wanted:
         if lg not in langs:
             degraded.append(f"language_{lg}_unavailable")
+    if tess["tsv_config"] is False:
+        degraded.append("tessdata_missing_configs_tsv_docling_tesseract_will_fail")
     if not _has("presidio_analyzer"):
         degraded.append("presidio_missing")
     if not any(cache.values()):

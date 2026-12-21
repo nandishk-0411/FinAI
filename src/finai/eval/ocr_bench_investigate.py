@@ -46,24 +46,34 @@ def run(md: list[str]) -> dict:
             pdf = sd.scanned_pdf([imgs[d.doc_id]], 150)
             accs.append(_fields_hit(d.fields, direct_text(_render_pdf_page(pdf, 0, dpi))))
         res["H1_dpi"][dpi] = round(sum(accs) / len(accs), 3)
+    from pypdf import PdfReader as _PR
+
+    from finai.ai.docling_reader import native_dpi
+
+    pdf0 = sd.scanned_pdf([imgs[docs[0].doc_id]], 150)
+    nd = native_dpi(_PR(io.BytesIO(pdf0)).pages[0])
+    accs = [_fields_hit(d.fields, direct_text(_render_pdf_page(sd.scanned_pdf([imgs[d.doc_id]], 150), 0, nd))) for d in docs]
+    res["H1_dpi"][f"native({nd})"] = round(sum(accs) / len(accs), 3)
     res["H1_dpi"]["png_original_1240px"] = round(sum(_fields_hit(d.fields, direct_text(imgs[d.doc_id])) for d in docs) / len(docs), 3)
     # H2: lossless vs JPEG-embedded (q90, q60), rendered at 200 dpi, direct RapidOCR
-    for label, jpeg, q in (("lossless", False, 90), ("jpeg_q90", True, 90), ("jpeg_q60", True, 60)):
+    for label, jpeg, q in (("lossless_flate", False, 90), ("jpeg_q90", True, 90), ("jpeg_q75_old_default", True, 75), ("jpeg_q60", True, 60)):
         accs = [_fields_hit(d.fields, direct_text(_render_pdf_page(sd.scanned_pdf([imgs[d.doc_id]], 150, jpeg=jpeg, quality=q), 0, 200))) for d in docs]
         res["H2_jpeg"][label] = round(sum(accs) / len(accs), 3)
     # H3: Docling itself. old = PDF route at images_scale 1.0 ; native2.78 ; new reader (rasterise)
-    rows = {"png_old_backend": [], "pdf_old_backend": [], "pdf_native_scale1": [], "pdf_native_scale2.78": [],
-            "png_new_reader": [], "pdf_new_reader": []}
+    rows = {"png_old_backend": [], "pdf_old_backend": [], "pdf_jpeg75_old_backend": [], "pdf_native_scale1": [],
+            "pdf_native_scale2.78": [], "png_new_reader": [], "pdf_new_reader": [], "pdf_jpeg75_new_reader": []}
     tables_found = {k: 0 for k in rows}
     old = DoclingOcrBackend("rapidocr")
     for d in docs:
         png = sd.to_png(imgs[d.doc_id])
         pdf = sd.scanned_pdf([imgs[d.doc_id]], 150)
+        pdf75 = sd.scanned_pdf([imgs[d.doc_id]], 150, jpeg=True, quality=75)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-            pp, pf = Path(tmp) / "a.png", Path(tmp) / "a.pdf"
+            pp, pf, pj = Path(tmp) / "a.png", Path(tmp) / "a.pdf", Path(tmp) / "b.pdf"
             pp.write_bytes(png)
             pf.write_bytes(pdf)
-            for key, path in (("png_old_backend", pp), ("pdf_old_backend", pf)):
+            pj.write_bytes(pdf75)
+            for key, path in (("png_old_backend", pp), ("pdf_old_backend", pf), ("pdf_jpeg75_old_backend", pj)):
                 try:
                     pages = old.read(path)
                     rows[key].append(_fields_hit(d.fields, " ".join(" ".join(p.lines) for p in pages)))
@@ -76,7 +86,7 @@ def run(md: list[str]) -> dict:
             tables_found[key] += len(r.tables) > 0
             res["H3_docling"].setdefault("picture_only_pages", {}).setdefault(key, 0)
             res["H3_docling"]["picture_only_pages"][key] += int(len(r.pictures) > 0 and not r.tables and len(r.pictures) == 1)
-        for key, name, data in (("png_new_reader", "a.png", png), ("pdf_new_reader", "a.pdf", pdf)):
+        for key, name, data in (("png_new_reader", "a.png", png), ("pdf_new_reader", "a.pdf", pdf), ("pdf_jpeg75_new_reader", "b.pdf", pdf75)):
             r = read_document(name, data, document_id="inv-doc", parser="docling", options=ReadOptions(engine="rapidocr"))
             rows[key].append(_fields_hit(d.fields, r.text()))
             tables_found[key] += len(r.tables) > 0
@@ -90,11 +100,10 @@ def run(md: list[str]) -> dict:
            "| hypothesis | measurement | result |", "|---|---|---|",
            f"| H1 raster DPI (direct RapidOCR on pdfium render of the 150-dpi scan) | field acc by dpi | {res['H1_dpi']} |",
            f"| H2 JPEG vs lossless embedding | field acc | {res['H2_jpeg']} |",
-           f"| H3 Docling PDF route (old: images_scale 1.0) vs PNG | field acc | png {f['png_old_backend']}, pdf {f['pdf_old_backend']} |",
+           f"| H3 old reader (Docling PDF route, images_scale 1.0): PNG vs lossless PDF vs JPEG-q75 PDF (the old synthetic default) | field acc | png {f['png_old_backend']}, pdf {f['pdf_old_backend']}, pdf-jpeg75 {f['pdf_jpeg75_old_backend']} |",
            f"| H3b Docling PDF route, images_scale 1.0 / 2.78 | field acc | {f['pdf_native_scale1']} / {f['pdf_native_scale2.78']} |",
            f"| tables detected (of {res['n_docs']}; only the bank statement has one) | PDF native 1.0 / 2.78, new reader png / pdf | "
            f"{tables_found['pdf_native_scale1']} / {tables_found['pdf_native_scale2.78']}, {tables_found['png_new_reader']} / {tables_found['pdf_new_reader']} |",
-           f"| Fix: rasterise at 200 dpi, preprocess, Docling image route | field acc png / pdf | {f['png_new_reader']} / {f['pdf_new_reader']} |", ""]
+           f"| Fix: rasterise at the scan's native dpi, preprocess, Docling image route | field acc png / lossless pdf / jpeg75 pdf | {f['png_new_reader']} / {f['pdf_new_reader']} / {f['pdf_jpeg75_new_reader']} |", ""]
     res["generated"] = time.strftime("%Y-%m-%d")
-    del io
     return res

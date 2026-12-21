@@ -24,8 +24,26 @@ def tessdata_dir() -> str | None:
     for var in ("FINAI_TESSDATA_DIR", "TESSDATA_PREFIX"):
         v = os.environ.get(var, "").strip()
         if v and Path(v).is_dir():
+            _ensure_tsv_config(Path(v))
             return v
     return None
+
+
+def _ensure_tsv_config(td: Path) -> None:
+    """Docling's Tesseract wrapper asks for the `tsv` config by name, which lives in
+    `<tessdata>/configs`. A custom tessdata folder with only *.traineddata files lacks it, so copy
+    the stock configs from the Tesseract install (idempotent, best effort)."""
+    if (td / "configs" / "tsv").exists():
+        return
+    binary = shutil.which("tesseract") or next((p for p in DEFAULT_TESSERACT_PATHS if Path(p).exists()), None)
+    if not binary:
+        return
+    src = Path(binary).parent / "tessdata" / "configs"
+    try:
+        if src.is_dir():
+            shutil.copytree(src, td / "configs", dirs_exist_ok=True)
+    except OSError:
+        pass
 
 
 def find_tesseract() -> str | None:
@@ -164,22 +182,32 @@ class TesseractEngine:
         inv = {v: k for k, v in LANG_TESSERACT.items()}
         return {inv[c] for c in self._installed() if c in inv}
 
-    def read(self, img, langs: list[str]) -> list[OcrLine]:
+    def _tsv(self, img, langs: list[str], psm: int | None) -> tuple[str, int, int]:
         have = self._installed()
         use = [LANG_TESSERACT[lg] for lg in langs if LANG_TESSERACT.get(lg) in have] or ["eng"]
         w, h = img.size
-        with tempfile.TemporaryDirectory(prefix="kycbot-tess-") as d:  # always removed
+        extra = ["--psm", str(psm)] if psm else []
+        with tempfile.TemporaryDirectory(prefix="kycbot-tess-", ignore_cleanup_errors=True) as d:
             p = Path(d) / "page.png"
             img.save(p)
             proc = subprocess.run(  # noqa: S603 - fixed argv, validated language codes
-                self._argv(str(p), "stdout", "-l", "+".join(use), tail=("-c", "tessedit_create_tsv=1")),
+                self._argv(str(p), "stdout", "-l", "+".join(use), *extra, tail=("-c", "tessedit_create_tsv=1")),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 timeout=120,
             )
-        return group_lines(self._parse_tsv(proc.stdout, w, h))
+        return proc.stdout, w, h
+
+    def read(self, img, langs: list[str]) -> list[OcrLine]:
+        """Automatic page segmentation first; sparse-text mode when it finds nothing (photos with
+        shadows and borders defeat the automatic layout step)."""
+        for psm in (None, 11):
+            items = self._parse_tsv(*self._tsv(img, langs, psm))
+            if items:
+                break
+        return group_lines(items)
 
     @staticmethod
     def _parse_tsv(tsv: str, w: int, h: int, merge: bool = True) -> list[OcrLine]:
@@ -216,21 +244,11 @@ class TesseractEngine:
 
     def read_words(self, img, langs: list[str]) -> list[OcrLine]:
         """Word-level boxes (no merging); used to place redaction boxes tightly."""
-        have = self._installed()
-        use = [LANG_TESSERACT[lg] for lg in langs if LANG_TESSERACT.get(lg) in have] or ["eng"]
-        w, h = img.size
-        with tempfile.TemporaryDirectory(prefix="kycbot-tess-") as d:
-            p = Path(d) / "page.png"
-            img.save(p)
-            proc = subprocess.run(  # noqa: S603 - fixed argv, validated language codes
-                self._argv(str(p), "stdout", "-l", "+".join(use), tail=("-c", "tessedit_create_tsv=1")),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=120,
-            )
-        return self._parse_tsv(proc.stdout, w, h, merge=False)
+        for psm in (None, 11):
+            items = self._parse_tsv(*self._tsv(img, langs, psm), merge=False)
+            if items:
+                break
+        return items
 
 
 def _merge_words(words: list[OcrLine]) -> list[OcrLine]:
@@ -298,6 +316,42 @@ def estimate_skew(gray, max_angle: float = 8.0, step: float = 0.5) -> float:
     return -best if abs(best) >= step else 0.0
 
 
+def flatten_background(gray):
+    """Divide out uneven lighting (phone photos): a max-filtered, blurred copy estimates the paper."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+
+    w, h = gray.size
+    small = gray.resize((max(w // 4, 1), max(h // 4, 1)), Image.BILINEAR)
+    est = small.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.GaussianBlur(10))
+    lo, hi = np.percentile(np.asarray(est), (5, 95))
+    if hi - lo < 30:  # even lighting (scans, renders): dividing would only thicken the strokes
+        return gray
+    bg = est.resize((w, h), Image.BILINEAR)
+    a = np.asarray(gray, dtype="float32") / np.maximum(np.asarray(bg, dtype="float32"), 1.0)
+    return Image.fromarray((np.clip(a, 0, 1) * 255).astype("uint8"))
+
+
+def trim_dark_edges(img, gray, limit: float = 0.08):
+    """Crop shadow/table-edge strips that are much darker than the paper (phone photos)."""
+    import numpy as np
+
+    a = np.asarray(gray, dtype="float32")
+    h, w = a.shape
+    top, bot, left, right = 0, h, 0, w
+    mh, mw = int(h * limit), int(w * limit)
+    while top < mh and a[top:top + 3, left:right].mean() < 170:
+        top += 1
+    while h - bot < mh and a[bot - 3:bot, left:right].mean() < 170:
+        bot -= 1
+    while left < mw and a[top:bot, left:left + 3].mean() < 170:
+        left += 1
+    while w - right < mw and a[top:bot, right - 3:right].mean() < 170:
+        right -= 1
+    box = (left, top, right, bot)
+    return (img, gray) if box == (0, 0, w, h) else (img.crop(box), gray.crop(box))
+
+
 def prepare_image(img, *, max_side: int = 3000, min_side: int = 1400):
     """Orient by EXIF, bound the resolution, boost contrast, straighten. Returns (image, skew)."""
     from PIL import ImageOps
@@ -310,9 +364,11 @@ def prepare_image(img, *, max_side: int = 3000, min_side: int = 1400):
     elif longest < min_side:
         scale = min(2.0, min_side / longest)
         img = img.resize((int(img.width * scale), int(img.height * scale)))
-    gray = ImageOps.autocontrast(img.convert("L"), cutoff=1)
+    gray = ImageOps.autocontrast(flatten_background(img.convert("L")), cutoff=1)
+    img, gray = trim_dark_edges(img, gray)
     skew = estimate_skew(gray)
     if abs(skew) >= 0.5:
         img = img.rotate(skew, expand=True, fillcolor=(255, 255, 255))
-        gray = ImageOps.autocontrast(img.convert("L"), cutoff=1)
+        gray = ImageOps.autocontrast(flatten_background(img.convert("L")), cutoff=1)
+        img, gray = trim_dark_edges(img, gray)
     return ImageOps.colorize(gray, "black", "white").convert("RGB"), skew
