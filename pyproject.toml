@@ -9,7 +9,7 @@ dependencies = ["pydantic>=2", "pypdf", "fastapi", "python-multipart", "uvicorn"
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "pgserver", "httpx", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "fastapi", "python-multipart", "fastmcp"]
 api = ["fastapi", "python-multipart", "uvicorn", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "httpx", "fastmcp", "psycopg[binary]"]
-ocr = ["docling", "onnxruntime"]
+ocr = ["docling", "onnxruntime", "pillow"]
 worker = ["rapidocr-onnxruntime", "pypdfium2", "presidio-analyzer", "presidio-anonymizer"]  # AI worker image, see worker/
 mcp = ["fastmcp"]
 postgres = ["psycopg[binary]"]  # Supabase Postgres; SQLite is used when SUPABASE_URL is unset
