@@ -103,7 +103,7 @@ If port 5173 or 8000 is taken, set `FINAI_API=http://127.0.0.1:PORT` for Vite an
 |---|---|
 | `FINAI_DEMO_MODE=1` | Demo banner and dev officer invite code |
 | `FINAI_SEED_SYNTHETIC` | `1` (default) preloads the six synthetic sample packets; set `0` to start empty |
-| `FINAI_JWT_SECRET` | Token signing key. Required outside demo mode (a random per-process key is used otherwise, with a warning) |
+| `FINAI_JWT_SECRET` | Token signing key. Required on any deployment. Locally, if unset, a key is generated once and kept in `data/.jwt_secret` (gitignored) so restarts keep you signed in; on Vercel a random per-instance key is used with a warning and every cold start signs users out |
 | `FINAI_OFFICER_INVITE` | Invite code needed to create Bank Officer accounts |
 | `FINAI_EMAIL_OTP=1` | Require an emailed code at sign-in (configure `SMTP_*`) |
 | `FINAI_DB_PATH`, `FINAI_UPLOADS_DIR` | SQLite file and upload folder (default under `data/`, git-ignored) |

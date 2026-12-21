@@ -1,7 +1,8 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { api, errText, type Role, type Session, type User } from "./api";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, tokenStore, type Role, type Session, type User, type AuthStep } from "./api";
 import { useOnline } from "./anim";
 import Layout, { type View } from "./Layout";
+import { HOME, caseId, portalOf, useRoute } from "./route";
 
 // Load only the portal the current user needs; the public door must not download
 // officer workbenches, charting, manager tools or profile screens on first paint.
@@ -11,59 +12,104 @@ const Owner = lazy(() => import("./Owner"));
 const Officer = lazy(() => import("./Officer"));
 const Manager = lazy(() => import("./Manager"));
 const Profile = lazy(() => import("./Profile"));
-const KEY = "kycbot.token";
+
+type Phase = "boot" | "anon" | "authed" | "error";
+const authRoute = /^\/(signin|signup)\/(owner|officer|manager)$/;
 
 export default function App() {
   const online = useOnline();
-  const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(KEY));
+  const [path, go] = useRoute();
+  const [phase, setPhase] = useState<Phase>("boot");
   const [user, setUser] = useState<User | null>(null);
-  const [profileError, setProfileError] = useState("");
-  const [profileAttempt, setProfileAttempt] = useState(0);
-  const [view, setView] = useState<View>("home");
-  const [auth, setAuth] = useState<{ mode: "in" | "up"; role: Role } | null>(null);
-  const signOut = useCallback(() => { sessionStorage.removeItem(KEY); setToken(null); setUser(null); setView("home"); setAuth(null); setProfileError(""); }, []);
-  const signIn = (s: Session) => { sessionStorage.setItem(KEY, s.token); setToken(s.token); setUser(s.user); setView("home"); setProfileError(""); };
+  const [bootError, setBootError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [notice, setNotice] = useState("");
+  const timer = useRef<number>(0);
+  const chan = useRef<BroadcastChannel | null>(null);
 
-  // A refresh keeps the token in sessionStorage; load the user again to prove it is still valid.
+  // The session object keeps its identity while the short-lived access token rotates, so effects
+  // that depend on it do not refetch every time a token is refreshed.
+  const s = useMemo<Session | null>(() => (user ? { get token() { return tokenStore.get() ?? ""; }, user } : null), [user]);
+
+  const schedule = useCallback((expiresIn: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => { void api.refresh(); }, Math.max(30, expiresIn * 0.75) * 1000);
+  }, []);
+  const clearLocal = useCallback(() => {
+    window.clearTimeout(timer.current); tokenStore.set(null); setUser(null); setPhase("anon"); setNotice(""); go("/", true);
+  }, [go]);
+  const signOut = useCallback(async () => {
+    const cur = s; // revoke server-side first, then forget locally; other tabs follow
+    clearLocal(); chan.current?.postMessage("logout");
+    await api.logout(cur);
+  }, [s, clearLocal]);
+  const signIn = (r: Extract<AuthStep, { step: "ok" }>) => {
+    tokenStore.set(r.token); setUser(r.user); setPhase("authed"); schedule(r.expires_in); go(HOME[r.user.role], true);
+  };
+
+  // Boot: the refresh cookie (HttpOnly, never readable here) proves the session is still valid.
   useEffect(() => {
-    if (!token || user) return;
-    let active = true;
-    setProfileError("");
-    api.profile({ token }).then((value) => {
-      if (active) setUser(value);
-    }).catch((x) => {
-      if (!active) return;
-      if (x?.status === 401) signOut();
-      else setProfileError(errText(x));
+    let live = true;
+    setPhase("boot"); setBootError("");
+    api.refresh().then((r) => {
+      if (!live) return;
+      if (r.ok) { setUser(r.data.user); setPhase("authed"); schedule(r.data.expires_in); }
+      else if (r.reason === "expired") setPhase("anon");
+      else { setBootError("KYCBOT could not confirm your session. Your sign-in is kept: check your connection and try again."); setPhase("error"); }
     });
-    return () => { active = false; };
-  }, [token, user, signOut, profileAttempt]);
-  useEffect(() => { window.addEventListener("kycbot:expired", signOut); return () => window.removeEventListener("kycbot:expired", signOut); }, [signOut]);
+    return () => { live = false; };
+  }, [attempt, schedule]);
+
+  useEffect(() => {
+    const onRefreshed = (e: Event) => schedule(Number((e as CustomEvent).detail) || 900);
+    // A 401 from an earlier session must never sign out whoever is signed in now.
+    const onExpired = (e: Event) => { if ((e as CustomEvent).detail === tokenStore.get()) clearLocal(); };
+    window.addEventListener("kycbot:refreshed", onRefreshed); window.addEventListener("kycbot:expired", onExpired);
+    return () => { window.removeEventListener("kycbot:refreshed", onRefreshed); window.removeEventListener("kycbot:expired", onExpired); };
+  }, [schedule, clearLocal]);
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const c = new BroadcastChannel("kycbot-auth"); chan.current = c;
+    c.onmessage = (e) => { if (e.data === "logout") { window.clearTimeout(timer.current); tokenStore.set(null); setUser(null); setPhase("anon"); go("/", true); } };
+    return () => { c.close(); chan.current = null; };
+  }, [go]);
+
+  // Route guard: only the signed-in role's pages, never the front door, while signed in.
+  useEffect(() => {
+    if (phase === "anon" && !(path === "/" || authRoute.test(path))) go("/", true);
+    if (phase !== "authed" || !user) return;
+    const home = HOME[user.role], p = portalOf(path);
+    if (p && p !== user.role) { setNotice("That page is not available for your account."); go(home, true); }
+    else if (!p && path !== "/profile" && path !== "/security") { go(home, true); }
+  }, [phase, path, user, go]);
+  useEffect(() => { if (notice) { const t = window.setTimeout(() => setNotice(""), 6000); return () => window.clearTimeout(t); } }, [notice]);
 
   const offline = online === false;
-  if (!token) {
-    if (auth) return <Suspense fallback={<div className="boot" role="status">Opening sign in…</div>}><Auth mode={auth.mode} role={auth.role} onIn={signIn} onBack={() => setAuth(null)} offline={offline} /></Suspense>;
-    return <Suspense fallback={<div className="boot" role="status">Opening KYCBOT…</div>}><FrontDoor go={(mode, role) => setAuth({ mode, role })} /></Suspense>;
-  }
-  if (!user && profileError) return (
+  if (phase === "boot") return <div className="boot" role="status">Opening KYCBOT…</div>;
+  if (phase === "error") return (
     <div className="boot">
       <section className="card" style={{ maxWidth: 420, margin: 16 }}>
-        <h2>Unable to load your account</h2>
-        <p role="alert">{profileError}</p>
-        <div className="row wrap">
-          <button className="btn primary" onClick={() => setProfileAttempt((n) => n + 1)}>Try again</button>
-          <button className="btn" onClick={signOut}>Sign out</button>
-        </div>
+        <h2>Unable to reach your account</h2>
+        <p role="alert">{bootError}</p>
+        <div className="row wrap"><button className="btn primary" onClick={() => setAttempt((n) => n + 1)}>Try again</button></div>
       </section>
     </div>
   );
-  if (!user) return <div className="boot" role="status">Loading your account…</div>;
-  const s: Session = { token, user };
+  if (phase === "anon" || !s || !user) {
+    const m = authRoute.exec(path);
+    if (m) return <Suspense fallback={<div className="boot" role="status">Opening sign in…</div>}><Auth mode={m[1] === "signin" ? "in" : "up"} role={m[2] as Role} onIn={signIn} onBack={() => go("/")} offline={offline} /></Suspense>;
+    return <Suspense fallback={<div className="boot" role="status">Opening KYCBOT…</div>}><FrontDoor go={(mode, role) => go(`/${mode === "in" ? "signin" : "signup"}/${role}`)} /></Suspense>;
+  }
+  const view: View = path === "/profile" ? "profile" : path === "/security" ? "security" : "home";
+  const onView = (v: View) => go(v === "home" ? HOME[user.role] : `/${v}`);
+  const id = caseId(path);
+  const open = (next: string | null) => go(next ? `${HOME[user.role]}/${next}` : HOME[user.role]);
   return (
-    <Layout user={user} view={view} onView={setView} onSignOut={signOut} offline={offline}>
+    <Layout user={user} view={view} onView={onView} onSignOut={signOut} offline={offline}>
+      {notice && <div className="banner-off" role="status">{notice}</div>}
       <Suspense fallback={<div className="boot" role="status">Opening your workspace…</div>}>
-      {view === "home" && (user.role === "owner" ? <Owner s={s} offline={offline} /> : user.role === "manager" ? <Manager s={s} /> : <Officer s={s} offline={offline} />)}
-      {view !== "home" && <Profile s={s} section={view === "security" ? "security" : "profile"} onUser={setUser} onSignOut={signOut} />}
+        {view === "home" && (user.role === "owner" ? <Owner key={s.user.id} s={s} offline={offline} id={id} open={open} /> : user.role === "manager" ? <Manager s={s} /> : <Officer key={s.user.id} s={s} offline={offline} id={id} open={open} />)}
+        {view !== "home" && <Profile s={s} section={view === "security" ? "security" : "profile"} onUser={setUser} onSignOut={signOut} />}
       </Suspense>
     </Layout>
   );

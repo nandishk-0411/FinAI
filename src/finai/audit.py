@@ -41,7 +41,7 @@ class AuditLog:
     ) -> str:
         safe = json.dumps(pii_guard(details or {}), sort_keys=True, default=str)
         now = datetime.now(UTC).isoformat()
-        with self.db.tx():  # read-last then insert must not interleave
+        with self.db.tx("audit"):  # read-last then insert must not interleave
             last = self.db.run("SELECT entry_hash FROM audit_log ORDER BY id DESC LIMIT 1")
             prev = last[0]["entry_hash"] if last else GENESIS
             h = _digest(prev, actor_user_id, actor_role, action, target_id, safe, now)

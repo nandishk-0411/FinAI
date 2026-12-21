@@ -180,11 +180,13 @@ class ApplicationService:
         if u.role == "manager":
             return True
         if u.role == "officer":
-            return (
-                r["assigned_officer_id"] == u.id
-                or r["assigned_branch"] == u.branch
-                or (r["assigned_branch"] is None and r["assigned_officer_id"] is None)
-            )
+            if not u.is_active:
+                return False
+            if r["assigned_officer_id"]:  # explicit assignment is exclusive, whatever the branch
+                return r["assigned_officer_id"] == u.id
+            if r["assigned_branch"]:  # a branch queue needs a real, equal branch (None != None)
+                return bool(u.branch) and r["assigned_branch"] == u.branch
+            return True  # the unassigned triage queue is open to every active officer
         return False
 
     def get_for(self, u: User, app_id: str) -> dict:
@@ -244,34 +246,100 @@ class ApplicationService:
                     "size_bytes",
                     "sha256",
                     "created_at",
+                    "stage",
+                    "stage_detail",
+                    "stage_at",
                 )
             }
             for r in rows
         ]
 
-    def _store(
-        self, owner_id: str, app_id: str, doc_id: str, name: str, mime: str, data: bytes
-    ) -> dict:
-        if len(self.documents(app_id)) >= MAX_DOCS:
-            raise AppError(400, f"At most {MAX_DOCS} documents per application.")
-        sha = hashlib.sha256(data).hexdigest()
-        key = f"{doc_id}_{name}"
-        try:
-            path = self.storage.put(owner_id, app_id, key, data)
-        except StorageError as e:
-            raise AppError(503, str(e)) from None
+    # ---- durable progress ----------------------------------------------------------------
+    def _stage(
+        self, app_id: str, doc_id: str | None, stage: str, detail: str | None = None
+    ) -> None:
+        """Record a real step: the document row holds the current stage, case_events the history."""
+        now = _now()
+        if doc_id:
+            self.db.run(
+                "UPDATE documents SET stage=?, stage_detail=?, stage_at=? WHERE id=?",
+                (stage, detail, now, doc_id),
+            )
         self.db.run(
-            "INSERT INTO documents(id,application_id,owner_user_id,original_filename,storage_path,"
-            "mime_type,size_bytes,sha256,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-            (doc_id, app_id, owner_id, name, path, mime, len(data), sha, _now()),
+            "INSERT INTO case_events(id,application_id,document_id,stage,detail,created_at) "
+            "VALUES(?,?,?,?,?,?)",
+            (_opaque_id("evt"), app_id, doc_id, stage, detail, now),
         )
+
+    def _invalidate(self, app_id: str, why: str) -> None:
+        """Evidence changed: earlier checks no longer describe the file set, so drop them."""
+        had = self.db.run("SELECT 1 AS x FROM agent_runs WHERE application_id=?", (app_id,))
+        self.db.run("DELETE FROM agent_runs WHERE application_id=?", (app_id,))
+        if had:
+            for d in self.documents(app_id):
+                self._stage(app_id, d["id"], "saved", "Files changed, so checks must run again.")
+            self._stage(app_id, None, "reset", why)
+        self.db.run(
+            "UPDATE applications SET status='draft', updated_at=? WHERE id=? AND status<>'decided'",
+            (_now(), app_id),
+        )
+
+    def _register(
+        self, owner_id: str, app_id: str, doc_id: str, name: str, mime: str, data: bytes, path: str
+    ) -> dict:
+        """DB metadata for a stored object. Count, duplicate check and insert are one atomic unit
+        (advisory-locked on Postgres), so two instances cannot both slip past the limits."""
+        sha = hashlib.sha256(data).hexdigest()
+        with self.db.tx(f"docs:{app_id}"):
+            if self.row(app_id)["status"] == "decided":
+                raise AppError(409, "This application has been decided; documents are locked.")
+            docs = self.documents(app_id)
+            if len(docs) >= MAX_DOCS:
+                raise AppError(400, f"At most {MAX_DOCS} documents per application.")
+            if any(d["sha256"] == sha for d in docs):
+                raise AppError(409, "That exact file is already in this application.")
+            self.db.run(
+                "INSERT INTO documents(id,application_id,owner_user_id,original_filename,"
+                "storage_path,mime_type,size_bytes,sha256,created_at,stage,stage_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    doc_id,
+                    app_id,
+                    owner_id,
+                    name,
+                    path,
+                    mime,
+                    len(data),
+                    sha,
+                    _now(),
+                    "saved",
+                    _now(),
+                ),
+            )
+            self._invalidate(app_id, "A file was added, so earlier checks were cleared.")
+            self._stage(app_id, doc_id, "saved", "Stored privately and recorded.")
         return {
             "id": doc_id,
             "original_filename": name,
             "mime_type": mime,
             "size_bytes": len(data),
             "sha256": sha,
+            "stage": "saved",
         }
+
+    def _store(
+        self, owner_id: str, app_id: str, doc_id: str, name: str, mime: str, data: bytes
+    ) -> dict:
+        key = f"{doc_id}_{name}"
+        try:
+            path = self.storage.put(owner_id, app_id, key, data)
+        except StorageError as e:
+            raise AppError(503, str(e)) from None
+        try:
+            return self._register(owner_id, app_id, doc_id, name, mime, data, path)
+        except BaseException:
+            self.storage.delete(owner_id, app_id, key)  # no orphan object without a DB row
+            raise
 
     def upload(
         self, owner: User, app_id: str, filename: str, content_type: str | None, data: bytes
@@ -334,9 +402,15 @@ class ApplicationService:
         )
         if r["owner_user_id"] != owner.id or not valid_id:
             raise AppError(403, "Not allowed.")
-        if self.db.run("SELECT 1 AS x FROM documents WHERE id=?", (doc_id,)):
-            raise AppError(409, "Already registered.")
         name, mime = uploads.check_type(filename, None, 1, 1)  # extension + safe name only
+        existing = self.db.run("SELECT * FROM documents WHERE id=?", (doc_id,))
+        if existing:  # idempotent: a retried completion returns the same record
+            d = existing[0]
+            if d["application_id"] != app_id or d["owner_user_id"] != owner.id:
+                raise AppError(403, "Not allowed.")
+            return {
+                k: d[k] for k in ("id", "original_filename", "mime_type", "size_bytes", "sha256")
+            }
         key = f"{doc_id}_{name}"
         try:
             data = self.storage.get(owner.id, app_id, key)
@@ -347,37 +421,25 @@ class ApplicationService:
         except uploads.UploadError as e:
             self.storage.delete(owner.id, app_id, key)  # never keep an object that failed checks
             raise AppError(e.status, e.message) from None
-        sha = hashlib.sha256(data).hexdigest()
-        self.db.run(
-            "INSERT INTO documents(id,application_id,owner_user_id,original_filename,storage_path,"
-            "mime_type,size_bytes,sha256,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-            (
-                doc_id,
-                app_id,
-                owner.id,
-                name,
-                f"{self.cfg.supabase_bucket}/{owner.id}/{app_id}/{key}",
-                mime,
-                len(data),
-                sha,
-                _now(),
-            ),
-        )
-        self._touch(app_id)
+        path = f"{self.cfg.supabase_bucket}/{owner.id}/{app_id}/{key}"
+        try:
+            doc = self._register(owner.id, app_id, doc_id, name, mime, data, path)
+        except BaseException:
+            self.storage.delete(owner.id, app_id, key)
+            raise
         self.audit.append(
             owner.id,
             owner.role,
             "document.upload",
             doc_id,
-            {"application": app_id, "bytes": len(data), "via": "signed_url"},
+            {
+                "application": app_id,
+                "bytes": len(data),
+                "via": "signed_url",
+                "sha256": doc["sha256"],
+            },
         )
-        return {
-            "id": doc_id,
-            "original_filename": name,
-            "mime_type": mime,
-            "size_bytes": len(data),
-            "sha256": sha,
-        }
+        return doc
 
     def doc_row(self, doc_id: str) -> dict:
         rows = self.db.run("SELECT * FROM documents WHERE id=?", (doc_id,))
@@ -394,7 +456,11 @@ class ApplicationService:
         self.storage.delete(
             d["owner_user_id"], d["application_id"], f"{d['id']}_{d['original_filename']}"
         )
-        self.db.run("DELETE FROM documents WHERE id=?", (doc_id,))
+        with self.db.tx(f"docs:{d['application_id']}"):
+            self.db.run("DELETE FROM documents WHERE id=?", (doc_id,))
+            self._invalidate(
+                d["application_id"], "A file was removed, so earlier checks were cleared."
+            )
         self._touch(d["application_id"])
         self.audit.append(
             owner.id, owner.role, "document.delete", doc_id, {"application": d["application_id"]}
@@ -487,14 +553,43 @@ class ApplicationService:
         docs = self.documents(app_id)
         if not docs:
             raise AppError(400, "Upload at least one document first.")
+        if app["status"] == "decided":
+            raise AppError(409, "This application has been decided.")
+        self._stage(app_id, None, "queued", "Checks requested.")
+        for d in docs:
+            self._stage(app_id, d["id"], "queued", "Waiting to be read.")
+        try:
+            return self._analyze(actor, app, docs)
+        except BaseException:
+            # a failure must not leave any file claiming to be mid-way
+            for d in self.documents(app_id):
+                if d["stage"] in ("queued", "reading", "checking"):
+                    self._stage(
+                        app_id, d["id"], "read_failed", "Reading stopped. Please try again."
+                    )
+            raise
+
+    def _analyze(self, actor: User, app: dict, docs: list[dict]) -> dict:
+        app_id = app["id"]
         files = {}
         for d in docs:
+            self._stage(app_id, d["id"], "reading", "Reading this file.")
             row = self.doc_row(d["id"])
-            files[f"{d['original_filename']}"] = self.file_bytes(row)
+            try:
+                files[f"{d['original_filename']}"] = self.file_bytes(row)
+            except StorageError:
+                self._stage(app_id, d["id"], "read_failed", "The stored file could not be opened.")
+                raise AppError(
+                    503, "A stored document could not be opened. Please retry."
+                ) from None
         try:
             reader = read_files(files, presidio=self.cfg.presidio, ocr=self.ocr).model_dump()
         except (ShieldError, ReaderError):
+            for d in docs:
+                self._stage(app_id, d["id"], "read_failed", "This file was withheld for privacy.")
             raise AppError(422, "A document was withheld by the privacy shield.") from None
+        for d in docs:
+            self._stage(app_id, d["id"], "checking", "Checking what was read.")
         old = self.run_row(app_id) or {}
         overrides = old.get("overrides", [])
         smart = self._smart(reader, app, overrides)
@@ -519,6 +614,7 @@ class ApplicationService:
             )
         except ShieldError:
             pass  # a summary that cannot be masked is simply not remembered
+        self._finish_stages(app_id, reader)
         self._touch(app_id, "in_review")
         self.audit.append(
             actor.id,
@@ -529,7 +625,85 @@ class ApplicationService:
         )
         return self.officer_context(app_id)
 
+    def _finish_stages(self, app_id: str, reader: dict) -> None:
+        """Final per-file stage from what the Reader really produced. The wording is owner-safe:
+        it says whether a file could be read, never what the internal checks concluded."""
+        by_file = {x["source_file"]: x for x in reader.get("documents", [])}
+        for d in self.documents(app_id):
+            x = by_file.get(d["original_filename"])
+            if x is None or x.get("skipped_reason"):
+                self._stage(
+                    app_id,
+                    d["id"],
+                    "read_failed",
+                    "We could not read this file. Please upload a clearer copy.",
+                )
+            elif any(f["value"] == CANNOT_READ for f in x["fields"]):
+                self._stage(
+                    app_id,
+                    d["id"],
+                    "needs_attention",
+                    "Part of this file was hard to read. A clearer copy may help.",
+                )
+            else:
+                self._stage(app_id, d["id"], "ready_for_officer", "Read and checked.")
+        self._stage(app_id, None, "in_review", "Passed to a reviewer.")
+
     # ---- views ---------------------------------------------------------------------------
+    def client_identity(self, app_id: str) -> dict:
+        """Who the officer is dealing with: only fields the owner typed into their own account,
+        plus the application. No contact details, no identifiers read from documents."""
+        app = self.row(app_id)
+        u = self.db.run(
+            "SELECT full_name, organization FROM users WHERE id=?", (app["owner_user_id"],)
+        )
+        u = u[0] if u else {"full_name": "", "organization": ""}
+        return {
+            "case_id": app_id,
+            "client_name": u["full_name"],
+            "enterprise": app["business_name"],
+            "organization": u["organization"],
+            "status": app["status"],
+            "submitted_at": app["created_at"],
+            "updated_at": app["updated_at"],
+        }
+
+    def document_content(self, officer: User, app_id: str, doc_id: str) -> tuple[bytes, str, str]:
+        """ADR-0020: audited human-review access to a synthetic original. Authorisation is
+        re-checked on every call: role, active account, assignment, and doc-to-application."""
+        if not self.cfg.original_view:
+            raise AppError(403, "Viewing original files is switched off on this server.")
+        self.get_for(officer, app_id)  # role/assignment/active; 404s for anyone else's case
+        rows = self.db.run(
+            "SELECT * FROM documents WHERE id=? AND application_id=?", (doc_id, app_id)
+        )
+        if not rows:
+            raise AppError(404, "Unknown document.")
+        d = dict(rows[0])
+        try:
+            data = self.file_bytes(d)
+        except StorageError:
+            raise AppError(404, "Document not available.") from None
+        if hashlib.sha256(data).hexdigest() != d["sha256"]:
+            raise AppError(409, "The stored file no longer matches its recorded checksum.")
+        # audited without content, tokens or URLs
+        self.audit.append(
+            officer.id,
+            officer.role,
+            "document.view",
+            doc_id,
+            {"application": app_id, "bytes": len(data), "staff_level": officer.staff_level},
+        )
+        return data, d["mime_type"], d["original_filename"]
+
+    def timeline(self, app_id: str) -> list[dict]:
+        rows = self.db.run(
+            "SELECT stage, detail, document_id, created_at FROM case_events "
+            "WHERE application_id=? ORDER BY created_at, id",
+            (app_id,),
+        )
+        return [dict(r) for r in rows]
+
     def snippet(self, app_id: str, source_file: str, line: int) -> dict:
         """A few masked lines around a cited line, for the officer's source drawer."""
         from finai.agent1.reader import _text_of
@@ -575,15 +749,89 @@ class ApplicationService:
             "documents": self.documents(app_id),
         }
 
+    STALE_S = 300  # a file "reading" for longer than this was interrupted (instance recycled)
+    DECISION_WORDS = {
+        "APPROVE": "Your reviewer has approved this application.",
+        "REQUEST_RESCAN": "Your reviewer needs clearer or additional documents.",
+        "ESCALATE_HARD_FAIL": "Your application has been referred for further review.",
+    }
+
+    def _owner_docs(self, app_id: str) -> list[dict]:
+        out = []
+        now = datetime.now(UTC)
+        for d in self.documents(app_id):
+            if d["stage"] in ("queued", "reading", "checking") and d["stage_at"]:
+                age = (now - datetime.fromisoformat(d["stage_at"])).total_seconds()
+                if age > self.STALE_S:
+                    d = {
+                        **d,
+                        "stage": "read_failed",
+                        "stage_detail": "Reading was interrupted. Press retry.",
+                    }
+            out.append(d)
+        return out
+
     def owner_view(self, app_id: str) -> dict:
-        """What the owner may see: document status and a plain checklist. No checks, no labels."""
+        """What the owner may see: durable per-file progress, a plain checklist, the timeline and
+        any decision in plain words. No checks, scores, flags, drafts or officer notes."""
         app = self.row(app_id)
         run = self.run_row(app_id) or {}
+        docs = self._owner_docs(app_id)
+        busy = any(d["stage"] in ("queued", "reading", "checking") for d in docs)
+        failed = any(d["stage"] == "read_failed" for d in docs)
+        dec = self.db.run(
+            "SELECT decision, recorded_at FROM decisions WHERE packet_id=? ORDER BY seq DESC LIMIT 1",
+            (app_id,),
+        )
+        decision = (
+            {
+                "outcome": dec[0]["decision"],
+                "message": self.DECISION_WORDS.get(dec[0]["decision"], "A decision was recorded."),
+                "recorded_at": dec[0]["recorded_at"],
+            }
+            if dec
+            else None
+        )
+        events = [
+            {
+                "stage": e["stage"],
+                "detail": e["detail"],
+                "at": e["created_at"],
+                "doc": e["document_id"],
+            }
+            for e in self.timeline(app_id)
+        ]
+        for m in self.db.run(
+            "SELECT created_at FROM chat_messages WHERE application_id=? AND audience='owner' "
+            "AND sender_role='officer' AND is_draft=?",
+            (app_id, False),
+        ):
+            events.append(
+                {
+                    "stage": "reviewer_reply",
+                    "detail": "A reviewer sent you a message.",
+                    "at": m["created_at"],
+                    "doc": None,
+                }
+            )
+        if decision:
+            events.append(
+                {
+                    "stage": "decided",
+                    "detail": decision["message"],
+                    "at": decision["recorded_at"],
+                    "doc": None,
+                }
+            )
+        events.sort(key=lambda e: e["at"])
         return {
             "application": self.public(app),
-            "documents": self.documents(app_id),
+            "documents": docs,
             "checklist": (run.get("case_partner") or {}).get("owner_checklist", []),
             "reviewed": bool(run.get("smart")),
+            "job": {"state": "running" if busy else "failed" if failed else "idle"},
+            "timeline": events,
+            "decision": decision,
         }
 
     # ---- override ------------------------------------------------------------------------

@@ -9,6 +9,7 @@ out/
 # runtime data (never commit)
 data/uploads/
 data/*.db
+data/.jwt_secret
 data/*.db-journal
 web/dist/
 web/node_modules/
@@ -16,3 +17,5 @@ data/uploads/
 data/*.sqlite*
 web/.env
 .claude/
+web/test-results/
+web/playwright-report/

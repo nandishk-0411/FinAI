@@ -12,7 +12,7 @@ const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((
 type Props = { user: User; view: View; onView: (v: View) => void; onSignOut: () => void; offline: boolean; children: ReactNode };
 
 const GUIDE: Record<Role, string[]> = {
-  owner: ["Pick Full Business Onboarding or Light-Paperwork Loan Review and give your business a name.", "Drag your papers in. Each file shows Saved, Reading, Checked, Ready.", "Open the file any time to see what is still needed.", "Use Help Chat for questions, or Ask a Bank Officer for a person."],
+  owner: ["Pick Full Business Onboarding or Light-Paperwork Loan Review and give your business a name.", "Drag your papers in. Each file shows Saved, Reading, Checking, Ready, and the progress stays saved if you leave.", "Open the file any time to see what is still needed.", "Use Help Chat for questions, or Ask a Bank Officer for a person."],
   officer: ["Open a case from the Inbox.", "Paper Review shows what the Reader saw. Fix a doubtful spot with Settle Doubt & Re-Run.", "Numbers & Rules is the Smart Checker, which uses no AI.", "Story & Agreements and History help you ask better questions.", "Only you sign off a decision. Safety & Activity shows every blocked action."],
   manager: ["Officer Login Codes: create an expiring code for each new officer.", "Staff: suspend or restore access.", "Assign Files: give a case to an officer.", "System & AI: choose Sample or Live AI, or pause AI chat.", "Oversight Log: read who did what."],
 };

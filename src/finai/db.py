@@ -9,6 +9,7 @@ to ISO strings, JSON to text) so the same repository code runs on both. The Post
 import json
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
@@ -73,6 +74,15 @@ CREATE TABLE IF NOT EXISTS audit_log(
   target_id TEXT, details_json TEXT, prev_hash TEXT NOT NULL, entry_hash TEXT NOT NULL,
   created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS system_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS auth_sessions(
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, family_id TEXT NOT NULL,
+  token_hash TEXT UNIQUE NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+  revoked_at TEXT, replaced_by TEXT);
+CREATE INDEX IF NOT EXISTS auth_sessions_user ON auth_sessions(user_id);
+CREATE TABLE IF NOT EXISTS case_events(
+  id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT, stage TEXT NOT NULL,
+  detail TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS case_events_app ON case_events(application_id);
 """
 
 # Columns added after the first release; applied to an existing local SQLite file.
@@ -80,6 +90,13 @@ _USER_COLUMNS = (
     ("staff_level", "TEXT"),
     ("branch", "TEXT"),
     ("is_active", "INTEGER NOT NULL DEFAULT 1"),
+)
+
+
+_DOC_COLUMNS = (
+    ("stage", "TEXT NOT NULL DEFAULT 'saved'"),
+    ("stage_detail", "TEXT"),
+    ("stage_at", "TEXT"),
 )
 
 
@@ -103,6 +120,7 @@ class Database:
         self._c = sqlite3.connect(path, check_same_thread=False)
         self._c.row_factory = sqlite3.Row
         self._lock = threading.RLock()
+        self._depth = 0
         with self._lock:
             self._migrate_legacy()
             self._c.executescript(SCHEMA)
@@ -110,6 +128,10 @@ class Database:
             for name, decl in _USER_COLUMNS:
                 if name not in cols:
                     self._c.execute(f"ALTER TABLE users ADD COLUMN {name} {decl}")
+            dcols = {r["name"] for r in self._c.execute("PRAGMA table_info(documents)")}
+            for name, decl in _DOC_COLUMNS:
+                if name not in dcols:
+                    self._c.execute(f"ALTER TABLE documents ADD COLUMN {name} {decl}")
             self._c.execute("UPDATE users SET role='owner' WHERE role='client'")
             self._c.commit()
 
@@ -121,12 +143,28 @@ class Database:
         self._c.execute("DROP TABLE IF EXISTS otp_codes")
 
     def run(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
-        with self._lock, self._c:  # `with conn` commits or rolls back
-            return self._c.execute(sql, args).fetchall()
+        with self._lock:
+            if self._depth:  # inside tx(): commit or roll back once, at the end
+                return self._c.execute(sql, args).fetchall()
+            with self._c:  # `with conn` commits or rolls back
+                return self._c.execute(sql, args).fetchall()
 
-    def tx(self):
-        """Hold the lock across several statements (used by the hash-chained audit log)."""
-        return self._lock
+    @contextmanager
+    def tx(self, name: str = "global"):
+        """Several statements as one atomic unit. `name` mirrors the Postgres advisory lock."""
+        with self._lock:
+            self._depth += 1
+            try:
+                yield
+            except BaseException:
+                if self._depth == 1:
+                    self._c.rollback()
+                raise
+            else:
+                if self._depth == 1:
+                    self._c.commit()
+            finally:
+                self._depth -= 1
 
 
 class PgDatabase:
@@ -146,6 +184,7 @@ class PgDatabase:
             url, autocommit=True, row_factory=dict_row, prepare_threshold=None
         )
         self._lock = threading.RLock()
+        self._depth = 0
         self._c = self._connect()
 
     def run(self, sql: str, args: tuple = ()) -> list[dict]:
@@ -154,7 +193,9 @@ class PgDatabase:
             try:
                 cur = self._c.execute(sql, args)
             except Exception as e:
-                if self._c.closed:  # serverless: the pooler may have dropped an idle connection
+                # serverless: the pooler may have dropped an idle connection. Never replay
+                # inside a transaction: the dropped connection already rolled it back.
+                if self._c.closed and not self._depth:
                     self._c = self._connect()
                     cur = self._c.execute(sql, args)
                 else:
@@ -162,8 +203,20 @@ class PgDatabase:
             rows = cur.fetchall() if cur.description else []
         return [{k: _plain(v) for k, v in r.items()} for r in rows]
 
-    def tx(self):
-        return self._lock
+    @contextmanager
+    def tx(self, name: str = "global"):
+        """A real transaction guarded by a Postgres advisory lock, so it holds across serverless
+        instances (an in-process lock cannot). The lock is released on commit or rollback."""
+        with self._lock:
+            if self._c.closed and not self._depth:
+                self._c = self._connect()
+            self._depth += 1
+            try:
+                with self._c.transaction():
+                    self._c.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (name,))
+                    yield
+            finally:
+                self._depth -= 1
 
 
 def make_database(cfg) -> "Database | PgDatabase":

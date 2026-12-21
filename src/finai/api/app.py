@@ -171,6 +171,42 @@ def create_app(
 
         return JSONResponse({"detail": e.message}, status_code=e.status)
 
+    COOKIE = "kycbot_rt"
+
+    def finish(result: dict, request: Request, response: Response) -> dict:
+        """Move the refresh token into an HttpOnly cookie; the browser JS never sees it."""
+        result = dict(result)
+        raw = result.pop("_refresh", None)
+        if raw:
+            https = (
+                request.url.scheme == "https"
+                or request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https"
+            )
+            response.set_cookie(
+                COOKIE,
+                raw,
+                max_age=cfg.refresh_days * 86400,
+                httponly=True,
+                secure=https,
+                samesite="strict",
+                path="/api/auth",
+            )
+        response.headers["Cache-Control"] = "no-store"
+        return result
+
+    def csrf(request: Request) -> None:
+        """Cookie-authenticated calls need a custom header (forces a CORS preflight) and a
+        same-origin Origin, on top of SameSite=Strict."""
+        if request.headers.get("x-kycbot-csrf") != "1":
+            raise HTTPException(403, "Missing CSRF header.")
+        origin = request.headers.get("origin")
+        if origin and origin.split("://", 1)[-1] != request.headers.get("host", ""):
+            raise HTTPException(403, "Cross-site request blocked.")
+
+    def bearer(authorization: str | None) -> str:
+        scheme, _, token = (authorization or "").partition(" ")
+        return token if scheme.lower() == "bearer" else ""
+
     def who(authorization: Annotated[str | None, Header()] = None) -> User:
         scheme, _, token = (authorization or "").partition(" ")
         if scheme.lower() != "bearer" or not token:
@@ -271,6 +307,8 @@ def create_app(
                 "bucket": cfg.supabase_bucket if storage.backend == "supabase" else None,
             },
             "ai_mode": svc.flags()["ai_mode"],
+            # False means a restart signs everyone out: set FINAI_JWT_SECRET (or run locally).
+            "sessions": {"survive_restart": cfg.secret_source != "random"},
         }
 
     @app.get("/api/auth/config")
@@ -288,32 +326,62 @@ def create_app(
         ip_hits.hit(key)
 
     @app.post("/api/auth/register", dependencies=[Depends(per_ip)])
-    def register(b: RegisterIn):
-        return auth.register(
-            full_name=b.full_name,
-            email=b.email,
-            password=b.password,
-            account_type=b.account_type,
-            organization=b.organization,
-            phone=b.phone,
-            invite=b.invite_code,
+    def register(b: RegisterIn, request: Request, response: Response):
+        return finish(
+            auth.register(
+                full_name=b.full_name,
+                email=b.email,
+                password=b.password,
+                account_type=b.account_type,
+                organization=b.organization,
+                phone=b.phone,
+                invite=b.invite_code,
+            ),
+            request,
+            response,
         )
 
     @app.post("/api/auth/login", dependencies=[Depends(per_ip)])
-    def login(b: LoginIn):
-        return auth.login(b.email, b.password)
+    def login(b: LoginIn, request: Request, response: Response):
+        return finish(auth.login(b.email, b.password), request, response)
 
     @app.post("/api/auth/verify", dependencies=[Depends(per_ip)])
-    def verify(b: VerifyIn):
-        return auth.verify(b.challenge, b.code)
+    def verify(b: VerifyIn, request: Request, response: Response):
+        return finish(auth.verify(b.challenge, b.code), request, response)
 
     @app.post("/api/auth/verify-otp", dependencies=[Depends(per_ip)])
-    def verify_otp(b: VerifyIn):
-        return auth.verify(b.challenge, b.code)
+    def verify_otp(b: VerifyIn, request: Request, response: Response):
+        return finish(auth.verify(b.challenge, b.code), request, response)
+
+    @app.post("/api/auth/refresh", dependencies=[Depends(per_ip), Depends(csrf)])
+    def refresh(request: Request, response: Response):
+        try:
+            return finish(auth.refresh(request.cookies.get(COOKIE)), request, response)
+        except AuthError as e:
+            if e.status == 401:
+                response.delete_cookie(COOKIE, path="/api/auth")
+            raise
+
+    @app.post("/api/auth/logout", dependencies=[Depends(csrf)])
+    def logout(
+        request: Request,
+        response: Response,
+        authorization: Annotated[str | None, Header()] = None,
+    ):
+        auth.logout(request.cookies.get(COOKIE), bearer(authorization) or None)
+        response.delete_cookie(COOKIE, path="/api/auth")
+        response.headers["Cache-Control"] = "no-store"
+        return {"signed_out": True}
 
     @app.post("/api/auth/change-password")
-    def change_pw(b: PasswordIn, u: User = Depends(who)):
-        auth.change_password(u, b.current_password, b.new_password)
+    def change_pw(
+        b: PasswordIn,
+        u: User = Depends(who),
+        authorization: Annotated[str | None, Header()] = None,
+    ):
+        auth.change_password(
+            u, b.current_password, b.new_password, auth.sid_of(bearer(authorization))
+        )
         return {"changed": True}
 
     @app.post("/api/auth/2fa/setup")
@@ -354,8 +422,14 @@ def create_app(
         return profile_of(auth.update_profile(u, b.full_name, b.organization, b.phone))
 
     @app.post("/api/profile/password")
-    def password(b: PasswordIn, u: User = Depends(who)):
-        auth.change_password(u, b.current_password, b.new_password)
+    def password(
+        b: PasswordIn,
+        u: User = Depends(who),
+        authorization: Annotated[str | None, Header()] = None,
+    ):
+        auth.change_password(
+            u, b.current_password, b.new_password, auth.sid_of(bearer(authorization))
+        )
         return {"changed": True}
 
     @app.post("/api/profile/2fa/setup")

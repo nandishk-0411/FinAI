@@ -328,3 +328,14 @@ button.stat-tile:hover { transform: translateY(-4px); box-shadow: 0 18px 38px rg
   .auth { display: block; } .auth-brand { display: flex; padding: 22px 20px 0; background: none; min-height: 0; } .auth-brand > :not(.brand) { display: none; }
   .auth-form { padding: 16px 14px 28px; background: none; } .auth-card { padding: 22px 18px; }
 }
+
+/* Durable progress, timeline, viewer */
+.timeline { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.timeline li { display: flex; gap: 12px; padding-left: 12px; border-left: 3px solid var(--line); }
+.timeline time { color: var(--t3, #64748B); font-size: 12px; min-width: 96px; }
+.decision-note { border-color: #86EFAC; background: #F0FDF4; }
+.client-strip .kv { margin-bottom: 8px; }
+.viewer-frame { width: 100%; height: min(70vh, 720px); border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.viewer-img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+.viewer-text { max-height: 60vh; overflow: auto; }
+@media (max-width: 480px) { .timeline li { flex-direction: column; gap: 2px; } .viewer-frame { height: 60vh; } }

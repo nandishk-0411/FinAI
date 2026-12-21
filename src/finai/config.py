@@ -24,6 +24,28 @@ def _flag(name: str) -> bool:
     return os.environ.get(name, "0") == "1"
 
 
+def _local_secret(path: Path) -> str | None:
+    """A signing key kept beside the local database so restarts and `--reload` keep sessions.
+
+    Local development only: the file is gitignored, written owner-only, and never used on Vercel
+    (its filesystem is per-instance and erased on cold start, so there the env var is required).
+    """
+    try:
+        if path.is_file():
+            if secret := path.read_text(encoding="utf-8").strip():
+                return secret
+        path.parent.mkdir(parents=True, exist_ok=True)
+        secret = secrets.token_urlsafe(48)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(secret)
+        return secret
+    except FileExistsError:  # two workers starting at once: the other one won, read its key
+        return path.read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
 @dataclass
 class Settings:
     db_path: str = ":memory:"
@@ -31,7 +53,10 @@ class Settings:
     email_otp: bool = False
     officer_invite: str | None = None  # None: officer self-registration is closed
     jwt_secret: str = field(default_factory=lambda: secrets.token_urlsafe(48))
-    jwt_minutes: int = 30
+    secret_source: str = "random"  # env | file | random; only "random" ends sessions on restart
+    jwt_minutes: int = 15
+    refresh_days: int = 7
+    original_view: bool = False  # ADR-0020: audited human viewer for synthetic originals
     storage_backend: str = "local"
     uploads_dir: Path = ROOT / "data" / "uploads"
     supabase_url: str = ""
@@ -70,8 +95,12 @@ class Settings:
         # Deployed functions have a read-only bundle; /tmp is writable but instance-local.
         data_dir = Path(tempfile.gettempdir()) / "finai" if _flag("VERCEL") else ROOT / "data"
         # A random per-process secret signs everyone out on restart and breaks multi-worker runs.
-        extra = {"jwt_secret": e("FINAI_JWT_SECRET")} if e("FINAI_JWT_SECRET") else {}
-        if not extra and not demo:
+        extra: dict = {}
+        if e("FINAI_JWT_SECRET"):
+            extra = {"jwt_secret": e("FINAI_JWT_SECRET"), "secret_source": "env"}
+        elif not _flag("VERCEL") and (kept := _local_secret(data_dir / ".jwt_secret")):
+            extra = {"jwt_secret": kept, "secret_source": "file"}
+        if not extra:
             warnings.warn(
                 "FINAI_JWT_SECRET is not set: using a random per-process secret, so sessions end "
                 "on every restart and fail across workers. Set it from a secret manager.",
@@ -83,7 +112,9 @@ class Settings:
             demo_mode=demo,
             email_otp=_flag("FINAI_EMAIL_OTP"),
             officer_invite=e("FINAI_OFFICER_INVITE") or (DEV_OFFICER_INVITE if demo else None),
-            jwt_minutes=int(e("FINAI_JWT_MINUTES", "30")),
+            jwt_minutes=int(e("FINAI_JWT_MINUTES", "15")),
+            refresh_days=int(e("FINAI_REFRESH_DAYS", "7")),
+            original_view=_flag("FINAI_ORIGINAL_VIEW"),
             storage_backend=e("STORAGE_BACKEND")
             or ("supabase" if e("SUPABASE_URL") and e("SUPABASE_SERVICE_ROLE_KEY") else "local"),
             uploads_dir=Path(e("FINAI_UPLOADS_DIR", str(data_dir / "uploads"))),
