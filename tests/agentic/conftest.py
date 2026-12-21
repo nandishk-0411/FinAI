@@ -53,6 +53,8 @@ def world(tmp_path):
     r = c.post("/api/auth/login", json={"email": "manager@kycbot.test", "password": PW})
     c.manager = {"Authorization": f"Bearer {r.json()['token']}"}
     c.svc = app.state.svc
+    # the seeded demo officer would join every allocation: keep the pool to the two test officers
+    c.svc.db.run("UPDATE users SET is_active=0 WHERE email='officer@kycbot.test'")
     c.sup = app.state.supervisor
     c.asg = app.state.assignments
     c.queue = c.svc.ai_queue
@@ -73,7 +75,8 @@ def uploaded_case(c, headers=None):
 
 def actions(c, aid, status="succeeded"):
     rows = c.svc.db.run(
-        "SELECT * FROM agent_actions WHERE application_id=? AND status=? ORDER BY seq", (aid, status)
+        "SELECT * FROM agent_actions WHERE application_id=? AND status=? ORDER BY seq",
+        (aid, status),
     )
     return [dict(r) for r in rows]
 

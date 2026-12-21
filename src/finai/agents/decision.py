@@ -643,4 +643,6 @@ def make_decider(cfg) -> DecisionClient:
         return ClaudeDecisionClient(
             cfg.anthropic_key or cfg.decision_key, cfg.claude_model, live_tasks=live
         )
-    raise DecisionError("FINAI_DECISION_BACKEND must be sample, jev, clef, claude, ollama or local.")
+    raise DecisionError(
+        "FINAI_DECISION_BACKEND must be sample, jev, clef, claude, ollama or local."
+    )

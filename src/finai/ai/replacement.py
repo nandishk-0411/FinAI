@@ -61,11 +61,25 @@ def replace_document(
             svc.db.run(
                 "INSERT INTO documents(id,application_id,owner_user_id,original_filename,storage_path,mime_type,"
                 "size_bytes,sha256,created_at,stage,stage_at,replaces_document_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                (new_id, app_id, owner.id, name, path, mime, len(data), sha, now, "saved", now, old_doc_id),
+                (
+                    new_id,
+                    app_id,
+                    owner.id,
+                    name,
+                    path,
+                    mime,
+                    len(data),
+                    sha,
+                    now,
+                    "saved",
+                    now,
+                    old_doc_id,
+                ),
             )
             svc.db.run("UPDATE documents SET superseded_at=? WHERE id=?", (now, old_doc_id))
             v = svc.db.run(
-                "SELECT logical_id, version FROM document_versions WHERE document_id=?", (old_doc_id,)
+                "SELECT logical_id, version FROM document_versions WHERE document_id=?",
+                (old_doc_id,),
             )
             logical, ver = (v[0]["logical_id"], v[0]["version"]) if v else (old_doc_id, 1)
             if not v:
@@ -83,7 +97,17 @@ def replace_document(
             svc.db.run(
                 "INSERT INTO document_versions(id,application_id,logical_id,document_id,version,sha256,filename,"
                 "status,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-                ("dv-" + uuid.uuid4().hex[:12], app_id, logical, new_id, ver + 1, sha, name, "current", now),
+                (
+                    "dv-" + uuid.uuid4().hex[:12],
+                    app_id,
+                    logical,
+                    new_id,
+                    ver + 1,
+                    sha,
+                    name,
+                    "current",
+                    now,
+                ),
             )
             svc.db.run(
                 "UPDATE document_extractions SET superseded_at=? WHERE document_id=? AND superseded_at IS NULL",
@@ -106,7 +130,13 @@ def replace_document(
         from finai.ai.communication import notify
 
         ag.comms().status_update(app_id, "replacement_received", doc_id=new_id)
-        notify(svc.db, owner.id, app_id, "replacement_received", "We received your replacement document.")
+        notify(
+            svc.db,
+            owner.id,
+            app_id,
+            "replacement_received",
+            "We received your replacement document.",
+        )
         notify(
             svc.db,
             app["assigned_officer_id"],

@@ -90,7 +90,9 @@ def test_resume_after_crash_mid_run_from_checkpoint(world):
     world.svc.db.run("DELETE FROM case_assignments WHERE application_id=?", (aid,))
     world.svc.db.run("DELETE FROM assignment_events WHERE application_id=?", (aid,))
     world.svc.db.run("DELETE FROM agent_actions WHERE application_id=?", (aid,))
-    world.svc.db.run("UPDATE supervisor_runs SET status='queued', iteration=0, checkpoint_json=NULL")
+    world.svc.db.run(
+        "UPDATE supervisor_runs SET status='queued', iteration=0, checkpoint_json=NULL"
+    )
 
     crashing = Supervisor(world.svc, world.queue)
 
@@ -120,7 +122,9 @@ def test_max_iterations_escalates_to_a_person(world):
     world.svc.db.run("DELETE FROM agent_actions WHERE application_id=?", (aid,))
     world.svc.db.run("UPDATE applications SET assigned_officer_id=NULL WHERE id=?", (aid,))
     world.svc.db.run("DELETE FROM case_assignments WHERE application_id=?", (aid,))
-    world.svc.db.run("UPDATE supervisor_runs SET status='queued', iteration=0, checkpoint_json=NULL")
+    world.svc.db.run(
+        "UPDATE supervisor_runs SET status='queued', iteration=0, checkpoint_json=NULL"
+    )
     tight = Supervisor(world.svc, world.queue, max_iterations=1)
     res = tight.tick(aid)
     assert res["status"] == "escalated" and res["stop_reason"] == "max_iterations"
@@ -134,7 +138,9 @@ def test_retry_budget_then_escalation(world):
     world.svc.db.run("DELETE FROM agent_actions WHERE application_id=?", (aid,))
     world.svc.db.run("UPDATE applications SET assigned_officer_id=NULL WHERE id=?", (aid,))
     world.svc.db.run("DELETE FROM case_assignments WHERE application_id=?", (aid,))
-    world.svc.db.run("UPDATE supervisor_runs SET status='queued', iteration=0, checkpoint_json=NULL")
+    world.svc.db.run(
+        "UPDATE supervisor_runs SET status='queued', iteration=0, checkpoint_json=NULL"
+    )
     flaky = Supervisor(world.svc, world.queue, retry_budget=3)
     calls = []
 
@@ -288,7 +294,9 @@ def test_unreadable_files_get_one_alternative_read_then_an_auto_published_replac
     make_worker(world).drain()
     names = [a["action"] for a in actions(world, aid)]
     assert "request_document_replacement" in names
-    assert "request_alternative_extraction" not in names  # corrupt is terminal: no pointless re-read
+    assert (
+        "request_alternative_extraction" not in names
+    )  # corrupt is terminal: no pointless re-read
     msgs = [
         m
         for m in world.get(f"/api/applications/{aid}/chat", headers=world.owner).json()

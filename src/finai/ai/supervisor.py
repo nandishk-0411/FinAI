@@ -316,7 +316,8 @@ class Supervisor:
                     "job_stage": j["stage"] if j else None,
                     "job_failure": j["failure_code"] if j else None,
                     "alt_tried": d["id"] in alt_done,
-                    "replacement_requested": f"replacement:{d['id']}:{d['sha256'][:12]}" in requested,
+                    "replacement_requested": f"replacement:{d['id']}:{d['sha256'][:12]}"
+                    in requested,
                     "evidence_ids": ev,
                     "injection_suspected": inj,
                 }
@@ -457,7 +458,9 @@ class Supervisor:
                 "human_review_required",
             )
         if ph == "ready_for_report":
-            return P("prepare_case_report", "Case results are current; the report needs refreshing.")
+            return P(
+                "prepare_case_report", "Case results are current; the report needs refreshing."
+            )
         if ph == "ready_for_assignment":
             return P("assign_officer", "No officer holds this case.")
         if ph == "pending_assignment":
@@ -707,7 +710,13 @@ class Supervisor:
 
     def _execute(self, p: Planned, s: dict, run: dict, actor) -> ToolResult:
         fn = getattr(self, f"tool_{p.action}")
-        ctx = {"app_id": s["application_id"], "target": p.target, "state": s, "run": run, "actor": actor}
+        ctx = {
+            "app_id": s["application_id"],
+            "target": p.target,
+            "state": s,
+            "run": run,
+            "actor": actor,
+        }
         ex = ThreadPoolExecutor(max_workers=1)
         try:
             fut = ex.submit(fn, ctx)
@@ -798,7 +807,11 @@ class Supervisor:
             self.comms().status_update(ctx["app_id"], "assigned")
         return ToolResult(
             "progress",
-            {"assignment": res["state"], "mode": res.get("mode"), "officer_id": res.get("officer_id")},
+            {
+                "assignment": res["state"],
+                "mode": res.get("mode"),
+                "officer_id": res.get("officer_id"),
+            },
         )
 
     def tool_request_document_replacement(self, ctx) -> ToolResult:
@@ -826,9 +839,9 @@ class Supervisor:
         out = comm.status_update(app_id, "read_complete")
         drafted = None
         if s["ai"]["flags"]:
-            drafted = comm.draft(
-                app_id, "clarification_request", str(s["ai"]["updated_at"])
-            ).get("disposition")
+            drafted = comm.draft(app_id, "clarification_request", str(s["ai"]["updated_at"])).get(
+                "disposition"
+            )
         notify(
             self.db,
             s["assigned_officer_id"],

@@ -143,7 +143,11 @@ class AssignmentService:
         with self.db.tx("assignment"):
             app = self.svc.row(app_id)
             if app["assigned_officer_id"]:
-                return {"state": "assigned", "officer_id": app["assigned_officer_id"], "already": True}
+                return {
+                    "state": "assigned",
+                    "officer_id": app["assigned_officer_id"],
+                    "already": True,
+                }
             fresh = self.candidates(app, cx)
             if not fresh:
                 return self._pend(app, cx, mode="deterministic")
@@ -160,14 +164,23 @@ class AssignmentService:
             )
             if not won:  # lost the compare-and-set
                 cur = self.svc.row(app_id)
-                return {"state": "assigned", "officer_id": cur["assigned_officer_id"], "already": True}
+                return {
+                    "state": "assigned",
+                    "officer_id": cur["assigned_officer_id"],
+                    "already": True,
+                }
             self._record_assigned(app, chosen, cx, mode, note, now)
         self.svc.audit.append(
             actor.id if actor else None,
             actor.role if actor else "system",
             "assignment.auto",
             app_id,
-            {"officer_id": chosen["id"], "mode": mode, "complexity": cx["level"]},
+            {
+                "officer_id": chosen["id"],
+                "officer": self.display_name(chosen["id"]),
+                "mode": mode,
+                "complexity": cx["level"],
+            },
         )
         notify(
             self.db,
@@ -177,6 +190,9 @@ class AssignmentService:
             f"A new {cx['level']} case ({app_id}) was assigned to you.",
         )
         self.svc._stage(app_id, None, "assigned", "A KYC officer was assigned.")
+        ag = getattr(self.svc, "agentic", None)
+        if ag is not None:  # a run waiting for capacity can continue at once
+            ag.wake(app_id)
         return {
             "state": "assigned",
             "officer_id": chosen["id"],
@@ -227,7 +243,17 @@ class AssignmentService:
             "ON CONFLICT(application_id) DO UPDATE SET state='pending_assignment', "
             "retry_count=case_assignments.retry_count+1, last_attempt_at=excluded.last_attempt_at, "
             "complexity=excluded.complexity, updated_at=excluded.updated_at",
-            (app["id"], "pending_assignment", cx["level"], self.due_at(app), now, 0, now, mode, now),
+            (
+                app["id"],
+                "pending_assignment",
+                cx["level"],
+                self.due_at(app),
+                now,
+                0,
+                now,
+                mode,
+                now,
+            ),
         )
         if first:
             self._event(
@@ -345,7 +371,9 @@ class AssignmentService:
         reason = (reason or "").strip()
         if not 10 <= len(reason) <= 500:
             raise AppError(422, "Give a reason of 10 to 500 characters.")
-        o = self.db.run("SELECT id, role, is_active, staff_level FROM users WHERE id=?", (officer_id,))
+        o = self.db.run(
+            "SELECT id, role, is_active, staff_level FROM users WHERE id=?", (officer_id,)
+        )
         if not o or o[0]["role"] != "officer" or not o[0]["is_active"]:
             raise AppError(422, "Assign to an active officer account.")
         if o[0]["staff_level"] not in self.policy()["assignable_levels"]:
@@ -364,17 +392,36 @@ class AssignmentService:
             )
             cx = self.complexity(app_id)
             self._record_assigned(
-                app, {"id": officer_id}, cx, "human_review_required", reason, now,
-                kind="override", prev=prev, actor=manager,
+                app,
+                {"id": officer_id},
+                cx,
+                "human_review_required",
+                reason,
+                now,
+                kind="override",
+                prev=prev,
+                actor=manager,
             )
         self.svc.audit.append(
             manager.id,
             manager.role,
             "assignment.override",
             app_id,
-            {"previous_officer_id": prev, "new_officer_id": officer_id, "reason": reason},
+            {
+                "previous_officer_id": prev,
+                "previous_officer": self.display_name(prev),
+                "new_officer_id": officer_id,
+                "new_officer": self.display_name(officer_id),
+                "reason": reason,
+            },
         )
-        notify(self.db, officer_id, app_id, "case_assigned", f"Case {app_id} was assigned to you by a manager.")
+        notify(
+            self.db,
+            officer_id,
+            app_id,
+            "case_assigned",
+            f"Case {app_id} was assigned to you by a manager.",
+        )
         if prev:
             notify(self.db, prev, app_id, "case_reassigned", f"Case {app_id} was reassigned.")
         return {"application_id": app_id, "previous_officer_id": prev, "new_officer_id": officer_id}
@@ -382,8 +429,14 @@ class AssignmentService:
     def record_manual(self, manager, app_id: str, officer_id: str | None, prev: str | None) -> None:
         """The legacy manager assign route also leaves history."""
         self._event(
-            app_id, prev, officer_id, "override", "legacy manual assignment", manager,
-            "human_review_required", None,
+            app_id,
+            prev,
+            officer_id,
+            "override",
+            "legacy manual assignment",
+            manager,
+            "human_review_required",
+            None,
         )
 
     def history(self, app_id: str) -> list[dict]:

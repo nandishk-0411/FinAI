@@ -24,6 +24,7 @@ from finai.agent1.shield import leaks
 from finai.agent3.gate import client_safe
 from finai.agents.reply_assistant import PROMISE
 from finai.ai.modelcall import ask
+from finai.applications import _opaque_id
 
 CREATOR = "agent:communication"
 DOC_LABELS = {
@@ -99,7 +100,7 @@ def notify(db, user_id: str | None, app_id: str | None, kind: str, body: str) ->
         return
     db.run(
         "INSERT INTO notifications(id,user_id,application_id,kind,body,created_at) VALUES(?,?,?,?,?,?)",
-        ("ntf-" + uuid.uuid4().hex[:14], user_id, app_id, kind, body[:300], _now()),
+        (_opaque_id("ntf"), user_id, app_id, kind, body[:300], _now()),
     )
 
 

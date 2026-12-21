@@ -64,10 +64,8 @@ def plan_migrations(db) -> list[dict]:
         lvl = u["staff_level"]
         if lvl not in LEGACY_LEVELS:
             continue
-        if db.run(
-            "SELECT 1 AS x FROM role_migrations WHERE user_id=? AND legacy_role=?", (u["id"], lvl)
-        ):
-            continue
+        if db.run("SELECT 1 AS x FROM role_migrations WHERE user_id=?", (u["id"],)):
+            continue  # one plan row per account; the legacy role stays on it as history
         auto = lvl == FULL_OFFICER_LEVEL
         mid = "rm-" + uuid.uuid4().hex[:12]
         db.run(

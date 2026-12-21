@@ -22,7 +22,6 @@ from finai.ai import PIPELINE_VERSION, roles
 from finai.ai.assignment import AssignmentService
 from finai.ai.replacement import replace_document, versions
 from finai.ai.supervisor import Supervisor
-from finai.applications import AppError
 from finai.gates import GateError, business_pans_of, output_gate
 
 DOC_STATUS = {
@@ -121,7 +120,10 @@ def job_metrics(svc) -> dict:
 
 def supervisor_metrics(svc) -> dict:
     db = svc.db
-    runs = {r["status"]: int(r["n"]) for r in db.run("SELECT status, COUNT(*) AS n FROM supervisor_runs GROUP BY status")}
+    runs = {
+        r["status"]: int(r["n"])
+        for r in db.run("SELECT status, COUNT(*) AS n FROM supervisor_runs GROUP BY status")
+    }
     modes = {
         r["mode"]: int(r["n"])
         for r in db.run(
@@ -162,10 +164,15 @@ def supervisor_metrics(svc) -> dict:
 
 def case_metrics(svc) -> dict:
     db = svc.db
-    by = {r["status"]: int(r["n"]) for r in db.run("SELECT status, COUNT(*) AS n FROM applications GROUP BY status")}
+    by = {
+        r["status"]: int(r["n"])
+        for r in db.run("SELECT status, COUNT(*) AS n FROM applications GROUP BY status")
+    }
     total = sum(by.values())
     completed = by.get("decided", 0)
-    pend = db.run("SELECT COUNT(*) AS n FROM case_assignments WHERE state='pending_assignment'")[0]["n"]
+    pend = db.run("SELECT COUNT(*) AS n FROM case_assignments WHERE state='pending_assignment'")[0][
+        "n"
+    ]
     return {
         "total": total,
         "completed": completed,
@@ -222,7 +229,9 @@ def assignment_metrics(svc) -> dict:
             "actor_role": r["actor_role"],
             "at": r["created_at"],
         }
-        for r in db.run("SELECT * FROM assignment_events ORDER BY created_at DESC, id DESC LIMIT 25")
+        for r in db.run(
+            "SELECT * FROM assignment_events ORDER BY created_at DESC, id DESC LIMIT 25"
+        )
     ]
     return {
         "by_kind": {k: kinds.get(k, 0) for k in ("auto", "override", "pending")} | kinds,
@@ -277,7 +286,9 @@ def worker_metrics(svc) -> dict:
     return {
         "workers": ws,
         "alive": len(alive),
-        "ocr_engines": sorted({w["ocr_engine"] for w in alive if w["ocr_engine"] not in (None, "none")}),
+        "ocr_engines": sorted(
+            {w["ocr_engine"] for w in alive if w["ocr_engine"] not in (None, "none")}
+        ),
         "ai_modes": sorted({w["ai_mode"] for w in alive if w["ai_mode"]}),
         "pipeline_version": PIPELINE_VERSION,
     }
@@ -285,14 +296,25 @@ def worker_metrics(svc) -> dict:
 
 def evaluation_metrics() -> dict:
     """Reuses stored evaluation results if an evaluation run wrote them; otherwise says so."""
-    p = Path(os.environ.get("FINAI_EVAL_RESULTS", "")) if os.environ.get("FINAI_EVAL_RESULTS") else None
+    p = (
+        Path(os.environ.get("FINAI_EVAL_RESULTS", ""))
+        if os.environ.get("FINAI_EVAL_RESULTS")
+        else None
+    )
     for cand in [p, Path("data/eval_results.json"), Path("reports/eval_results.json")]:
         if cand and cand.is_file():
             try:
-                return {"status": "available", "source": cand.name, "results": json.loads(cand.read_text(encoding="utf-8"))}
+                return {
+                    "status": "available",
+                    "source": cand.name,
+                    "results": json.loads(cand.read_text(encoding="utf-8")),
+                }
             except ValueError:
                 return {"status": "unreadable", "source": cand.name}
-    return {"status": "not_run", "note": "No stored evaluation results; run `python -m finai.eval`."}
+    return {
+        "status": "not_run",
+        "note": "No stored evaluation results; run `python -m finai.eval`.",
+    }
 
 
 def decision_review(svc, limit: int = 50) -> list[dict]:
@@ -337,9 +359,12 @@ def doc_status_key(d: dict, job: dict | None, app_status: str, requested: bool) 
         return "officer_review"
     if job and job["stage"] in ("investigation", "case_preparation") and job["status"] == "running":
         return "investigation"
-    return {"saved": "received", "queued": "queued", "reading": "reading", "checking": "checking"}.get(
-        d["stage"], "received"
-    )
+    return {
+        "saved": "received",
+        "queued": "queued",
+        "reading": "reading",
+        "checking": "checking",
+    }.get(d["stage"], "received")
 
 
 def case_stage(keys: list[str], decided: bool) -> dict:
@@ -415,7 +440,12 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
             "assigned_officer": {"display_name": name} if name else None,
             "timeline": sup.timeline(app_id, internal=False),
             "document_versions": [
-                {"logical_id": v["logical_id"], "document_id": v["document_id"], "version": v["version"], "status": v["status"]}
+                {
+                    "logical_id": v["logical_id"],
+                    "document_id": v["document_id"],
+                    "version": v["version"],
+                    "status": v["status"],
+                }
                 for v in versions(svc, app_id)
             ],
         }
@@ -424,19 +454,47 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
             ca = svc.db.run("SELECT * FROM case_assignments WHERE application_id=?", (app_id,))
             out["supervisor"] = {
                 "run": run
-                and {k: run[k] for k in ("status", "iteration", "max_iterations", "retries_used", "retry_budget",
-                                         "stop_reason", "started_at", "updated_at", "completed_at")},  # fmt: skip
-                "actions": sup.timeline(app_id, internal=True),
+                and {
+                    k: run[k]
+                    for k in (
+                        "status",
+                        "iteration",
+                        "max_iterations",
+                        "retries_used",
+                        "retry_budget",
+                        "stop_reason",
+                        "started_at",
+                        "updated_at",
+                        "completed_at",
+                    )
+                },  # fmt: skip
+                # opaque row ids are left out: random hex can look like a phone/Aadhaar number to the gate
+                "actions": [
+                    {k: v for k, v in x.items() if k != "id"}
+                    for x in sup.timeline(app_id, internal=True)
+                ],
                 "rejected_proposals": sup.rejected(app_id),
             }
             out["assignment"] = {
-                "state": (ca[0]["state"] if ca else ("assigned" if a["assigned_officer_id"] else "unassigned")),
-                "officer_id": a["assigned_officer_id"],
+                "state": (
+                    ca[0]["state"]
+                    if ca
+                    else ("assigned" if a["assigned_officer_id"] else "unassigned")
+                ),
+                "officer": {"display_name": name} if name else None,
                 "complexity": ca[0]["complexity"] if ca else None,
                 "due_at": ca[0]["due_at"] if ca else None,
                 "mode": ca[0]["mode"] if ca else None,
                 "history": [
-                    {k: h[k] for k in ("kind", "previous_officer_id", "new_officer_id", "mode", "reason", "actor_role", "created_at")}
+                    {
+                        "kind": h["kind"],
+                        "previous_officer": asg.display_name(h["previous_officer_id"]),
+                        "new_officer": asg.display_name(h["new_officer_id"]),
+                        "mode": h["mode"],
+                        "reason": h["reason"],
+                        "actor_role": h["actor_role"],
+                        "created_at": h["created_at"],
+                    }
                     for h in asg.history(app_id)
                 ],
             }
@@ -448,11 +506,15 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
                     (app_id,),
                 )
             ]
-            out["jobs"] = svc.ai_queue.for_application(app_id)
+            out["jobs"] = [
+                {k: v for k, v in j.items() if k != "id"}
+                for j in svc.ai_queue.for_application(app_id)
+            ]
             out["recommendation_overrides"] = [
                 {k: r[k] for k in ("agent", "override_value", "reason", "created_at")}
                 for r in svc.db.run(
-                    "SELECT * FROM recommendation_overrides WHERE application_id=? ORDER BY created_at", (app_id,)
+                    "SELECT * FROM recommendation_overrides WHERE application_id=? ORDER BY created_at",
+                    (app_id,),
                 )
             ]
         return safe(out)
@@ -460,7 +522,9 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
     @app.post("/api/applications/{app_id}/documents/{doc_id}/replace")
     def replace(app_id: str, doc_id: str, file: Annotated[UploadFile, File()], u=owner):
         data = file.file.read(svc.cfg.direct_upload_max + 1)
-        return safe(replace_document(svc, u, app_id, doc_id, file.filename or "", file.content_type, data))
+        return safe(
+            replace_document(svc, u, app_id, doc_id, file.filename or "", file.content_type, data)
+        )
 
     @app.post("/api/applications/{app_id}/supervisor/run")
     def run_supervisor(app_id: str, u=Depends(who)):
@@ -499,7 +563,10 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
             "SELECT * FROM applications WHERE assigned_officer_id=? AND status<>'decided' ORDER BY created_at",
             (u.id,),
         )
-        return safe({"cases": [svc.public(dict(r), internal=True) for r in rows]})
+        cases = [svc.public(dict(r), internal=True) for r in rows]
+        for c in cases:
+            c.pop("assigned_officer_id", None)  # it is always the caller; hex ids trip the gate
+        return safe({"cases": cases})
 
     @app.get("/api/officer/availability")
     def my_availability(u=officer):
@@ -509,7 +576,13 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
     def set_my_availability(b: SelfAvailabilityIn, u=officer):
         gated_staff(u)
         asg.upsert_profile(u.id, b.availability)
-        audit.append(u.id, u.role, "officer.availability", u.id, {"availability": b.availability, "self": True})
+        audit.append(
+            u.id,
+            u.role,
+            "officer.availability",
+            u.id,
+            {"availability": b.availability, "self": True},
+        )
         asg.retry_pending()
         return asg.profile(u.id)
 
@@ -538,7 +611,9 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
         if status:
             sql += " WHERE status=?"
             args = (status,)
-        rows = svc.db.run(sql + " ORDER BY updated_at DESC LIMIT ?", (*args, min(max(limit, 1), 500)))
+        rows = svc.db.run(
+            sql + " ORDER BY updated_at DESC LIMIT ?", (*args, min(max(limit, 1), 500))
+        )
         return {"metrics": job_metrics(svc), "jobs": [dict(r) for r in rows]}
 
     @app.get("/api/manager/ops/supervisor/runs")
@@ -549,7 +624,9 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
         if status:
             sql += " WHERE status=?"
             args = (status,)
-        rows = svc.db.run(sql + " ORDER BY updated_at DESC LIMIT ?", (*args, min(max(limit, 1), 500)))
+        rows = svc.db.run(
+            sql + " ORDER BY updated_at DESC LIMIT ?", (*args, min(max(limit, 1), 500))
+        )
         return {"metrics": supervisor_metrics(svc), "runs": [dict(r) for r in rows]}
 
     @app.get("/api/manager/ops/supervisor/runs/{app_id}")
@@ -557,11 +634,18 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
         run = sup.run_row(app_id)
         if run is None:
             raise HTTPException(404, "No supervisor run for that application.")
-        return {"run": run, "actions": sup.timeline(app_id, internal=True), "rejected_proposals": sup.rejected(app_id)}
+        return {
+            "run": run,
+            "actions": sup.timeline(app_id, internal=True),
+            "rejected_proposals": sup.rejected(app_id),
+        }
 
     @app.post("/api/manager/ops/supervisor/tick")
     def ops_tick(u=manager):
-        return {"runs_with_actions": sup.tick_due(), "pending_assignments_assigned": asg.retry_pending()}
+        return {
+            "runs_with_actions": sup.tick_due(),
+            "pending_assignments_assigned": asg.retry_pending(),
+        }
 
     @app.get("/api/manager/ops/officers")
     def ops_officers(u=manager):
@@ -591,7 +675,16 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
         svc.db.run(
             "INSERT INTO recommendation_overrides(id,application_id,agent,prior_json,override_value,reason,"
             "actor_user_id,created_at) VALUES(?,?,?,?,?,?,?,?)",
-            (oid, app_id, b.agent, json.dumps(prior, default=str)[:4000], b.value.strip(), b.reason.strip(), u.id, _now().isoformat()),
+            (
+                oid,
+                app_id,
+                b.agent,
+                json.dumps(prior, default=str)[:4000],
+                b.value.strip(),
+                b.reason.strip(),
+                u.id,
+                _now().isoformat(),
+            ),
         )
         audit.append(u.id, u.role, "recommendation.override", app_id,
                      {"agent": b.agent, "reason": b.reason.strip(), "prior": prior})  # fmt: skip
@@ -645,11 +738,22 @@ def _prior_recommendation(svc, sup: Supervisor, app_id: str, agent: str) -> dict
     if agent == "supervisor":
         t = [a for a in sup.timeline(app_id, internal=True) if a["status"] == "succeeded"]
         last = t[-1] if t else None
-        return {"action": last["action"], "mode": last["mode"], "explanation": last["explanation"]} if last else {}
+        return (
+            {"action": last["action"], "mode": last["mode"], "explanation": last["explanation"]}
+            if last
+            else {}
+        )
     if agent == "investigator":
         r = svc.db.run("SELECT outcome_json FROM ai_case_results WHERE application_id=?", (app_id,))
-        rep = (json.loads(r[0]["outcome_json"]).get("report") or {}) if r and r[0]["outcome_json"] else {}
-        return {"recommended_next_action": rep.get("recommended_next_action"), "summary": str(rep.get("summary", ""))[:300]}
+        rep = (
+            (json.loads(r[0]["outcome_json"]).get("report") or {})
+            if r and r[0]["outcome_json"]
+            else {}
+        )
+        return {
+            "recommended_next_action": rep.get("recommended_next_action"),
+            "summary": str(rep.get("summary", ""))[:300],
+        }
     run = svc.run_row(app_id) or {}
     cp = run.get("case_partner") or {}
     return {"keys": sorted(cp)[:10], "officer_questions": (cp.get("officer_questions") or [])[:5]}

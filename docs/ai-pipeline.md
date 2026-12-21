@@ -113,3 +113,7 @@ Free local model: install Ollama, `ollama pull qwen2.5:7b`, set `FINAI_LLM_PROVI
 - Signature/photo/QR/barcode detection is not implemented: only text ever goes to a model, and `redact_image_regions` can black out boxes you supply. A missing-signature check reports "not verified" from text only.
 - Aadhaar numbers are masked to the last four digits at read time and never stored whole; the Aadhaar workflow needs qualified legal review before real ingestion.
 - Postgres claim uses `FOR UPDATE SKIP LOCKED`; exercised by SQLite tests here and by the Postgres test where `pgserver` runs (see results).
+
+## Agentic orchestration
+
+The supervisor, automatic officer assignment, the Communication agent and document replacement are described in `docs/agentic-architecture.md` (endpoints: `docs/api-agentic-backend.md`).
