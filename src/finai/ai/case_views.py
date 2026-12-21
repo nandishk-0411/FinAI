@@ -187,6 +187,8 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
                 "verification": VERIFICATION_NOTE,
                 "reading": {
                     "status": ex.get("status"),
+                    # explicit, never null: "not_read" until an extraction exists, else the status
+                    "state": ex.get("status") or "not_read",
                     "pages": ex.get("read", {}).get("pages", []),
                     "reasons": ex.get("read", {}).get("reasons", []),
                     "warnings": ex.get("read", {}).get("warnings", []),
@@ -264,7 +266,12 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
         "customer_communication": [m for m in chats if not m["is_draft"]],
         "customer_drafts": [m for m in chats if m["is_draft"]],
         "decision": last
-        and {"outcome": last["decision"], "at": last["recorded_at"], "by": last["officer"]},
+        and {
+            "outcome": last["decision"],
+            "at": last["recorded_at"],
+            "by": last["officer"],
+            "reason": cf.masked(last["reason"]),  # officer-visible only; never in owner views
+        },
         "corrections": [
             {k: c[k] for k in ("field_name", "corrected_value", "reason", "created_at")}
             for c in facts["corrections"]
