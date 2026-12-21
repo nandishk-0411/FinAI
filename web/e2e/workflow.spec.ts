@@ -218,7 +218,8 @@ test.describe.serial("persistent KYCBOT workflow", () => {
       for (const [role, label] of [["owner", "Business Owner"], ["officer", "Officer"], ["manager", "Manager"]]) {
         await page.getByRole("button", { name: `${label} portal sign in` }).click();
         await expect(page).toHaveURL(new RegExp(`#/signin/${role}`));
-        await page.goto("/");
+        await page.goBack(); // in-app navigation: no reload, so no extra session probe against the per-IP cap
+        await expect(nav).toBeVisible();
       }
       await ctx.close();
     });
