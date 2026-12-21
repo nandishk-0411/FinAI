@@ -34,9 +34,12 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "B"]
 
 [tool.pytest.ini_options]
-markers = ["real_ocr: runs real Docling/OCR engines (skipped when they are not installed)", "mocked: uses fake engines or stub readers (no real OCR)"]
+markers = [
+  "real_ocr: runs real Docling/OCR engines (skipped when they are not installed)",
+  "mocked: uses fake engines or stub readers (no real OCR)",
+  "mocked_model: uses a scripted fake model transport (not a real model)",
+]
 testpaths = ["tests"]
-markers = ["mocked_model: uses a scripted fake model transport (not a real model)"]
 pythonpath = ["."]  # lets tests import `tests.api.apihelp` when run via the `pytest` script (CI)
 
 [tool.ruff.lint.per-file-ignores]
