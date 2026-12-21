@@ -596,6 +596,31 @@ class ApplicationService:
                     )
             raise
 
+    def refresh_smart_check(self, app_id: str) -> bool:
+        """Recompute the legacy Smart Checker verdict from the CURRENT (non-superseded) documents.
+
+        The officer decision gate reads `agent_runs.smart`. After an owner replaces a document that
+        verdict would be stale (a fixed HARD_FAIL still blocking, or a new fault not yet blocking),
+        so the supervisor calls this once the case-level results are current. Only applications that
+        already have a stored verdict are touched; no stage, status or notification changes. Returns
+        True when the verdict was recomputed."""
+        run = self.run_row(app_id)
+        app = self.row(app_id)
+        if not run or not run.get("smart") or app["status"] == "decided":
+            return False
+        docs = self.documents(app_id)
+        if not docs:
+            return False
+        try:
+            files = {d["original_filename"]: self.file_bytes(self.doc_row(d["id"])) for d in docs}
+            reader = read_files(files, presidio=self.cfg.presidio, ocr=self.ocr).model_dump()
+        except (StorageError, ShieldError, ReaderError):
+            return False  # keep the previous verdict; the next run tries again
+        overrides = run.get("overrides", [])
+        smart = self._smart(reader, app, overrides)
+        self._save_run(app_id, reader=reader, smart=smart, overrides=overrides)
+        return True
+
     def _analyze(self, actor: User, app: dict, docs: list[dict]) -> dict:
         app_id = app["id"]
         files = {}

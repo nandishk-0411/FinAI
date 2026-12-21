@@ -785,6 +785,10 @@ class Supervisor:
         s = ctx["state"]
         if not s["ai"]["has_briefing"]:
             return ToolResult("blocked", {"reason": "no_briefing"})
+        try:  # the legacy decision gate must reflect the documents as they are now
+            self.svc.refresh_smart_check(ctx["app_id"])
+        except Exception:  # noqa: BLE001 - never block report preparation
+            pass
         hook = "not_installed"
         try:  # the report module (built separately) may provide `refresh_case_report(svc, app_id)`
             from finai.ai import report as _r
