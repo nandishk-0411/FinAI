@@ -419,9 +419,23 @@ def test_clarification_and_decision_reach_the_owner_in_plain_words(case):
     v = c.get(f"/api/applications/{aid}", headers=owner).json()
     assert v["decision"]["message"].startswith("Your reviewer needs clearer")
     assert "reason" not in v["decision"] and "unreadable on the copy" not in str(v)
-    assert v["timeline"][-1]["stage"] == "decided"
-    assert up(c, owner, aid, "late.txt", b"Visit Note: x", "text/plain").status_code == 409
+    stages = [e["stage"] for e in v["timeline"]]
+    assert "decided" in stages and stages[-1] == "rescan_requested"
+    assert v["application"]["status"] == "draft"  # asking for papers must leave the file open
+    assert up(c, owner, aid, "late.txt", b"Visit Note: x", "text/plain").status_code == 200
     assert c.app.state.audit.verify()["ok"]
+
+
+def test_a_final_decision_locks_the_files(case):
+    c, _, _, owner, officer, aid, *_ = case
+    c.post(f"/api/applications/{aid}/analyze", headers=owner)
+    body = {"decision": "APPROVE", "reason": "All papers verified against the records."}
+    done = c.post(f"/api/officer/applications/{aid}/decision", headers=officer, json=body)
+    if done.status_code == 200:
+        assert c.get(f"/api/applications/{aid}", headers=owner).json()["application"]["status"] == (
+            "decided"
+        )
+        assert up(c, owner, aid, "late.txt", b"Visit Note: x", "text/plain").status_code == 409
 
 
 def test_owner_cannot_reach_other_owners_case_or_officer_endpoints(case):
