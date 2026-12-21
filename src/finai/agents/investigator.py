@@ -6,7 +6,13 @@ would settle it. It cannot change a check result or approve anything; its output
 from pydantic import BaseModel, TypeAdapter, ValidationError, field_validator
 
 from finai.agent3.gate import APPROVAL
-from finai.agents.decision import DecisionClient, DecisionError, Flag, SampleDecisionClient
+from finai.agents.decision import (
+    DecisionClient,
+    DecisionError,
+    Flag,
+    SampleDecisionClient,
+    task_backend,
+)
 
 _FLAGS = TypeAdapter(list[Flag])
 
@@ -65,7 +71,7 @@ def investigate(facts: dict, decider: DecisionClient) -> dict:
         else:
             issues.append(i.model_dump())
     return {
-        "decider": f"{decider.name}{' (' + note + ')' if note else ''}",
+        "decider": f"{task_backend(decider, 'investigate')}{' (' + note + ')' if note else ''}",
         "flags": [f.model_dump() for f in flags],
         "issues": issues,
         "rejected": rejected,

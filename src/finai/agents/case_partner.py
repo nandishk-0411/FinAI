@@ -7,7 +7,12 @@ from pydantic import BaseModel, ValidationError
 
 from finai.agent3.gate import client_safe
 from finai.agent3.llm import GENERIC_ITEM
-from finai.agents.decision import DecisionClient, DecisionError, SampleDecisionClient
+from finai.agents.decision import (
+    DecisionClient,
+    DecisionError,
+    SampleDecisionClient,
+    task_backend,
+)
 
 GENERIC_QS = [
     "What changed in the business since we last spoke?",
@@ -36,6 +41,7 @@ def partner(base: dict, investigator: dict, memory: list[dict], decider: Decisio
         out = PartnerOut.model_validate(raw)
     except ValidationError:
         out = PartnerOut.model_validate(SampleDecisionClient().complete("partner", facts))
+        note = "fallback: invalid model output"
     qs = [q for q in out.officer_questions if q.strip()][:5]
     for g in GENERIC_QS:
         if len(qs) >= 3:
@@ -46,6 +52,6 @@ def partner(base: dict, investigator: dict, memory: list[dict], decider: Decisio
         **out.model_dump(),
         "officer_questions": qs,
         "owner_checklist": list(dict.fromkeys(checklist)),
-        "decider": f"{decider.name}{' (' + note + ')' if note else ''}",
+        "decider": f"{task_backend(decider, 'partner')}{' (' + note + ')' if note else ''}",
         "memory_chunks_used": len(memory),
     }

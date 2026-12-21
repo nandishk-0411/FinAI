@@ -412,3 +412,92 @@ def test_snippet_forecast_safety_and_ai_mode(c):
         c.put("/api/manager/system", headers=m, json={"ai_mode": "sample"}).json()["ai_mode"]
         == "sample"
     )
+
+
+def test_mcp_case_tools_and_traces_obey_branch_assignment(c):
+    manager = login(c, "manager@kycbot.test")
+    officer = login(c, "officer@kycbot.test")
+    app_id = "APP-SEED07"
+    assert c.get(f"/api/applications/{app_id}", headers=officer).status_code == 200
+    assert c.get("/api/officer/mcp/traces", headers=officer).status_code == 200
+    moved = c.post(
+        f"/api/manager/applications/{app_id}/assign",
+        headers=manager,
+        json={"branch": "Independent QA branch"},
+    )
+    assert moved.status_code == 200
+    assert c.get(f"/api/applications/{app_id}", headers=officer).status_code == 404
+    for tool in (
+        "get_application_context",
+        "get_investigator_report",
+        "get_smart_check_results",
+        "search_case_memory",
+    ):
+        args = {"application_id": app_id}
+        if tool == "search_case_memory":
+            args["query"] = "invoice"
+        response = c.post(
+            "/api/officer/mcp/invoke", headers=officer, json={"tool": tool, "args": args}
+        )
+        assert response.status_code == 404, response.text
+    denied = c.post(
+        "/api/officer/mcp/invoke",
+        headers=officer,
+        json={
+            "tool": "request_officer_decision",
+            "args": {
+                "packet_id": app_id,
+                "decision": "REQUEST_RESCAN",
+                "reason": "Please upload a clearer image.",
+            },
+        },
+    )
+    assert denied.status_code == 404
+    denied_traces = c.get(
+        "/api/officer/mcp/traces", headers=officer, params={"application_id": app_id}
+    )
+    assert denied_traces.status_code == 404
+    visible = c.get("/api/officer/mcp/traces", headers=officer)
+    assert visible.status_code == 200
+    assert all(t["application_id"] != app_id for t in visible.json())
+
+
+def test_portal_reader_uses_configured_ocr_and_flags_unreadable_pages():
+    from finai.agent1.ocr_reader import OcrPage
+
+    class TestOCR:
+        def read(self, path):
+            assert path.read_bytes() == PNG
+            return [OcrPage(["Qty: 2", "Rate: 30", "Total: 60"], confidence=0.95)]
+
+    r = read_files({"invoice.png": PNG}, ocr=TestOCR())
+    assert r.documents[0].fields[2].value == "60"
+    assert any(
+        k.kind == "invoice_math" and k.status == "PASS"
+        for k in run_smart_checks(r, date(2026, 12, 15)).checks
+    )
+
+    class BlurryOCR:
+        def read(self, path):
+            return [OcrPage(["Total: 60"], confidence=0.4)]
+
+    r = read_files({"blurry.png": PNG}, ocr=BlurryOCR())
+    assert r.documents[0].skipped_reason and not r.documents[0].fields
+    assert any(
+        k.kind == "unreadable" and k.status == "SOFT_FLAG"
+        for k in run_smart_checks(r, date(2026, 12, 15)).checks
+    )
+
+
+def test_opaque_ids_do_not_trigger_pii_filter(monkeypatch):
+    from uuid import UUID
+
+    from finai import applications
+    from finai.gates import output_gate
+
+    monkeypatch.setattr(
+        applications.uuid, "uuid4", lambda: UUID("12345678-9012-3456-7890-123456789012")
+    )
+    for prefix in ("msg", "doc"):
+        ident = applications._opaque_id(prefix)
+        assert output_gate({"id": ident})["id"] == ident

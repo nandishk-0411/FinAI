@@ -12,6 +12,7 @@ import uuid
 from datetime import UTC, date, datetime
 
 from finai import uploads
+from finai.agent1.ocr_reader import OcrBackend
 from finai.agent1.reader import CANNOT_READ, ReaderError, ReaderResult, read_files
 from finai.agent1.shield import ShieldError, leaks
 from finai.agent3.gate import client_safe
@@ -41,6 +42,13 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _opaque_id(prefix: str) -> str:
+    """Keep random IDs from looking like phone/Aadhaar numbers to the PII gate."""
+    value = uuid.uuid4().hex
+    # A non-numeric separator every six characters prevents a 10-digit run.
+    return f"{prefix}-{value[:6]}x{value[6:12]}x{value[12:18]}"
+
+
 def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "business"
 
@@ -63,9 +71,12 @@ class ApplicationService:
         memory: CaseMemory,
         decider: DecisionClient,
         eval_date: date | None = None,
+        *,
+        ocr: OcrBackend | None = None,
     ):
         self.cfg, self.db, self.storage, self.audit = cfg, db, storage, audit
         self.memory, self.live_decider = memory, decider
+        self.ocr = ocr
         from finai.agents.decision import SampleDecisionClient
 
         self.sample_decider = SampleDecisionClient()
@@ -272,7 +283,7 @@ class ApplicationService:
             name, mime = uploads.validate(filename, content_type, data, self.cfg.direct_upload_max)
         except uploads.UploadError as e:
             raise AppError(e.status, e.message) from None
-        doc = self._store(owner.id, app_id, uuid.uuid4().hex[:12], name, mime, data)
+        doc = self._store(owner.id, app_id, _opaque_id("doc"), name, mime, data)
         self._touch(app_id)
         self.audit.append(
             owner.id,
@@ -295,7 +306,7 @@ class ApplicationService:
             )
         except uploads.UploadError as e:
             raise AppError(e.status, e.message) from None
-        doc_id = uuid.uuid4().hex[:12]
+        doc_id = _opaque_id("doc")
         fn = getattr(self.storage, "signed_upload", lambda *_: None)
         try:
             url = fn(owner.id, app_id, f"{doc_id}_{name}")
@@ -318,7 +329,10 @@ class ApplicationService:
 
     def complete_signed(self, owner: User, app_id: str, doc_id: str, filename: str) -> dict:
         r = self.get_for(owner, app_id)
-        if r["owner_user_id"] != owner.id or not re.fullmatch(r"[0-9a-f]{12}", doc_id or ""):
+        valid_id = re.fullmatch(
+            r"(?:[0-9a-f]{12}|doc-[0-9a-f]{6}x[0-9a-f]{6}x[0-9a-f]{6})", doc_id or ""
+        )
+        if r["owner_user_id"] != owner.id or not valid_id:
             raise AppError(403, "Not allowed.")
         if self.db.run("SELECT 1 AS x FROM documents WHERE id=?", (doc_id,)):
             raise AppError(409, "Already registered.")
@@ -478,7 +492,7 @@ class ApplicationService:
             row = self.doc_row(d["id"])
             files[f"{d['original_filename']}"] = self.file_bytes(row)
         try:
-            reader = read_files(files, presidio=self.cfg.presidio).model_dump()
+            reader = read_files(files, presidio=self.cfg.presidio, ocr=self.ocr).model_dump()
         except (ShieldError, ReaderError):
             raise AppError(422, "A document was withheld by the privacy shield.") from None
         old = self.run_row(app_id) or {}
@@ -524,7 +538,7 @@ class ApplicationService:
         d = next((x for x in self.documents(app_id) if x["original_filename"] == source_file), None)
         if d is None or not 1 <= line <= 100000:
             raise AppError(404, "No such source line.")
-        text, why = _text_of(source_file, self.file_bytes(self.doc_row(d["id"])))
+        text, why = _text_of(source_file, self.file_bytes(self.doc_row(d["id"])), self.ocr)
         if text is None:
             raise AppError(422, why or "Cannot show this file.")
         lines = mask(text, strict=False).text.splitlines()
@@ -644,7 +658,7 @@ class ApplicationService:
         escalated=False,
         cites=None,
     ) -> dict:
-        mid = uuid.uuid4().hex[:12]
+        mid = _opaque_id("msg")
         self.db.run(
             "INSERT INTO chat_messages(id,application_id,audience,sender_role,sender_user_id,body,"
             "is_draft,escalated_to_officer,citations_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",

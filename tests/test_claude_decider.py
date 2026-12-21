@@ -84,3 +84,14 @@ def test_backend_selection(monkeypatch):
     assert make_decider(Settings.from_env()).name == "sample"
     with pytest.raises(DecisionError):
         ClaudeDecisionClient("")
+
+
+def test_claude_does_not_label_non_live_tasks_as_claude():
+    from finai.agents.case_partner import partner
+    from finai.agents.decision import task_backend
+
+    c = client(lambda r: httpx.Response(500))
+    assert task_backend(c, "investigate") == "sample"
+    assert task_backend(c, "reply") == "claude"
+    out = partner({"checks": [], "memory": []}, {"issues": []}, [], c)
+    assert out["decider"] == "sample"
