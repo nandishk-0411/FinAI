@@ -38,12 +38,12 @@ from finai.api.store import (
 )
 from finai.api.views import client_view, officer_summary, officer_view
 from finai.auth import AuthError, AuthService, Mailer, SqliteUserRepository, User, make_mailer
-from finai.auth.security import Throttle
 from finai.config import DEMO_BANNER, Settings
 from finai.db import Database, make_database
 from finai.forecast import TurnoverForecaster, forecast_packet, get_forecaster, series_name
 from finai.gates import GateError, business_pans_of, output_gate
 from finai.pipeline import run_pipeline
+from finai.ratelimit import LIMITS, SharedLimiter
 from finai.storage import DocumentStorage, StorageError, make_storage, safe_filename
 
 ALLOWED = {".pdf", ".png", ".jpg", ".jpeg", ".txt", ".json"}
@@ -168,7 +168,8 @@ def create_app(
     def _auth_error(_, e: AuthError):
         from fastapi.responses import JSONResponse
 
-        return JSONResponse({"detail": e.message}, status_code=e.status)
+        headers = {"Retry-After": str(e.retry_after)} if e.retry_after else None
+        return JSONResponse({"detail": e.message}, status_code=e.status, headers=headers)
 
     COOKIE = "kycbot_rt"
 
@@ -217,6 +218,51 @@ def create_app(
             if user.role != r:
                 raise HTTPException(403, f"{r} role required.")
             return user
+
+        return dep
+
+    limiter = SharedLimiter(db, cfg.jwt_secret)  # counters shared by every instance (ratelimit.py)
+
+    def client_ip(request: Request) -> str:
+        """Real client address. Behind Vercel the socket peer is a proxy, so every visitor would
+        share one bucket; Vercel sets x-vercel-forwarded-for itself and overwrites any client value.
+        Nowhere else is a forwarding header trusted, because anyone could send it."""
+        if os.environ.get("VERCEL"):
+            fwd = request.headers.get("x-vercel-forwarded-for", "").split(",")[0].strip()
+            if fwd:
+                return fwd
+        return request.client.host if request.client else "unknown"
+
+    def enforce(bucket: str, ident: str) -> None:
+        v = limiter.hit(bucket, ident, *LIMITS[bucket])
+        if not v.allowed:
+            raise AuthError(
+                429,
+                "Too many requests. Slow down and try again shortly.",
+                retry_after=v.retry_after,
+            )
+
+    def per_ip(request: Request) -> None:  # sign-up, sign-in, OTP, Google: per client address
+        ip = client_ip(request)
+        enforce("ceiling", ip)
+        enforce("signin", ip)
+
+    def refresh_limit(request: Request) -> None:
+        """Own budgets: page loads and refreshes never starve sign-in. The address budget is the
+        real cap; the per-cookie budget only keeps one session fair, so inventing cookies buys
+        nothing."""
+        ip = client_ip(request)
+        enforce("ceiling", ip)
+        enforce("refresh_ip", ip)
+        raw = request.cookies.get(COOKIE)
+        if raw:
+            enforce("refresh_session", raw)
+
+    def user_limit(bucket: str):
+        """For signed-in users: a budget per account, whatever address they come from."""
+
+        def dep(user: User = Depends(who)) -> None:
+            enforce(bucket, user.id)
 
         return dep
 
@@ -272,7 +318,15 @@ def create_app(
     tools = KycbotTools(packets, apps=svc, traces=traces)
     svc.gateway = McpGateway(tools)
     pd.register(
-        app, who=who, role=role, svc=svc, auth=auth, audit=audit, traces=traces, tools=tools
+        app,
+        who=who,
+        role=role,
+        svc=svc,
+        auth=auth,
+        audit=audit,
+        traces=traces,
+        tools=tools,
+        user_limit=user_limit,
     )
     app.state.svc, app.state.audit, app.state.auth = svc, audit, auth
     if cfg.seed_demo and not cfg.google_only:
@@ -317,31 +371,6 @@ def create_app(
     def auth_config():
         return {**auth.config(), "banner": DEMO_BANNER}
 
-    ip_hits = Throttle(30, 60)  # sign-in, sign-up, OTP, Google
-    probe_hits = Throttle(120, 60)  # session probes only (shared offices)
-
-    def client_ip(request: Request) -> str:
-        """Real client address. Behind Vercel the socket peer is a proxy, so every visitor would
-        share one bucket; Vercel sets x-vercel-forwarded-for itself and overwrites any client value.
-        Nowhere else is a forwarding header trusted, because anyone could send it."""
-        if os.environ.get("VERCEL"):
-            fwd = request.headers.get("x-vercel-forwarded-for", "").split(",")[0].strip()
-            if fwd:
-                return fwd
-        return request.client.host if request.client else "unknown"
-
-    def cap(hits: Throttle, request: Request) -> None:
-        key = client_ip(request)
-        if hits.blocked(key):
-            raise AuthError(429, "Too many requests. Slow down and try again shortly.")
-        hits.hit(key)
-
-    def per_ip(request: Request) -> None:  # blunt cap per client
-        cap(ip_hits, request)
-
-    def per_ip_probe(request: Request) -> None:  # own budget: page loads never starve sign-in
-        cap(probe_hits, request)
-
     from finai.auth.google import register_google
 
     register_google(app, cfg, db, auth, finish, per_ip, csrf)
@@ -374,7 +403,7 @@ def create_app(
     def verify_otp(b: VerifyIn, request: Request, response: Response):
         return finish(auth.verify(b.challenge, b.code), request, response)
 
-    @app.post("/api/auth/refresh", dependencies=[Depends(per_ip_probe), Depends(csrf)])
+    @app.post("/api/auth/refresh", dependencies=[Depends(refresh_limit), Depends(csrf)])
     def refresh(request: Request, response: Response):
         try:
             return finish(auth.refresh(request.cookies.get(COOKIE)), request, response)

@@ -79,8 +79,20 @@ class SettingsIn(BaseModel):
 
 
 def register(
-    app: FastAPI, *, who, role, svc: ApplicationService, auth, audit, traces, tools
+    app: FastAPI,
+    *,
+    who,
+    role,
+    svc: ApplicationService,
+    auth,
+    audit,
+    traces,
+    tools,
+    user_limit=lambda bucket: lambda: None,
 ) -> None:
+    write_cap = [Depends(user_limit("user_write"))]  # per signed-in user, not per address
+    originals_cap = [Depends(user_limit("user_originals"))]
+
     @app.exception_handler(AppError)
     def _app_err(_, e: AppError):
         return JSONResponse({"detail": e.message}, status_code=e.status)
@@ -133,16 +145,16 @@ def register(
             }
         )
 
-    @app.post("/api/applications/{app_id}/documents")
+    @app.post("/api/applications/{app_id}/documents", dependencies=write_cap)
     def upload_doc(app_id: str, file: Annotated[UploadFile, File()], u: User = owner_only):
         data = file.file.read(svc.cfg.direct_upload_max + 1)
         return svc.upload(u, app_id, file.filename or "", file.content_type, data)
 
-    @app.post("/api/applications/{app_id}/documents/upload-url")
+    @app.post("/api/applications/{app_id}/documents/upload-url", dependencies=write_cap)
     def upload_url(app_id: str, b: SignedIn, u: User = owner_only):
         return svc.signed_upload(u, app_id, b.filename, b.content_type, b.size_bytes)
 
-    @app.post("/api/applications/{app_id}/documents/complete")
+    @app.post("/api/applications/{app_id}/documents/complete", dependencies=write_cap)
     def upload_complete(app_id: str, b: CompleteIn, u: User = owner_only):
         return svc.complete_signed(u, app_id, b.doc_id, b.filename)
 
@@ -156,7 +168,7 @@ def register(
         svc.delete_document(u, doc_id)
         return {"deleted": True}
 
-    @app.post("/api/applications/{app_id}/analyze")
+    @app.post("/api/applications/{app_id}/analyze", dependencies=write_cap)
     def analyze(app_id: str, u: User = Depends(who)):
         if u.role == "manager":
             raise HTTPException(403, "Managers do not review applications.")
@@ -171,7 +183,7 @@ def register(
         )
 
     # ---- chat ---------------------------------------------------------------------------
-    @app.post("/api/applications/{app_id}/chat")
+    @app.post("/api/applications/{app_id}/chat", dependencies=write_cap)
     def chat(app_id: str, b: ChatIn, u: User = Depends(who)):
         return safe(svc.chat(u, app_id, b.message, b.escalate))
 
@@ -296,12 +308,14 @@ def register(
             },
         )
 
-    @app.get("/api/officer/applications/{app_id}/documents/{doc_id}/content")
+    @app.get(
+        "/api/officer/applications/{app_id}/documents/{doc_id}/content", dependencies=originals_cap
+    )
     def doc_content(app_id: str, doc_id: str, download: bool = False, u: User = any_officer):
         """Authorised, audited stream of a synthetic original (ADR-0020). Never AI/MCP-reachable."""
         return stream_document(app_id, doc_id, download, u)
 
-    @app.get("/api/applications/{app_id}/documents/{doc_id}/content")
+    @app.get("/api/applications/{app_id}/documents/{doc_id}/content", dependencies=originals_cap)
     def owner_doc_content(app_id: str, doc_id: str, download: bool = False, u: User = owner_only):
         """An owner opens their own upload; get_for 404s for anyone else's application."""
         return stream_document(app_id, doc_id, download, u)
