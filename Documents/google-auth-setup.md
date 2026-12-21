@@ -1,0 +1,10 @@
+# Google-only authentication rollout
+
+Use the persistent-workflow branch and configure the same-origin application and Supabase Google provider. Do not promote preview to production until OAuth, authorization, database persistence, document access, and refresh are verified.
+
+1. Google Auth Platform: create a Web application OAuth client with authorized origin https://finai-peach.vercel.app and redirect https://xzkbwcqskmdhwsskehnp.supabase.co/auth/v1/callback.
+2. Supabase Authentication providers: enable Google and enter the Client ID and Client Secret. Restrict redirect URL to https://finai-peach.vercel.app/api/auth/google/callback and set Site URL to https://finai-peach.vercel.app. Use a separate test project or authorized preview origin for testing.
+3. Vercel: set SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_DB_URL, STORAGE_BACKEND=supabase, FINAI_JWT_SECRET, FINAI_GOOGLE_SITE_URL (exact website origin), FINAI_GOOGLE_MANAGER_EMAILS (comma-separated approved email list), FINAI_SEED_DEMO=0, FINAI_SEED_DEMO_CASES=0, FINAI_REQUIRE_PERSISTENCE=1, FINAI_GOOGLE_ONLY=1. Do not expose any private keys to the browser.
+4. Apply the google_identities migration before enabling FINAI_GOOGLE_ONLY. No existing account is automatically linked or elevated by email matching; legacy accounts need an authorized migration. OAuth signs users in only after Supabase confirms their Google identity with PKCE.
+5. Test owner first-login with business name, returning sign-in, manager allowlist and officer single-use manager invite. Test direct password endpoints fail and role bypass is rejected. Confirm reload, browser back, logout, unauthorized requests, and persistence across a deployment.
+6. Once tests pass, disable non-Google providers including email/password sign-in in Supabase, and promote the verified deployment. In Google-only mode KYCBOT password and local MFA routes are disabled; Google handles sign-in security. Manager and officer access still requires server-side authorization.

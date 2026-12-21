@@ -23,7 +23,16 @@ export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Prop
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const pw = strength(f.password);
-  useEffect(() => { api.config().then(setCfg).catch(() => undefined); }, [offline]);
+  useEffect(() => { api.config().then(setCfg).catch(() => setErr("Cannot load sign-in settings. Reload to try again.")); }, [offline]);
+  const [googleError] = useState(() => new URLSearchParams(window.location.search).get("auth_error") ?? "");
+  useEffect(() => { if (googleError) window.history.replaceState(null, "", window.location.pathname + window.location.hash); }, [googleError]);
+  async function google() {
+    setErr(""); setBusy(true);
+    try {
+      const result = await api.googleStart({ role: r0, organization: f.organization.trim(), invite_code: f.invite_code.trim() });
+      window.location.assign(result.url);
+    } catch (x) { setErr(errText(x)); setBusy(false); }
+  }
 
   function next(r: AuthStep) {
     if (r.step === "ok") return onIn(r);
@@ -56,7 +65,17 @@ export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Prop
       <section className="auth-form">
         <div className="auth-card">
           <button type="button" className="link" onClick={onBack} style={{ marginBottom: 8 }}><ArrowLeft size={14} aria-hidden="true" /> Back to the front door</button>
-          {challenge ? (
+          {!cfg ? <p role="status">{err || "Loading sign-in options…"}</p> : cfg.google_only ? (
+            <form onSubmit={(e) => { e.preventDefault(); void google(); }}>
+              <h2>Continue with Google</h2>
+              <p className="t2">{r0 === "manager" ? "Manager access requires your authorized Google account." : r0 === "officer" ? "Bank officers need a one-time invitation for their first sign-in." : "Sign in or create your business owner account using Google."}</p>
+              {r0 === "owner" && <><label htmlFor="google-org">Business name (required for new accounts)</label><input id="google-org" className="field" value={f.organization} onChange={set("organization")} maxLength={120} /></>}
+              {r0 === "officer" && <><label htmlFor="google-invite">Invitation code (first sign-in only)</label><input id="google-invite" className="field" value={f.invite_code} onChange={set("invite_code")} autoComplete="off" maxLength={100} /></>}
+              {(err || googleError) && <p className="err" role="alert">{err || googleError}</p>}
+              <button type="submit" className="btn primary block" disabled={busy || offline}>{busy ? "Opening Google…" : "Continue with Google"} <ArrowRight size={15} aria-hidden="true" /></button>
+              <p className="hint">No KYCBOT password needed. Your account role is verified by the server.</p>
+            </form>
+          ) : challenge ? (
             <form onSubmit={(e) => { e.preventDefault(); run(() => api.verify(challenge.challenge, code.trim())); }}>
               <h2>{challenge.step === "email_otp" ? "Check your email" : "Authenticator code"}</h2>
               <p className="t2">{challenge.step === "email_otp" ? "Enter the 6-digit code we emailed you." : "Open your authenticator app and enter the 6-digit code."}</p>

@@ -276,7 +276,7 @@ def create_app(
         app, who=who, role=role, svc=svc, auth=auth, audit=audit, traces=traces, tools=tools
     )
     app.state.svc, app.state.audit, app.state.auth = svc, audit, auth
-    if cfg.seed_demo:
+    if cfg.seed_demo and not cfg.google_only:
         from finai.api.seed import seed_demo
 
         seed_demo(cfg, auth, svc)
@@ -324,6 +324,10 @@ def create_app(
         if ip_hits.blocked(key):
             raise AuthError(429, "Too many requests. Slow down and try again shortly.")
         ip_hits.hit(key)
+
+    from finai.auth.google import register_google
+
+    register_google(app, cfg, db, auth, finish, per_ip, csrf)
 
     @app.post("/api/auth/register", dependencies=[Depends(per_ip)])
     def register(b: RegisterIn, request: Request, response: Response):

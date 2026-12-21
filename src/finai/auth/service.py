@@ -43,10 +43,21 @@ class AuthService:
     def config(self) -> dict:
         return {
             "demo_mode": self.cfg.demo_mode,
+            "google_only": self.cfg.google_only,
             "email_otp": self.cfg.email_otp,
             "officer_registration": True,  # needs a manager-issued code (or the dev env code)
             "otp_dev_note": self.mailer.dev_note if self.cfg.email_otp else None,
         }
+
+    def require_legacy(self) -> None:
+        if self.cfg.google_only:
+            raise AuthError(403, "Sign in with Google. Password authentication is disabled.")
+
+    def google_allowed(self, u: User) -> bool:
+        if not self.cfg.google_only:
+            return True
+        managers = {e.strip().lower() for e in self.cfg.google_manager_emails.split(",")}
+        return self.users.google_linked(u.id) and (u.role != "manager" or u.email in managers)
 
     # -- sessions ---------------------------------------------------------------------------
     def _issue(self, u: User, family: str | None = None) -> tuple[dict, str, str]:
@@ -76,7 +87,7 @@ class AuthService:
     def user_from_token(self, token: str) -> User:
         body = sec.read_token(self.cfg.jwt_secret, token, "access")
         u = self.users.by_id(body["sub"])
-        if u is None or u.role != body.get("role") or not u.is_active:
+        if u is None or u.role != body.get("role") or not u.is_active or not self.google_allowed(u):
             raise AuthError(401, "Session expired or invalid. Sign in again.")
         if body.get("sid"):  # logout, password change and suspension revoke the session
             row = self.users.session_by_id(body["sid"])
@@ -107,7 +118,7 @@ class AuthService:
                     failure = gone
             elif datetime.fromisoformat(row["expires_at"]) <= now:
                 failure = gone
-            elif u is None or not u.is_active:
+            elif u is None or not u.is_active or not self.google_allowed(u):
                 self.users.session_revoke_family(row["family_id"])
                 failure = gone
             else:
@@ -168,6 +179,7 @@ class AuthService:
 
     # -- public flows -----------------------------------------------------------------------
     def register(self, *, full_name, email, password, account_type, organization, phone, invite):
+        self.require_legacy()
         name = _clean(full_name, "Full name", 100)
         org = _clean(organization, "Organization or branch", 120)
         phone = _clean(phone, "Phone", 20, required=False)
@@ -218,6 +230,7 @@ class AuthService:
         return self._next(u, ["email_otp"] if self.cfg.email_otp else [])
 
     def login(self, email: str, password: str) -> dict:
+        self.require_legacy()
         key = (email or "").strip().lower()
         if self.fails.blocked(key):
             raise AuthError(429, "Too many failed sign-ins. Try again in 15 minutes.")
@@ -232,6 +245,7 @@ class AuthService:
         return self._next(u, need)
 
     def verify(self, challenge: str, code: str) -> dict:
+        self.require_legacy()
         body = sec.read_token(self.cfg.jwt_secret, challenge, "mfa")
         u, need = self.users.by_id(body["sub"]), list(body["need"])
         if u is None or not need:
@@ -245,6 +259,7 @@ class AuthService:
         return self._next(u, need[1:])  # type: ignore[arg-type]
 
     def resend(self, challenge: str) -> dict:
+        self.require_legacy()
         body = sec.read_token(self.cfg.jwt_secret, challenge, "mfa")
         u = self.users.by_id(body["sub"])
         if u is None or not body["need"] or body["need"][0] != "email_otp":
@@ -263,6 +278,7 @@ class AuthService:
         return self.users.by_id(u.id)  # type: ignore[return-value]
 
     def change_password(self, u: User, current: str, new: str, keep_sid: str | None = None) -> None:
+        self.require_legacy()
         if not sec.verify_password(current, u.password_hash):
             raise AuthError(400, "Current password is incorrect.")
         if (problem := sec.password_problem(new, u.email)) is not None:
@@ -273,6 +289,7 @@ class AuthService:
         self.users.session_revoke_user(u.id, keep_sid)
 
     def totp_setup(self, u: User) -> dict:
+        self.require_legacy()
         if u.totp_enabled:
             raise AuthError(409, "Authenticator 2FA is already enabled.")
         secret = sec.new_totp_secret()
@@ -281,6 +298,7 @@ class AuthService:
         return sec.totp_enrolment(secret, u.email)
 
     def totp_enable(self, u: User, code: str) -> None:
+        self.require_legacy()
         if u.totp_enabled or not u.totp_secret:
             raise AuthError(409, "Start setup first.")
         if not sec.totp_ok(u.totp_secret, (code or "").strip()):
@@ -339,6 +357,7 @@ class AuthService:
         return self.users.by_id(user_id)  # type: ignore[return-value]
 
     def totp_disable(self, u: User, password: str, code: str) -> None:
+        self.require_legacy()
         if not u.totp_enabled:
             raise AuthError(409, "Authenticator 2FA is not enabled.")
         if not sec.verify_password(password, u.password_hash):

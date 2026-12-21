@@ -62,6 +62,10 @@ class Settings:
     supabase_url: str = ""
     supabase_key: str = ""
     supabase_bucket: str = "pannadesk-documents"
+    google_only: bool = False
+    google_publishable_key: str = ""
+    google_site_url: str = ""
+    google_manager_emails: str = ""
     database_url: str = ""  # Supabase Postgres connection string; empty = local SQLite (offline)
     seed_demo: bool = False
     seed_demo_cases: bool = True
@@ -122,6 +126,10 @@ class Settings:
             supabase_key=e("SUPABASE_SERVICE_ROLE_KEY", ""),
             supabase_bucket=e("SUPABASE_STORAGE_BUCKET", "pannadesk-documents"),
             database_url=e("SUPABASE_DB_URL", "") if e("SUPABASE_URL") else "",
+            google_only=_flag("FINAI_GOOGLE_ONLY"),
+            google_publishable_key=e("SUPABASE_PUBLISHABLE_KEY", ""),
+            google_site_url=e("FINAI_GOOGLE_SITE_URL", ""),
+            google_manager_emails=e("FINAI_GOOGLE_MANAGER_EMAILS", ""),
             seed_demo=_flag("FINAI_SEED_DEMO"),
             seed_demo_cases=e("FINAI_SEED_DEMO_CASES", "1") == "1",
             require_persistence=_flag("FINAI_REQUIRE_PERSISTENCE"),
