@@ -5,5 +5,8 @@
       "maxDuration": 60,
       "excludeFiles": "{web/node_modules/**,tests/**,Documents/**,research/**,research_notes/**,reports/**,.scratch/**}"
     }
-  }
+  },
+  "regions": [
+    "bom1"
+  ]
 }

@@ -268,9 +268,7 @@ def register(
         svc.get_for(u, app_id)
         return safe(svc.client_identity(app_id))
 
-    @app.get("/api/officer/applications/{app_id}/documents/{doc_id}/content")
-    def doc_content(app_id: str, doc_id: str, download: bool = False, u: User = any_officer):
-        """Authorised, audited stream of a synthetic original (ADR-0020). Never AI/MCP-reachable."""
+    def stream_document(app_id: str, doc_id: str, download: bool, u: User) -> Response:
         data, mime, name = svc.document_content(u, app_id, doc_id)
         inline_ok = mime == "application/pdf" or mime.startswith("image/")
         if not inline_ok:
@@ -288,6 +286,16 @@ def register(
                 "Referrer-Policy": "no-referrer",
             },
         )
+
+    @app.get("/api/officer/applications/{app_id}/documents/{doc_id}/content")
+    def doc_content(app_id: str, doc_id: str, download: bool = False, u: User = any_officer):
+        """Authorised, audited stream of a synthetic original (ADR-0020). Never AI/MCP-reachable."""
+        return stream_document(app_id, doc_id, download, u)
+
+    @app.get("/api/applications/{app_id}/documents/{doc_id}/content")
+    def owner_doc_content(app_id: str, doc_id: str, download: bool = False, u: User = owner_only):
+        """An owner opens their own upload; get_for 404s for anyone else's application."""
+        return stream_document(app_id, doc_id, download, u)
 
     @app.get("/api/officer/applications/{app_id}/forecast")
     def app_forecast(app_id: str, u: User = any_officer):

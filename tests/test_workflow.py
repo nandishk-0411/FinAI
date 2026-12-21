@@ -431,3 +431,18 @@ def test_owner_cannot_reach_other_owners_case_or_officer_endpoints(case):
     assert c.get(f"/api/applications/{aid}/documents", headers=other).status_code == 404
     assert c.post(f"/api/applications/{aid}/analyze", headers=other).status_code == 404
     assert c.get(f"/api/officer/applications/{aid}/client", headers=owner).status_code == 403
+
+
+def test_owner_opens_own_file_but_never_someone_elses(case):
+    c, _, _, owner, officer, aid, d1, d2 = case
+    url = f"/api/applications/{aid}/documents/{d2['id']}/content"
+    r = c.get(url, headers=owner)
+    assert r.status_code == 200 and r.content == DEED
+    assert "no-store" in r.headers["cache-control"] and r.headers["x-content-type-options"]
+    assert any(e["action"] == "document.view" for e in c.app.state.audit.entries(50))
+    other = register(c, "owner", "b@example.com", "Bela")
+    assert c.get(url, headers=other).status_code == 404  # never confirms another's id
+    assert c.get(url).status_code == 401
+    assert c.get(url, headers=officer).status_code == 403  # officers use their own route
+    guessed = f"/api/applications/{aid}/documents/doc-doesnotexist/content"
+    assert c.get(guessed, headers=owner).status_code == 404

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, FilePlus2, FileText, Folder, Hourglass, RefreshCw, Trash2, UploadCloud } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, FilePlus2, Download, FileText, Folder, Hourglass, RefreshCw, Trash2, UploadCloud } from "lucide-react";
 import { api, errText, isAbort, type App, type OwnerApp, type Session } from "./api";
 import { JOURNEY, STAGE, STAGE_STEPS, fmtDate, fmtSize, fmtTime, ownerStage } from "./plain";
 import { Empty, Hero, Pill, Stat, Stepper } from "./ui";
@@ -130,6 +130,16 @@ function Detail({ s, id, offline, onBack }: { s: Session; id: string; offline: b
     }
     if (saved) await check();
   }
+  async function download(docId: string, name: string) {
+    setErr("");
+    try {
+      const blob = await api.ownDocFile(s, id, docId);
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 10000);
+    } catch (x) { setErr(errText(x)); }
+  }
   async function remove(docId: string) {
     setErr("");
     try { await api.appDeleteDoc(s, docId); await load(); } catch (x) { setErr(errText(x)); }
@@ -190,6 +200,7 @@ function Detail({ s, id, offline, onBack }: { s: Session; id: string; offline: b
                   <span className="file-ico"><FileText size={18} aria-hidden="true" /></span>
                   <span style={{ flex: 1, minWidth: 0 }}><b>{f.original_filename}</b><br /><small className="t3">{fmtSize(f.size_bytes)} · saved {fmtDate(f.created_at)}</small></span>
                   <Pill p={{ label: st.label, tone: st.tone }} />
+                  <button className="btn sm" aria-label={`Download ${f.original_filename}`} onClick={() => void download(f.id, f.original_filename)}><Download size={14} aria-hidden="true" /> Download</button>
                   <button className="btn sm danger" aria-label={`Delete ${f.original_filename}`} onClick={() => { if (confirm(`Delete ${f.original_filename}? Earlier checks will be cleared.`)) void remove(f.id); }}><Trash2 size={14} aria-hidden="true" /> Delete</button>
                 </div>
                 <ol className="steps" aria-label={`Progress for ${f.original_filename}`}>{STAGE_STEPS.map((n, k) => <li key={n} className={st.step > k || st.step === 4 ? "done" : st.step === k ? "on" : ""}>{n}</li>)}</ol>
