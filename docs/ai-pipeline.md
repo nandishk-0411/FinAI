@@ -117,3 +117,9 @@ Free local model: install Ollama, `ollama pull qwen2.5:7b`, set `FINAI_LLM_PROVI
 ## Agentic orchestration
 
 The supervisor, automatic officer assignment, the Communication agent and document replacement are described in `docs/agentic-architecture.md` (endpoints: `docs/api-agentic-backend.md`).
+
+## Docling is the primary parser (ADR-0022)
+
+`read_document` routes PDFs and images through Docling in the worker (`FINAI_PARSER=auto`, the default), reporting `parser`, `engine`, per-page `method` (`text_layer` or `ocr`), tables (cells, header rows, page, bbox), headings, regions and key values on `ReadDocument`. The legacy reader is the fallback. Engines: RapidOCR (English) and Tesseract (English, Hindi, Gujarati), chosen by `finai.ai.engine_select` from `docs/ocr-benchmark.json`.
+
+Agent tools: `finai.ai.doctools` (validated, no file or shell access; one bounded alternative extraction per document version) and read-only MCP tools `get_document_tables`, `get_document_quality`. Officer-safe redacted copies: `finai.ai.redact_derivative`. Startup/readiness: `python -m finai.ai.capabilities --check`. Installation, versions and resource numbers: `docs/docling-setup.md`. Accuracy: `docs/ocr-benchmark.md`. End-to-end proof: `python worker/demo_docling.py`.

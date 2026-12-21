@@ -12,6 +12,10 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("permanent account number", "income tax department"),
         ("pan card", "permanent account number card"),
     ),
+    "udyam_registration": (
+        ("udyam", "msme", "enterprise name", "type of enterprise", "ministry of micro"),
+        ("udyam registration certificate", "udyam registration number"),
+    ),
     "tax_invoice": (
         ("invoice no", "invoice number", "invoice date", "hsn", "bill to", "qty", "rate"),
         ("tax invoice",),

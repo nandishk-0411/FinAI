@@ -259,6 +259,66 @@ class KycbotTools:
             "truncated": len(out) > limit,
         }
 
+    def _stored_reads(self, application_id: str, document_id: str) -> list[dict]:
+        """Stored ReadDocument blobs of ONE case (never reads files or other cases)."""
+        if document_id and not _DOC_ID.match(document_id):
+            raise GateError("document_id is not valid.")
+        rows = self.apps.db.run(  # type: ignore[union-attr]
+            "SELECT document_id, doc_type, result_json FROM document_extractions WHERE application_id=? "
+            "AND superseded_at IS NULL",
+            (application_id,),
+        )
+        return [
+            {"document_id": r["document_id"], "doc_type": r["doc_type"], **json.loads(r["result_json"])["read"]}
+            for r in rows
+            if not document_id or r["document_id"] == document_id
+        ]
+
+    def get_document_tables(self, application_id: str, document_id: str = "") -> dict:
+        """Structured tables Docling extracted (cells already masked at storage time). Read-only."""
+        self._authorize(application_id)
+        out = []
+        for r in self._stored_reads(application_id, document_id):
+            for t in r.get("tables", [])[:10]:
+                out.append(
+                    {
+                        "document_id": r["document_id"],
+                        "type": r["doc_type"],
+                        "table_id": t["table_id"],
+                        "page": t["page"],
+                        "header_rows": t["header_rows"],
+                        "grid": t["grid"][:60],
+                        "bbox": t.get("bbox"),
+                    }
+                )
+        return {"application_id": application_id, "tables": out[:20], "parser": "docling"}
+
+    def get_document_quality(self, application_id: str, document_id: str = "") -> dict:
+        """Parser, engine, per-page method/confidence and the recommended action. Read-only."""
+        self._authorize(application_id)
+        out = []
+        for r in self._stored_reads(application_id, document_id):
+            pages = r.get("pages", [])
+            bad = [p["page"] for p in pages if p.get("quality") != "ok"]
+            out.append(
+                {
+                    "document_id": r["document_id"],
+                    "type": r["doc_type"],
+                    "status": r["status"],
+                    "parser": r.get("parser", "legacy"),
+                    "engine": r.get("engine"),
+                    "quality_score": r.get("quality_score"),
+                    "reading_uncertainty": r.get("reading_uncertainty"),
+                    "pages": [
+                        {"page": p["page"], "method": p["method"], "confidence": p.get("mean_confidence"), "quality": p.get("quality")}
+                        for p in pages
+                    ],
+                    "recommended_action": "accept" if r["status"] == "ok" else ("request_replacement" if r["status"] == "unreadable" else "human_review"),
+                    "pages_needing_attention": bad,
+                }
+            )
+        return {"application_id": application_id, "documents": out}
+
     def get_verification_status(self, application_id: str) -> dict:
         """Check results grouped by the shared status vocabulary. Read-only."""
         self._authorize(application_id)
@@ -347,6 +407,8 @@ READ_ONLY = (
     "get_verification_status",
     "list_missing_documents",
     "get_investigator_findings",
+    "get_document_tables",
+    "get_document_quality",
 )
 
 

@@ -4,9 +4,12 @@ Measures how many ground-truth values our reader recovers verbatim. Synthetic ma
 real photos, handwriting and stamps will score lower.
 """
 
+import importlib.util as _ilu  # noqa: E402
+
 import pytest
 
-pytest.importorskip("rapidocr_onnxruntime")
+if not (_ilu.find_spec("rapidocr") or _ilu.find_spec("rapidocr_onnxruntime")):
+    pytest.skip("no RapidOCR package installed", allow_module_level=True)
 pytest.importorskip("pypdfium2")
 from finai.agent1.synth_scans import make_synthetic_scans  # noqa: E402
 from finai.ai.docread import read_document  # noqa: E402

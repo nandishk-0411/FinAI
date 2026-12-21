@@ -1,12 +1,17 @@
-# KYCBOT AI worker: OCR + processing, kept OUT of the Vercel function bundle (Phase 1/3).
-# Build:  docker build -f worker/Dockerfile -t kycbot-ai-worker .
-# Run:    docker run --rm --env-file worker/worker.env kycbot-ai-worker
-# Free to run locally. Nothing here calls a paid service; a model is used only if configured.
-FROM python:3.12.8-slim-bookworm  # TODO(owner): pin the image digest before production
+# KYCBOT document-processing worker: Docling + OCR, kept OUT of the Vercel function bundle.
+# Build:  docker build -f worker/Dockerfile -t kycbot-doc-worker .
+# Run:    docker run --rm --env-file worker/worker.env -v kycbot-models:/models kycbot-doc-worker
+# Free and local: models are open source and fetched at BUILD time (nothing is downloaded at run time).
+FROM python:3.12.10-slim-bookworm
+# TODO(owner): pin the image digest (FROM python@sha256:...) before production.
 
-ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    DOCLING_ARTIFACTS_PATH=/models/docling \
+    HF_HOME=/models/hf \
+    FINAI_TESSDATA_DIR=/usr/share/tesseract-ocr/5/tessdata \
+    FINAI_PARSER=auto FINAI_OCR_LANGS=en,hi,gu
 
-# Tesseract with English, Hindi, Gujarati and OSD data (installed language models).
+# Tesseract 5 with English, Hindi, Gujarati and OSD (orientation) data; libs OpenCV/Docling need.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin tesseract-ocr-guj tesseract-ocr-osd \
       libgl1 libglib2.0-0 \
@@ -14,20 +19,30 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 COPY worker/requirements.txt /tmp/requirements.txt
-RUN pip install -r /tmp/requirements.txt \
- && python -m spacy download en_core_web_sm   # Presidio NER model (free, ~12 MB)
+# CPU-only torch keeps the image small (no CUDA wheels); everything else from the pinned list.
+RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/requirements.txt \
+ && python -m spacy download en_core_web_sm        # Presidio NER model (free, ~12 MB)
+
+# Model cache: layout (Heron), TableFormer and RapidOCR English models are baked into the image
+# at /models. Mount a volume on /models to share or refresh the cache across container rebuilds.
+RUN mkdir -p /models/docling /models/hf \
+ && docling-tools models download layout tableformer -o /models/docling \
+ && docling-tools models download rapidocr --rapidocr-backend-lang onnxruntime:en -o /models/docling
 
 COPY pyproject.toml ./
 COPY src ./src
 COPY data/mock_registry.json ./data/mock_registry.json
+COPY docs/ocr-benchmark.json ./docs/ocr-benchmark.json
 RUN pip install --no-deps -e .
 
-# Least privilege: no shell login, no write access outside /tmp.
-RUN useradd --system --no-create-home worker
+# Least privilege: a system user that can read the models and write only its own cache/tmp.
+RUN useradd --system --create-home worker && chown -R worker /models /app
 USER worker
 
-# Secrets are injected at runtime (never baked in): SUPABASE_DB_URL, SUPABASE_URL,
-# SUPABASE_SERVICE_ROLE_KEY. Switches: FINAI_AI_PIPELINE=1, FINAI_DEMO_MODE=1 (synthetic data only)
-# or FINAI_REAL_KYC_ALLOWED=1 (only after compliance review), FINAI_OCR_LANGS=en,hi,gu.
-HEALTHCHECK --interval=60s CMD python -c "import finai.ai.worker" || exit 1
-CMD ["python", "-m", "finai.ai.worker"]
+# Secrets come at runtime only (never baked in): SUPABASE_DB_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+# Switches: FINAI_AI_PIPELINE=1, FINAI_DEMO_MODE=1 (synthetic only) or FINAI_REAL_KYC_ALLOWED=1.
+# Startup capability check fails the container fast when Docling/OCR cannot work (exit 1);
+# readiness = same check, run periodically. `--smoke` also converts a tiny sample (slower, use sparingly).
+HEALTHCHECK --interval=60s --timeout=30s --start-period=120s --retries=3 \
+  CMD python -m finai.ai.capabilities --check || exit 1
+CMD ["sh", "-c", "python -m finai.ai.capabilities --check && exec python -m finai.ai.worker"]

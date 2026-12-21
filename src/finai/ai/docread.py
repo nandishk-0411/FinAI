@@ -30,6 +30,11 @@ PDF_ACTIVE = (
     b"/AA",
     b"/RichMedia",
 )
+# A key must end at a PDF name delimiter: subset-font names such as /AAAAAA+Arial or /JSxxxx are not
+# active content (the plain substring test rejected ordinary browser-printed PDFs).
+_ACTIVE_RE = re.compile(
+    rb"/(?:" + rb"|".join(re.escape(t[1:]) for t in PDF_ACTIVE) + rb")(?![A-Za-z0-9_+.\-])"
+)
 AMOUNT = re.compile(
     r"(?<![\w.])(?:rs\.?|inr|\u20b9)?\s*\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?(?![\w])", re.I
 )
@@ -55,6 +60,62 @@ class Line(BaseModel):
     bbox: tuple[float, float, float, float] | None = None
 
 
+class ReadOptions(BaseModel):
+    """Per-call reading choices. `engine=None` means: select by language/quality/benchmark."""
+
+    engine: str | None = None  # rapidocr | tesseract
+    dpi: int = 200  # PDF rasterisation / Docling images_scale = dpi / 72
+    langs: list[str] = ["en"]
+    preprocess: bool = True  # EXIF, deskew, contrast for images and scans
+    force_ocr: bool = False  # OCR every page even when a text layer exists
+
+
+class Heading(BaseModel):
+    page: int
+    level: int = 1
+    text: str
+    bbox: tuple[float, float, float, float] | None = None
+
+
+class TableCell(BaseModel):
+    row: int
+    col: int
+    text: str
+    header: bool = False
+    bbox: tuple[float, float, float, float] | None = None
+
+
+class Table(BaseModel):
+    """A structured table (Docling TableFormer or a text-layer grid). `grid` is rows of cell text."""
+
+    table_id: str
+    page: int
+    n_rows: int
+    n_cols: int
+    header_rows: int = 0
+    grid: list[list[str]] = []
+    cells: list[TableCell] = []
+    bbox: tuple[float, float, float, float] | None = None
+
+
+class Region(BaseModel):
+    """A layout region Docling found (title, text, table, list, figure...), normalised bbox."""
+
+    region_id: str
+    page: int
+    kind: str
+    bbox: tuple[float, float, float, float] | None = None
+    text_preview: str = ""
+
+
+class KeyValue(BaseModel):
+    page: int
+    key: str
+    value: str
+    bbox: tuple[float, float, float, float] | None = None
+    source: str = "docling"  # docling | label_pattern
+
+
 class ReadDocument(BaseModel):
     document_id: str
     version: int
@@ -68,6 +129,17 @@ class ReadDocument(BaseModel):
     table_rows: list[TableRow] = []
     warnings: list[str] = []
     reasons: list[str] = []  # sanitised, owner-safe wording
+    # Optional, additive (Docling path). Older stored documents simply lack them.
+    parser: str = "legacy"  # docling | legacy
+    engine: str | None = None  # OCR engine actually used, None when no OCR ran
+    parser_version: str | None = None
+    headings: list[Heading] = []
+    tables: list[Table] = []
+    regions: list[Region] = []
+    key_values: list[KeyValue] = []
+    quality_score: float | None = None  # 0..1 overall reading quality
+    reading_uncertainty: float | None = None  # 1 - mean OCR confidence (None for exact text)
+    elapsed_seconds: float | None = None
 
     def text(self) -> str:
         return "\n".join(ln.text for ln in self.lines)
@@ -89,8 +161,37 @@ def verify_file(name: str, data: bytes, limits: Limits) -> tuple[str, str | None
     return ext, None
 
 
+_STREAM_RE = re.compile(rb"stream\r?\n.*?endstream", re.S)
+
+
 def _pdf_active_content(data: bytes) -> bool:
-    return any(tok in data for tok in PDF_ACTIVE)
+    """Active-content keys in the PDF's object syntax. Compressed stream bodies are skipped: random
+    bytes there contain "/AA" or "/JS" often enough to reject ordinary scans (measured), so objects
+    hidden inside object streams are checked structurally through pypdf instead."""
+    if _ACTIVE_RE.search(_STREAM_RE.sub(b"", data)) is not None:
+        return True
+    if b"/ObjStm" not in data:
+        return False
+    try:
+        from pypdf import PdfReader
+
+        r = PdfReader(io.BytesIO(data))
+        if r.is_encrypted:
+            return False
+        root = r.trailer["/Root"]
+        names = root.get("/Names") or {}
+        if any(k in root for k in ("/OpenAction", "/AA")) or any(k in names for k in ("/JavaScript", "/EmbeddedFiles")):
+            return True
+        for pg in r.pages:
+            if "/AA" in pg:
+                return True
+            for a in pg.get("/Annots") or []:
+                act = (a.get_object().get("/A") or {})
+                if act.get("/S") in ("/JavaScript", "/Launch"):
+                    return True
+    except Exception:  # noqa: BLE001 - unreadable structure: let the normal reader decide
+        return False
+    return False
 
 
 def detect_scripts(text: str) -> list[str]:
@@ -169,8 +270,15 @@ def read_document(
     engine: OcrEngine | None = None,
     limits: Limits = Limits(),  # noqa: B008 - frozen dataclass
     langs: list[str] | None = None,
+    options: ReadOptions | None = None,
+    parser: str | None = None,
 ) -> ReadDocument:
-    langs = langs or ["en"]
+    """`parser`: docling | legacy | auto (default: env FINAI_PARSER, else auto = Docling if importable).
+
+    Docling is the primary parser (ADR-0022); the legacy reader (text layer + RapidOCR/Tesseract
+    directly) is the fallback when Docling is not installed, or when `engine` is injected (tests).
+    """
+    langs = langs or (options.langs if options else None) or ["en"]
     base = dict(document_id=document_id, version=version, sha256=hashlib.sha256(data).hexdigest())
     ext, why = verify_file(name, data, limits)
     if why:
@@ -183,6 +291,16 @@ def read_document(
             "This file could not be accepted. Please upload a PDF, image or text file.",
         )
     doc = ReadDocument(**base, status=ReadStatus.OK)
+    # An injected engine with no explicit parser means "use exactly this engine" (tests, legacy).
+    mode = parser or ("legacy" if engine is not None else None)
+    if ext in (".pdf", ".png", ".jpg", ".jpeg"):
+        from finai.ai import docling_reader as dr
+
+        if dr.wanted(mode):
+            opts = (options or ReadOptions()).model_copy(update={"langs": langs})
+            done = dr.read_with_docling(name, data, ext, base, limits, opts)
+            if done is not None:
+                return done
     try:
         if ext in (".txt", ".json"):
             _read_plain(doc, ext, data)
