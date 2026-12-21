@@ -26,6 +26,23 @@ async function signUp(page: Page, role: "owner" | "officer", who: { name: string
   if (code) await page.getByLabel("Officer invite code").fill(code);
   await page.getByRole("button", { name: /^Create Account/ }).click();
 }
+// Originals open only for an explicitly assigned officer: a manager assigns the case, as in real use.
+async function assignCaseToOfficer(browser: Browser, caseId: string, officerEmail: string) {
+  const ctx = await browser.newContext();
+  const login = async (email: string) => {
+    const r = await ctx.request.post("/api/auth/login", { data: { email, password: PW } });
+    expect(r.ok()).toBe(true);
+    return { Authorization: `Bearer ${(await r.json()).token}` };
+  };
+  const officer = await login(officerEmail);
+  const id = (await (await ctx.request.get("/api/auth/profile", { headers: officer })).json()).id;
+  const r = await ctx.request.post(`/api/manager/applications/${caseId}/assign`, {
+    headers: await login("manager@kycbot.test"),
+    data: { officer_id: id },
+  });
+  expect(r.ok()).toBe(true);
+  await ctx.close();
+}
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
@@ -118,6 +135,7 @@ test.describe.serial("persistent KYCBOT workflow", () => {
   });
 
   test("officer sees the case, client and enterprise, opens originals and a citation, asks and decides", async ({ browser }) => {
+    await assignCaseToOfficer(browser, state.caseId!, OFFICER.email);
     const { ctx, page } = await fresh(browser);
     await signIn(page, "officer", OFFICER.email);
     await expect(page).toHaveURL(/#\/inbox/);
@@ -205,7 +223,7 @@ test.describe.serial("persistent KYCBOT workflow", () => {
       await ctx.close();
     });
   }
-  for (const [label, viewport] of [["390px mobile", { width: 390, height: 844 }], ["1280px desktop", { width: 1280, height: 900 }]] as const) {
+  for (const [label, viewport] of [["390px mobile", { width: 390, height: 844 }], ["768px tablet", { width: 768, height: 1024 }], ["1280px desktop", { width: 1280, height: 900 }]] as const) {
     test(`homepage navigation stays on screen and reaches each portal (${label})`, async ({ browser }) => {
       const { ctx, page } = await fresh(browser, viewport);
       await page.goto("/");
@@ -215,6 +233,9 @@ test.describe.serial("persistent KYCBOT workflow", () => {
       await page.waitForTimeout(600);
       await expect(nav).toBeInViewport();
       await noSideScroll(page);
+      for (const b of await nav.getByRole("button").all()) {
+        if (await b.isVisible()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(40); // touch-sized
+      }
       for (const [role, label] of [["owner", "Business Owner"], ["officer", "Officer"], ["manager", "Manager"]]) {
         await page.getByRole("button", { name: `${label} portal sign in` }).click();
         await expect(page).toHaveURL(new RegExp(`#/signin/${role}`));
