@@ -177,6 +177,37 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     await ctx.close();
   });
 
+  test("a refused original shows a clear message and is never re-requested on its own", async ({ browser }) => {
+    const { ctx, page } = await fresh(browser);
+    await signIn(page, "officer", OFFICER.email);
+    await page.getByRole("button", { name: /Open case/ }).first().click();
+    let opens = 0, saves = 0;
+    await page.route("**/api/officer/applications/*/documents/*/content", async (route) => {
+      opens++; // every request the browser sends reaches the server and is audited there
+      await new Promise((r) => setTimeout(r, 700)); // slow enough that the extra clicks land while it is in flight
+      await route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ detail: "Original files open only for the officer assigned to this case." }) });
+    });
+    const files = page.getByRole("list", { name: "Files on this case" });
+    const deed = files.getByRole("listitem").filter({ hasText: "deed.txt" });
+    await deed.getByRole("button", { name: "Open" }).dblclick(); // a double click is one request
+    await deed.getByRole("button", { name: "Open" }).click({ force: true });
+    await expect(page.getByRole("alert").filter({ hasText: "Access denied" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Access denied" })).toContainText("assigned to this case");
+    await page.waitForTimeout(3000); // no automatic retry, no polling loop
+    expect(opens).toBe(1); // three clicks, one request, never a stream
+    const before = opens;
+    await page.waitForTimeout(3000);
+    expect(opens).toBe(before);
+    await page.getByRole("button", { name: "Try again" }).click(); // an explicit retry is allowed (and audited)
+    await expect.poll(() => opens).toBe(before + 1);
+    page.on("request", (r) => { if (/documents\/.*\/content/.test(r.url())) saves++; });
+    const dl = page.getByRole("button", { name: "Download deed.txt" });
+    await dl.dblclick({ force: true });
+    await page.waitForTimeout(1500);
+    expect(saves).toBe(1); // repeated Download clicks make one request
+    await ctx.close();
+  });
+
   test("owner sees only the sent reply and the decision in plain words", async ({ browser }) => {
     const { ctx, page } = await fresh(browser);
     await signIn(page, "owner", OWNER.email);
