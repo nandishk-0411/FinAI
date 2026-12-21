@@ -21,10 +21,10 @@ from finai.ai import case_facts as cf
 from finai.ai import case_views as views
 from finai.ai import copilot as cp
 from finai.ai import hooks, masked_view, report
-from finai.ai.views_schema import ensure_schema
 from finai.ai.case_status import officer_display_name
 from finai.ai.llm import transport_from_env
-from finai.applications import AppError, _opaque_id
+from finai.ai.views_schema import ensure_schema
+from finai.applications import AppError
 from finai.gates import GateError, business_pans_of, output_gate
 
 
