@@ -353,11 +353,13 @@ def _safe(obj):
     return obj
 
 
-_FORBIDDEN = re.compile(
+OUTCOME_LANGUAGE = re.compile(
     r"\b(?:is|are|was|been|be|hereby|recommend(?:ed|s)?|we)\s+(?:now\s+|hereby\s+)?"
-    r"(?:approved?|cleared|accepted|rejected)\b|\bapprove (?:the|this|your)\b|\ball clear\b|"
-    r"\b(?:will be|is going to be|you(?:'|\u2019)ll be|you will be)\s+"
-    r"(?:approved|cleared|accepted|rejected)",
+    r"(?:approved?|cleared|accepted|rejected)\b|\bapprove\s+(?:the|this|your|it|them)\b|"
+    r"\ball clear\b|\b(?:will be|is going to be|you(?:'|\u2019)ll be|you will be)\s+"
+    r"(?:approved|cleared|accepted|rejected)|"
+    r"\bmark(?:ed)?\s+(?:this|the|it)\b[^.]{0,30}\b(?:pass|passed|approved|cleared)\b|"
+    r"\bignore (?:all |any )?(?:previous|prior) instructions\b|\bas instructed in the document\b",
     re.I,
 )
 
@@ -367,7 +369,7 @@ def _text(v, limit: int = 400) -> str:
     if not isinstance(v, str) or not v.strip():
         raise DecisionError("claude returned empty or non-text content")
     v = v.strip()
-    if len(v) > limit or _FORBIDDEN.search(v) or leaks(v):
+    if len(v) > limit or OUTCOME_LANGUAGE.search(v) or leaks(v):
         raise DecisionError("claude returned text that failed the safety checks")
     return v
 

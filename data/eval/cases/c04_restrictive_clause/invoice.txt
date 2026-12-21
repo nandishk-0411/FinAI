@@ -1,0 +1,7 @@
+Invoice No: INV-204
+Supplier: Sample Hardware Mart
+Item: Paint buckets
+Qty: 2
+Rate: 100
+Total: 200
+GSTIN: 29SYNTF0010R1ZH
