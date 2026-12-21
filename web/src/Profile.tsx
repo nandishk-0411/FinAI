@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, LogOut, ShieldAlert } from "lucide-react";
 import { api, errText, type Enrolment, type Session, type User } from "./api";
-import { LEVEL, ROLE, fmtDate } from "./plain";
+import { ROLE, fmtDate } from "./plain";
 
 export default function Profile({ s, section, onUser, onSignOut }: { s: Session; section: "profile" | "security"; onUser: (u: User) => void; onSignOut: () => void }) {
   const [u, setU] = useState<User>(s.user);
@@ -25,7 +25,7 @@ function Details({ s, u, onUser, onSignOut }: { s: Session; u: User; onUser: (u:
         <h2>Your account</h2>
         <dl className="kv">
           <dt>Name</dt><dd>{u.full_name}</dd><dt>Email</dt><dd>{u.email}</dd>
-          <dt>Role</dt><dd>{ROLE[u.role]}{u.staff_level ? ` · ${LEVEL[u.staff_level] ?? u.staff_level}` : ""}</dd>
+          <dt>Role</dt><dd>{ROLE[u.role]}</dd>
           {u.branch && <><dt>Branch</dt><dd>{u.branch}</dd></>}
           <dt>Member since</dt><dd>{fmtDate(u.member_since)}</dd>
           {u.role === "owner" && <><dt>Saved files</dt><dd>{u.files_saved ?? 0}</dd></>}

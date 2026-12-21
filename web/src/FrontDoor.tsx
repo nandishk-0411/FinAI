@@ -17,7 +17,7 @@ export type Go = (mode: "in" | "up", role: Role) => void;
 // officers (officers still need a manager invite code). Managers are sign-in only.
 const PORTALS = [
   { role: "owner", label: "Business Owner", short: "Owner", Icon: Store },
-  { role: "officer", label: "Officer", short: "Officer", Icon: Landmark },
+  { role: "officer", label: "KYC Officer", short: "Officer", Icon: Landmark },
   { role: "manager", label: "Manager", short: "Manager", Icon: UserCog },
 ] as const;
 
@@ -141,7 +141,7 @@ function Problem() {
 }
 
 const DESK = [
-  { n: "The Smart Checker", tag: "No AI", sub: "Plain arithmetic and rules", does: "Checks ID numbers, adds up invoices, spots expired licences, compares with official records and watches sales trends.", stops: "Never guesses, never reads handwriting, never decides a loan." },
+  { n: "The Smart Checker", tag: "No AI", sub: "Plain arithmetic and rules", does: "Checks ID numbers, adds up invoices, spots expired licences and compares documents with each other.", stops: "Never guesses, never reads handwriting, never decides anything." },
   { n: "The Reader", tag: "AI", sub: "Reads messy ink", does: "Copies what the paper says, exactly as written, mistakes included. Hides personal details before anything else sees them.", stops: "Never fixes or invents a number. Writes [cannot read] when ink is unclear." },
   { n: "The Investigator", tag: "AI", sub: "Turns a surprise into fair questions", does: "Explains why a number might be off: one worrying reason, two everyday ones, and the document that settles it.", stops: "Cannot change a check result and cannot approve anything." },
   { n: "The Case Partner", tag: "AI", sub: "Remembers earlier visits", does: "Compares today with earlier visits for this one business, notices changing explanations, drafts call questions and an owner checklist.", stops: "Never mixes businesses and never makes the decision." },
@@ -245,7 +245,7 @@ function Partner() {
           {split && (
             <motion.div className="split" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}>
               <div className="panel"><h3>Officer Call Guide</h3><p>&ldquo;Walk me through the invoice difference again. Which reason is right, and what paper shows it?&rdquo;</p></div>
-              <div className="panel"><h3>Owner Checklist</h3><p>Please bring the printed invoice or supplier statement, and the other partner&apos;s signature for loan papers.</p></div>
+              <div className="panel"><h3>Owner Checklist</h3><p>Please bring the printed invoice or supplier statement, and the other partner&apos;s signature on the agreement.</p></div>
             </motion.div>
           )}
         </AnimatePresence>
@@ -256,16 +256,17 @@ function Partner() {
 }
 
 const TRACKS = [
-  { id: "full", tag: "Journey 1", t: "Full Business Onboarding", pts: ["Open a new relationship with the bank", "Share registration, licence, address and agreement papers", "Get a plain checklist of anything missing"] },
-  { id: "light", tag: "Journey 2", t: "Light-Paperwork Loan Review", pts: ["For existing customers who need a quick loan look", "Share only what changed: a bill, a statement, a licence", "Faster reading, same fair checks"] },
+  { id: "owner", tag: "Business Owner", t: "Share papers, see real progress", pts: ["Upload your business documents and see each step as it really happens", "Replace only the one file that needs a clearer copy", "Ask the help chat anything about your own application"] },
+  { id: "officer", tag: "KYC Officer", t: "One workspace per assigned case", pts: ["See an AI case brief, document findings and a redacted copy of every file", "Ask the AI Copilot, with evidence you can open page by page", "You alone record the decision, with a reason"] },
+  { id: "manager", tag: "Manager", t: "Watch the AI operations", pts: ["See which agents ran, in which mode, and what failed", "Balance officer workload and override with a recorded reason", "Invite officers and review every decision"] },
 ];
 function Journeys() {
-  const [sel, setSel] = useState("full");
+  const [sel, setSel] = useState("owner");
   return (
-    <section className="slide" id="s7" aria-label="Two journeys">
-      <p className="kicker">Two journeys, one home</p>
+    <section className="slide" id="s7" aria-label="Three portals">
+      <p className="kicker">Three portals, one workflow</p>
       <Prop kind="doors" />
-      <h2 data-reveal>Whichever way you arrive, you land in the same fair desk.</h2>
+      <h2 data-reveal>Each person gets one clear workspace, and software never makes the decision.</h2>
       <div className="journeys" data-reveal>
         {TRACKS.map((j) => (
           <Tilt key={j.id}>
