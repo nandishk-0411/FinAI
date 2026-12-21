@@ -119,3 +119,50 @@ def test_production_requires_persistence(monkeypatch):
     monkeypatch.setenv("VERCEL_ENV", "production")
     monkeypatch.setenv("FINAI_JWT_SECRET", "x" * 40)
     assert Settings.from_env().require_persistence is True
+
+
+def test_origin_allowlist_is_exact_and_https_only():
+    from finai.auth.google import allowed_origins, origin_of
+
+    assert origin_of("https://App.Example.com") == "https://app.example.com"
+    for bad in (
+        "http://app.example.com",
+        "https://app.example.com/path",
+        "https://app.example.com?x=1",
+        "https://user@app.example.com",
+        "javascript:alert(1)",
+        "",
+        None,
+    ):
+        assert origin_of(bad) is None
+    cfg = SimpleNamespace(
+        google_site_url="https://live.example.com",
+        google_allowed_origins="https://stage.example.com, http://evil.example.com, junk",
+    )
+    assert allowed_origins(cfg) == {"https://live.example.com", "https://stage.example.com"}
+    assert "https://evil.example.com" not in allowed_origins(cfg)
+
+
+def test_password_flows_are_disabled_in_google_only_mode():
+    from finai.auth.repo import SqliteUserRepository
+    from finai.auth.service import AuthService
+    from finai.config import Settings
+    from finai.db import Database
+
+    cfg = Settings(google_only=True)
+    svc = AuthService(cfg, SqliteUserRepository(Database()), mailer=SimpleNamespace())
+    with pytest.raises(AuthError) as e:
+        svc.login("a@example.com", "Passw0rd!long")
+    assert e.value.status == 403
+    with pytest.raises(AuthError):
+        svc.register(
+            full_name="A",
+            email="a@example.com",
+            password="Passw0rd!long",
+            account_type="owner",
+            organization="X",
+            phone=None,
+            invite=None,
+        )
+    with pytest.raises(AuthError):
+        svc.verify("x", "000000")
