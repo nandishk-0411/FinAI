@@ -1,6 +1,7 @@
 """Monthly money in / out from transactions.csv, plus the averages.
 
-Assumes columns `date` (YYYY-MM-DD...) and `amount` (positive = in, negative = out).
+Assumes columns `date` (YYYY-MM-DD...), `description` and `amount` (positive = in, negative = out).
+Per policy.md rule 2 only sales (in) and running costs (out) count: owner transfers and loan repayments are skipped.
 Usage: python sums.py [path]
 """
 import csv
@@ -8,9 +9,14 @@ import sys
 from collections import defaultdict
 
 
+SKIP = "loan repayment"
+
+
 def monthly(rows):
     totals = defaultdict(lambda: [0.0, 0.0])  # month -> [in, out]
     for r in rows:
+        if SKIP in r["description"].lower() or "transfer" in r["description"].lower():
+            continue
         amt = float(r["amount"])
         totals[r["date"][:7]][amt < 0] += abs(amt)
     return dict(sorted(totals.items()))
@@ -32,8 +38,11 @@ def main(path):
 if __name__ == "__main__":
     # shortcut: months with no transactions are skipped from the average, add them if gaps matter
     if "--test" in sys.argv:
-        rows = [{"date": "2026-01-05", "amount": "100"}, {"date": "2026-01-09", "amount": "-40"},
-                {"date": "2026-02-01", "amount": "-10"}]
+        rows = [{"date": "2026-01-05", "description": "sales", "amount": "100"},
+                {"date": "2026-01-09", "description": "rent", "amount": "-40"},
+                {"date": "2026-01-10", "description": "Transfer from owner", "amount": "300"},
+                {"date": "2026-01-11", "description": "Loan repayment", "amount": "-20"},
+                {"date": "2026-02-01", "description": "rent", "amount": "-10"}]
         assert monthly(rows) == {"2026-01": [100.0, 40.0], "2026-02": [0.0, 10.0]}
         print("ok")
     else:
