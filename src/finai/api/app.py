@@ -277,6 +277,9 @@ def create_app(
     pd.register(
         app, who=who, role=role, svc=svc, auth=auth, audit=audit, traces=traces, tools=tools
     )
+    from finai.api.case_routes import register_cases
+
+    register_cases(app, who=who, role=role, svc=svc, audit=audit, queue=svc.ai_queue)
     app.state.svc, app.state.audit, app.state.auth = svc, audit, auth
     if cfg.seed_demo and not cfg.google_only:
         from finai.api.seed import seed_demo

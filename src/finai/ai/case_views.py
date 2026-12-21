@@ -1,0 +1,243 @@
+"""Payload builders for the owner and officer case views. Pure assembly of stored facts."""
+
+from __future__ import annotations
+
+from finai.ai import PIPELINE_VERSION
+from finai.ai import case_facts as cf
+from finai.ai.case_status import VERIFICATION_NOTE, progress
+from finai.ai.report import final_summary, owner_progress_summary, requirements
+
+EXCEPTION_STATUSES = ("discrepancy_found", "unable_to_read")
+
+
+def _doc_owner(e: dict, locked: bool) -> dict:
+    d, o = e["doc"], e["outcome"]
+    return {
+        "document_id": d["id"],
+        "filename": d["original_filename"],
+        "document_type": TYPE_NAMES.get(e["extraction"]["doc_type"], None)
+        if e["extraction"]
+        else None,
+        "version": e["version"],
+        "uploaded_at": d["created_at"],
+        "size_bytes": d["size_bytes"],
+        "status": {"code": o["code"], "label": o["label"], "detail": o["detail"]},
+        "verification": VERIFICATION_NOTE,
+        "final_decision": "Not part of document checks. Only a bank officer decides.",
+        "needs_replacement": o["needs_replacement"],
+        "can_replace": not locked,
+        "failure_reason": o["detail"] if o["needs_replacement"] else None,
+        "history": [
+            {
+                "version": i + 1,
+                "filename": r["old_filename"],
+                "uploaded_at": r["old_uploaded_at"],
+                "replaced_at": r["replaced_at"],
+            }
+            for i, r in enumerate(e["previous"])
+        ]
+        + [{"version": e["version"], "filename": d["original_filename"], "uploaded_at": d["created_at"], "replaced_at": None, "current": True}],
+    }
+
+
+TYPE_NAMES = {
+    "pan_card": "PAN card",
+    "gst_certificate": "GST certificate",
+    "bank_statement": "Bank statement",
+    "partnership_deed": "Partnership deed",
+    "incorporation_certificate": "Certificate of incorporation",
+    "unknown": "Document",
+}
+
+
+def owner_list_item(facts: dict) -> dict:
+    app, st = facts["app"], facts["stage"]
+    return {
+        "application_id": app["id"],
+        "business_name": app["business_name"],
+        "stage": st.stage,
+        "stage_slug": st.slug,
+        "progress_percent": progress(st.stage),
+        "documents": len(facts["docs"]),
+        "outstanding_requirements": len(requirements(facts)),
+        "assigned_officer": facts["officer_name"],
+        "created_at": app["created_at"],
+        "updated_at": app["updated_at"],
+    }
+
+
+def owner_overview(facts: dict, transport=None, allow_external=False) -> dict:
+    app, st = facts["app"], facts["stage"]
+    timeline = [
+        {"stage": e["stage"], "detail": e["detail"], "at": e["created_at"], "document_id": e["document_id"]}
+        for e in facts.get("timeline", [])
+    ]
+    return {
+        **owner_list_item(facts),
+        "journey_type": app["journey_type"],
+        "stage_detail": st.public(),
+        "stages": [
+            {"name": n, "reached": i + 1 <= st.index}
+            for i, n in enumerate(
+                ("Received", "Queued", "Reading", "Checking", "Investigation", "Additional Documents Required", "Officer Review", "Completed")
+            )
+        ],
+        "assigned_officer": facts["officer_name"],
+        "documents_detail": [_doc_owner(e, st.stage == "Completed") for e in facts["entries"]],
+        "progress_summary": owner_progress_summary(facts, transport, allow_external),
+        "outstanding": requirements(facts),
+        "replacement_history": [
+            {
+                "filename": r["old_filename"],
+                "replaced_at": r["replaced_at"],
+                "replacement_document_id": r["new_document_id"],
+            }
+            for r in facts["replacements"]
+        ],
+        "final_summary": final_summary(facts),
+        "timeline": timeline,
+        "pipeline_version": PIPELINE_VERSION,
+        "note": "Document checks are not an official verification and not the bank's decision.",
+    }
+
+
+# ---- officer ---------------------------------------------------------------------------------
+def case_flags(facts: dict) -> dict:
+    exc = [c for c in facts["checks"] if c["status"] in EXCEPTION_STATUSES]
+    bad_jobs = [j for j in facts["jobs"] if j["status"] in ("needs_human", "failed")]
+    return {
+        "exceptions": len(exc) + len(bad_jobs),
+        "needs_replacement": sum(e["outcome"]["needs_replacement"] for e in facts["entries"]),
+        "failed_jobs": len(bad_jobs),
+    }
+
+
+def inbox_item(facts: dict) -> dict:
+    app, st = facts["app"], facts["stage"]
+    flags = case_flags(facts)
+    last = facts["decisions"][-1] if facts["decisions"] else None
+    return {
+        "application_id": app["id"],
+        "business_name": app["business_name"],
+        "stage": st.stage,
+        "status": app["status"],
+        "documents": len(facts["docs"]),
+        "exceptions": flags["exceptions"],
+        "needs_replacement": flags["needs_replacement"],
+        "awaiting_customer": st.stage == "Additional Documents Required",
+        "pending_review": st.stage == "Officer Review",
+        "decided": bool(last and last["decision"] != "REQUEST_RESCAN"),
+        "last_decision": last["decision"] if last else None,
+        "ai_status": (facts["outcome"] or {}).get("status", "not_run"),
+        "submitted_at": app["created_at"],
+        "updated_at": app["updated_at"],
+    }
+
+
+def workspace(facts: dict, svc, app_id: str) -> dict:
+    app = facts["app"]
+    briefing = facts["briefing"]
+    docs = []
+    for e in facts["entries"]:
+        d, ex = e["doc"], e["extraction"] or {}
+        findings = [
+            {"kind": c["kind"], "status": c["status"], "detail": cf.masked(c["detail"]), "evidence": c["evidence_ids"]}
+            for c in facts["checks"]
+            if any(x.startswith(d["id"] + ":") for x in c.get("evidence_ids", []))
+        ]
+        job = e["job"]
+        docs.append(
+            {
+                "document_id": d["id"],
+                "filename": d["original_filename"],
+                "mime_type": d["mime_type"],
+                "type": ex.get("doc_type", "unknown"),
+                "version": e["version"],
+                "uploaded_at": d["created_at"],
+                "sha256": d["sha256"],
+                "stage": d["stage"],
+                "check_outcome": {k: e["outcome"][k] for k in ("code", "label", "detail")},
+                "verification": VERIFICATION_NOTE,
+                "reading": {
+                    "status": ex.get("status"),
+                    "pages": ex.get("read", {}).get("pages", []),
+                    "reasons": ex.get("read", {}).get("reasons", []),
+                    "warnings": ex.get("read", {}).get("warnings", []),
+                },
+                "findings": findings,
+                "job": job
+                and {
+                    "status": job["status"],
+                    "stage": job["stage"],
+                    "attempts": job["attempts"],
+                    "failure_code": job["failure_code"],
+                },
+                "masked_view_url": f"/api/officer/cases/{app_id}/documents/{d['id']}/masked",
+                "previous_versions": [
+                    {
+                        "version": i + 1,
+                        "document_id": r["old_document_id"],
+                        "filename": r["old_filename"],
+                        "sha256": r["old_sha256"],
+                        "type": r["old_doc_type"],
+                        "uploaded_at": r["old_uploaded_at"],
+                        "replaced_at": r["replaced_at"],
+                        "reading_summary": cf.loads(r["old_summary_json"]),
+                    }
+                    for i, r in enumerate(e["previous"])
+                ],
+            }
+        )
+    last = facts["decisions"][-1] if facts["decisions"] else None
+    chats = cf.messages_for(svc, app_id, "owner")
+    return {
+        "application": {
+            "id": app["id"],
+            "business_name": app["business_name"],
+            "journey_type": app["journey_type"],
+            "entity_type": facts["entity_type"],
+            "status": app["status"],
+            "submitted_at": app["created_at"],
+            "updated_at": app["updated_at"],
+            "assigned_officer": facts["officer_name"],
+        },
+        "stage": facts["stage"].public(),
+        "flags": case_flags(facts),
+        "documents": docs,
+        "ai_brief": briefing,
+        "ai_status": {
+            "status": (facts["outcome"] or {}).get("status", "not_run"),
+            "mode": (facts["ai"] or {}).get("mode", "not_run"),
+            "provider": (facts["ai"] or {}).get("provider"),
+            "model": (facts["ai"] or {}).get("model"),
+        },
+        "checks": facts["checks"],
+        "exceptions": [c for c in facts["checks"] if c["status"] in EXCEPTION_STATUSES],
+        "missing_document_types": facts["missing_types"],
+        "evidence_references": cf.evidence_refs(facts),
+        "replacement_requests": [
+            {"decision": d["decision"], "reason": d["reason"], "by": d["officer"], "at": d["recorded_at"]}
+            for d in facts["decisions"]
+            if d["decision"] == "REQUEST_RESCAN"
+        ],
+        "replacement_history": [
+            {
+                "old_document_id": r["old_document_id"],
+                "new_document_id": r["new_document_id"],
+                "old_filename": r["old_filename"],
+                "replaced_at": r["replaced_at"],
+            }
+            for r in facts["replacements"]
+        ],
+        "customer_communication": [m for m in chats if not m["is_draft"]],
+        "customer_drafts": [m for m in chats if m["is_draft"]],
+        "decision": last and {"outcome": last["decision"], "at": last["recorded_at"], "by": last["officer"]},
+        "corrections": [
+            {k: c[k] for k in ("field_name", "corrected_value", "reason", "created_at")}
+            for c in facts["corrections"]
+        ],
+        "jobs": facts["jobs"],
+        "pipeline_version": PIPELINE_VERSION,
+        "human_review_required": True,
+        "original_access": "Originals open only through the separately authorised, audited action.",
+    }

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 
+from finai.agent1.redact import PAN
 from finai.agent1.shield import ShieldError, mask
 from finai.ai.case_status import (
     StageResult,
@@ -137,6 +138,7 @@ def load(svc, queue, app_id: str) -> dict:
         "officer": officer,
         "officer_name": officer_display_name(officer["full_name"]) if officer else None,
         "stage": stage,
+        "timeline": svc.timeline(app_id),
         "required": required,
         "missing_types": [t for t in required if t not in types],
         "entity_type": entity if entity and entity != "not provided" else None,
@@ -195,6 +197,7 @@ def evidence_refs(facts: dict) -> list[dict]:
                     "doc_type": ex["doc_type"],
                     "version": ex["version"],
                     "field": f["name"],
+                    **({"pan": f["observed"]} if f["name"] == "pan" and PAN.fullmatch(f["observed"] or "") else {}),
                     "value": masked(f["observed"]),
                     "page": f["page"],
                     "line": f["evidence"]["line"],

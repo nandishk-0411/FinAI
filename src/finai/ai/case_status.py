@@ -36,7 +36,7 @@ _JOB_RANK = {
 }
 _RANK_STAGE = {1: "Queued", 2: "Reading", 3: "Checking", 4: "Investigation", 6: "Officer Review"}
 # document-level stages written by ApplicationService._stage (used when no job exists)
-_DOC_RANK = {"saved": 0, "queued": 1, "reading": 2, "checking": 3, "ready_for_officer": 6}
+_DOC_RANK = {"saved": 0, "queued": 1, "reading": 2, "checking": 3, "ready_for_officer": 6, "needs_attention": 6}
 
 OWNER_ACTIONABLE_FAILURES = frozenset(
     {"password_protected", "corrupt", "rejected", "unsupported", "unreadable"}
@@ -110,6 +110,8 @@ def derive_stage(
     if not docs:
         return _result("Received", "no_documents")
 
+    doc_ids = {d["id"] for d in docs}
+    jobs = [j for j in jobs if j["document_id"] in doc_ids]  # jobs of replaced files are history
     jobs_by_doc: dict[str, list[dict]] = {}
     for j in jobs:
         jobs_by_doc.setdefault(j["document_id"], []).append(j)

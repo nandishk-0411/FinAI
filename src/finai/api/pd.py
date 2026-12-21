@@ -231,6 +231,9 @@ def register(
                 else "A reviewer recorded a decision.",
             )
             audit.append(u.id, u.role, "decision.recorded", app_id, {"decision": b.decision})
+        from finai.ai.report import refresh_after_change
+
+        refresh_after_change(svc, app_id)  # persists the consolidated KYC report; never raises
         return {"recorded": b.decision}
 
     @app.post("/api/officer/mcp/invoke")
