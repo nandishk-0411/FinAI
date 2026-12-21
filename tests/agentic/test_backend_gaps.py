@@ -61,3 +61,60 @@ def test_still_failing_replacement_keeps_blocking(world):
     make_worker(world).drain()
     assert world.svc.run_row(aid)["smart"]["overall"] == "HARD_FAIL"
     assert decide(world, aid).status_code == 409
+
+
+def workspace(c, aid):
+    r = c.get(f"/api/officer/cases/{aid}/workspace", headers=officer_of(c, aid))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_workspace_decision_carries_the_recorded_reason_for_officers_only(world):
+    aid, _, _ = uploaded_case(world)
+    make_worker(world).drain()
+    assert workspace(world, aid)["decision"] is None
+    reason = "Reviewed against the documents; internal note ZEBRA-77."
+    r = world.post(
+        f"/api/officer/applications/{aid}/decision",
+        headers=officer_of(world, aid),
+        json={"decision": "APPROVE", "reason": reason},
+    )
+    assert r.status_code == 200, r.text
+    d = workspace(world, aid)["decision"]
+    assert set(d) == {"outcome", "at", "by", "reason"}
+    assert d["outcome"] == "APPROVE" and d["reason"] == reason
+    for path in ("overview", "summary", "report"):
+        t = world.get(f"/api/owner/applications/{aid}/{path}", headers=world.owner).text
+        assert "ZEBRA-77" not in t, path
+
+
+def test_unread_document_has_explicit_reading_state_and_keeps_status_null(world):
+    aid, _, _ = uploaded_case(world)  # queued, worker has not run
+    world.svc.db.run(
+        "UPDATE applications SET assigned_officer_id=? WHERE id=?", (uid(world, "off@example.com"), aid)
+    )
+    docs = workspace(world, aid)["documents"]
+    assert docs and all(d["reading"]["status"] is None for d in docs)
+    assert all(d["reading"]["state"] == "not_read" for d in docs)
+    make_worker(world).drain()
+    docs = workspace(world, aid)["documents"]
+    assert all(d["reading"]["state"] == d["reading"]["status"] for d in docs)
+    assert all(d["reading"]["state"] != "not_read" for d in docs)
+
+
+def test_job_ids_never_look_like_phone_numbers_to_the_output_gate(world, monkeypatch):
+    import types
+    import uuid as real_uuid
+
+    from finai.ai import jobs as jobs_mod
+    from finai.gates import output_gate
+
+    n = iter(range(100))
+    fake = types.SimpleNamespace(
+        uuid4=lambda: real_uuid.UUID(hex=f"a9876543210a98{next(n):02d}" + "3210987654321098")
+    )
+    monkeypatch.setattr(jobs_mod, "uuid", fake)
+    aid, _, _ = uploaded_case(world)
+    ids = [j["id"] for j in world.queue.for_application(aid)]
+    assert len(ids) == 2
+    assert [j["id"] for j in output_gate({"jobs": [{"id": i} for i in ids]})["jobs"]] == ids

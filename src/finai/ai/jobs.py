@@ -64,7 +64,8 @@ class JobQueue:
     ) -> tuple[str, bool]:
         """Returns (job_id, created). A repeat for the same file version returns the existing job."""
         now = _iso(self.clock())
-        jid = "job-" + uuid.uuid4().hex[:16]
+        h = uuid.uuid4().hex  # separators keep a digit run from reading as a phone number
+        jid = f"job-{h[:6]}x{h[6:12]}x{h[12:16]}"
         rows = self.db.run(
             "INSERT INTO processing_jobs(id,application_id,document_id,document_version,document_sha256,"
             "pipeline_version,stage,status,attempts,max_attempts,next_attempt_at,created_at,updated_at) "
