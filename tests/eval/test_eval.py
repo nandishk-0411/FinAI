@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from finai.agent1.llm import ExtractionResponse, FakeLLMClient, RawField, Segment
+from finai.agent1.llm import ExtractionResponse, FakeLLMClient, Segment
 from finai.agent1.synthetic import synthetic_responses
 from finai.agents.decision import SampleDecisionClient
 from finai.eval.adversarial import run_adversarial
