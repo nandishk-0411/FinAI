@@ -36,7 +36,15 @@ def _doc_owner(e: dict, locked: bool) -> dict:
             }
             for i, r in enumerate(e["previous"])
         ]
-        + [{"version": e["version"], "filename": d["original_filename"], "uploaded_at": d["created_at"], "replaced_at": None, "current": True}],
+        + [
+            {
+                "version": e["version"],
+                "filename": d["original_filename"],
+                "uploaded_at": d["created_at"],
+                "replaced_at": None,
+                "current": True,
+            }
+        ],
     }
 
 
@@ -69,7 +77,12 @@ def owner_list_item(facts: dict) -> dict:
 def owner_overview(facts: dict, transport=None, allow_external=False) -> dict:
     app, st = facts["app"], facts["stage"]
     timeline = [
-        {"stage": e["stage"], "detail": e["detail"], "at": e["created_at"], "document_id": e["document_id"]}
+        {
+            "stage": e["stage"],
+            "detail": e["detail"],
+            "at": e["created_at"],
+            "document_id": e["document_id"],
+        }
         for e in facts.get("timeline", [])
     ]
     return {
@@ -79,7 +92,16 @@ def owner_overview(facts: dict, transport=None, allow_external=False) -> dict:
         "stages": [
             {"name": n, "reached": i + 1 <= st.index}
             for i, n in enumerate(
-                ("Received", "Queued", "Reading", "Checking", "Investigation", "Additional Documents Required", "Officer Review", "Completed")
+                (
+                    "Received",
+                    "Queued",
+                    "Reading",
+                    "Checking",
+                    "Investigation",
+                    "Additional Documents Required",
+                    "Officer Review",
+                    "Completed",
+                )
             )
         ],
         "assigned_officer": facts["officer_name"],
@@ -141,7 +163,12 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
     for e in facts["entries"]:
         d, ex = e["doc"], e["extraction"] or {}
         findings = [
-            {"kind": c["kind"], "status": c["status"], "detail": cf.masked(c["detail"]), "evidence": c["evidence_ids"]}
+            {
+                "kind": c["kind"],
+                "status": c["status"],
+                "detail": cf.masked(c["detail"]),
+                "evidence": c["evidence_ids"],
+            }
             for c in facts["checks"]
             if any(x.startswith(d["id"] + ":") for x in c.get("evidence_ids", []))
         ]
@@ -216,7 +243,12 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
         "missing_document_types": facts["missing_types"],
         "evidence_references": cf.evidence_refs(facts),
         "replacement_requests": [
-            {"decision": d["decision"], "reason": d["reason"], "by": d["officer"], "at": d["recorded_at"]}
+            {
+                "decision": d["decision"],
+                "reason": d["reason"],
+                "by": d["officer"],
+                "at": d["recorded_at"],
+            }
             for d in facts["decisions"]
             if d["decision"] == "REQUEST_RESCAN"
         ],
@@ -231,7 +263,8 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
         ],
         "customer_communication": [m for m in chats if not m["is_draft"]],
         "customer_drafts": [m for m in chats if m["is_draft"]],
-        "decision": last and {"outcome": last["decision"], "at": last["recorded_at"], "by": last["officer"]},
+        "decision": last
+        and {"outcome": last["decision"], "at": last["recorded_at"], "by": last["officer"]},
         "corrections": [
             {k: c[k] for k in ("field_name", "corrected_value", "reason", "created_at")}
             for c in facts["corrections"]

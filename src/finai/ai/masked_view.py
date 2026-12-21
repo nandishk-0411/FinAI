@@ -43,9 +43,7 @@ def _spans(text: str, business_pan: str | None) -> list[tuple[int, int]]:
     out = []
     for rx in (EMAIL, AADHAAR, PHONE):
         out += [(m.start(), m.end()) for m in rx.finditer(text)]
-    out += [
-        (m.start(), m.end()) for m in PAN.finditer(text) if m.group() != (business_pan or "")
-    ]
+    out += [(m.start(), m.end()) for m in PAN.finditer(text) if m.group() != (business_pan or "")]
     out += [(m.start(2), m.end(2)) for m in LABELED_NAME.finditer(text)]
     return out
 
@@ -72,7 +70,9 @@ def _ocr_boxes(lines: list[dict], page: int, size, business_pan) -> list | None:
     page_lines = [ln for ln in lines if ln["page"] == page]
     boxes = []
     for ln in page_lines:
-        hit = bool(TOKEN.search(ln["text"])) or bool(detect(ln["text"], frozenset({business_pan or ""})))
+        hit = bool(TOKEN.search(ln["text"])) or bool(
+            detect(ln["text"], frozenset({business_pan or ""}))
+        )
         hit = hit or bool(LABELED_NAME.search(ln["text"]))
         if not hit:
             continue
@@ -109,7 +109,12 @@ def _pdf_pages(data: bytes, lines: list[dict], pages_meta: dict[int, dict], busi
                         continue
                     key = round((bt + t) / 2 / 2)
                     cur = rows.setdefault(key, [l, bt, r, t])
-                    cur[0], cur[1], cur[2], cur[3] = min(cur[0], l), min(cur[1], bt), max(cur[2], r), max(cur[3], t)
+                    cur[0], cur[1], cur[2], cur[3] = (
+                        min(cur[0], l),
+                        min(cur[1], bt),
+                        max(cur[2], r),
+                        max(cur[3], t),
+                    )
                 for l, bt, r, t in rows.values():
                     boxes.append((l * SCALE, (h_pt - t) * SCALE, r * SCALE, (h_pt - bt) * SCALE))
             # a text-layer page may still carry a scanned image: if OCR lines exist, add them
@@ -216,13 +221,19 @@ def make_derivative(
     if ext is not None:
         try:
             out, media, rep = ext(name, data, business_pan=business_pan)
-            return out, media, {**(rep if isinstance(rep, dict) else {}), "generator": "redact_derivative"}
+            return (
+                out,
+                media,
+                {**(rep if isinstance(rep, dict) else {}), "generator": "redact_derivative"},
+            )
         except Exception:  # noqa: BLE001 - fall through to the conservative local redactor
             pass
     return fallback_derivative(name, data, business_pan=business_pan, lines=lines, pages=pages)
 
 
-def cached_derivative(svc, app_id: str, doc: dict, facts_ext: dict | None) -> tuple[bytes, str, dict]:
+def cached_derivative(
+    svc, app_id: str, doc: dict, facts_ext: dict | None
+) -> tuple[bytes, str, dict]:
     """The redacted derivative of one document version, generated once and kept in the database."""
     gen = generator_id()
     rows = svc.db.run(
@@ -233,7 +244,11 @@ def cached_derivative(svc, app_id: str, doc: dict, facts_ext: dict | None) -> tu
         import json
 
         r = rows[0]
-        return bytes(r["data"]), r["media_type"], json.loads(r["report_json"] or "{}") | {"cached": True}
+        return (
+            bytes(r["data"]),
+            r["media_type"],
+            json.loads(r["report_json"] or "{}") | {"cached": True},
+        )
     data = svc.file_bytes(doc)
     if hashlib.sha256(data).hexdigest() != doc["sha256"]:
         raise ValueError("checksum mismatch")

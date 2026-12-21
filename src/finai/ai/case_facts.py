@@ -9,7 +9,6 @@ from collections import defaultdict
 from finai.agent1.redact import PAN
 from finai.agent1.shield import ShieldError, mask
 from finai.ai.case_status import (
-    StageResult,
     derive_stage,
     document_outcome,
     officer_display_name,
@@ -34,8 +33,7 @@ def load(svc, queue, app_id: str) -> dict:
     docs = svc.documents(app_id)
     jobs = [dict(j) for j in (queue.for_application(app_id) if queue else [])]
     decisions = [
-        dict(r)
-        for r in db.run("SELECT * FROM decisions WHERE packet_id=? ORDER BY seq", (app_id,))
+        dict(r) for r in db.run("SELECT * FROM decisions WHERE packet_id=? ORDER BY seq", (app_id,))
     ]
     exts: dict[str, dict] = {}
     for r in db.run(
@@ -197,7 +195,11 @@ def evidence_refs(facts: dict) -> list[dict]:
                     "doc_type": ex["doc_type"],
                     "version": ex["version"],
                     "field": f["name"],
-                    **({"pan": f["observed"]} if f["name"] == "pan" and PAN.fullmatch(f["observed"] or "") else {}),
+                    **(
+                        {"pan": f["observed"]}
+                        if f["name"] == "pan" and PAN.fullmatch(f["observed"] or "")
+                        else {}
+                    ),
                     "value": masked(f["observed"]),
                     "page": f["page"],
                     "line": f["evidence"]["line"],

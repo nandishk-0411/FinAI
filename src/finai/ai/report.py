@@ -81,13 +81,13 @@ OWNER_SYSTEM = (
     "You write a short, warm progress note for a small-business owner applying to a bank. Use only "
     "the JSON facts. Two or three plain sentences. Never predict or promise an outcome, never say "
     "anything is approved or verified, never mention scores, checks by name, flags or internal "
-    "terms. Reply as JSON: {\"text\": str}."
+    'terms. Reply as JSON: {"text": str}.'
 )
 OFFICER_SYSTEM = (
     "You write a neutral narrative paragraph for a bank officer's KYC report, using only the JSON "
     "facts (document types are labels, names are masked). Say what was read, what is consistent, "
     "what is unresolved and what is NOT verified against official sources. Never recommend "
-    "approval or rejection, never claim external verification. Reply as JSON: {\"text\": str}."
+    'approval or rejection, never claim external verification. Reply as JSON: {"text": str}.'
 )
 
 _cache: dict[str, tuple[str, dict]] = {}
@@ -116,7 +116,11 @@ def requirements(facts: dict) -> list[dict]:
                 "blocking": True,
             }
         )
-    elif facts["ai"] and facts["missing_types"] and not (last and last["decision"] != "REQUEST_RESCAN"):
+    elif (
+        facts["ai"]
+        and facts["missing_types"]
+        and not (last and last["decision"] != "REQUEST_RESCAN")
+    ):
         for t in facts["missing_types"]:
             out.append(
                 {
@@ -153,7 +157,10 @@ def owner_progress_summary(
     payload = {
         "stage": stage.stage,
         "documents": [
-            {"type": e["extraction"]["doc_type"] if e["extraction"] else "unknown", "outcome": e["outcome"]["label"]}
+            {
+                "type": e["extraction"]["doc_type"] if e["extraction"] else "unknown",
+                "outcome": e["outcome"]["label"],
+            }
             for e in facts["entries"]
         ],
         "outstanding_items": len(reqs),
@@ -236,8 +243,16 @@ def _verification_block(facts: dict) -> dict:
             "proves": "Demo data only; not an official register.",
         },
         {"source": "GSTN portal", "performed": False, "proves": "Not consulted in this build."},
-        {"source": "Income Tax Department PAN service", "performed": False, "proves": "Not consulted in this build."},
-        {"source": "Issuing bank confirmation of statements", "performed": False, "proves": "Not consulted in this build."},
+        {
+            "source": "Income Tax Department PAN service",
+            "performed": False,
+            "proves": "Not consulted in this build.",
+        },
+        {
+            "source": "Issuing bank confirmation of statements",
+            "performed": False,
+            "proves": "Not consulted in this build.",
+        },
     ]
     unverified = []
     for doc_id, ex in facts["exts"].items():
@@ -270,7 +285,12 @@ def _verification_block(facts: dict) -> dict:
 
 def _issues(facts: dict) -> tuple[list[dict], list[dict]]:
     unresolved = [
-        {"kind": c["kind"], "status": c["status"], "detail": c["detail"], "evidence": c["evidence_ids"]}
+        {
+            "kind": c["kind"],
+            "status": c["status"],
+            "detail": c["detail"],
+            "evidence": c["evidence_ids"],
+        }
         for c in facts["checks"]
         if c["status"] in ("discrepancy_found", "unable_to_read")
     ]
@@ -335,13 +355,19 @@ def build_report(
             }
             for e in facts["entries"]
         ],
-        "checks": [{"status": c["status"], "detail": gate.sanitize_text(c["detail"])} for c in facts["checks"]],
+        "checks": [
+            {"status": c["status"], "detail": gate.sanitize_text(c["detail"])}
+            for c in facts["checks"]
+        ],
         "missing": facts["missing_types"],
         "replacements": len(facts["replacements"]),
         "decided": bool(final),
     }
     text, meta = _ask(transport, allow_external, OFFICER_SYSTEM, safe_payload, owner=False)
-    narrative = {"text": text or _officer_template(facts), **(meta if text else {"mode": meta["mode"], "note": meta.get("note")})}
+    narrative = {
+        "text": text or _officer_template(facts),
+        **(meta if text else {"mode": meta["mode"], "note": meta.get("note")}),
+    }
     inv = (facts["briefing"] or {}).get("investigator")
     officer_view = {
         "view": "officer",
@@ -356,7 +382,11 @@ def build_report(
             "updated_at": app["updated_at"],
         },
         "assigned_officer": facts["officer"]
-        and {"display_name": facts["officer_name"], "staff_level": facts["officer"]["staff_level"], "branch": facts["officer"]["branch"]},
+        and {
+            "display_name": facts["officer_name"],
+            "staff_level": facts["officer"]["staff_level"],
+            "branch": facts["officer"]["branch"],
+        },
         "documents": [
             {
                 "document_id": e["doc"]["id"],
@@ -411,7 +441,12 @@ def build_report(
             "recorded_at": final["recorded_at"],
         },
         "decision_history": [
-            {"outcome": d["decision"], "reason": d["reason"], "by": d["officer"], "at": d["recorded_at"]}
+            {
+                "outcome": d["decision"],
+                "reason": d["reason"],
+                "by": d["officer"],
+                "at": d["recorded_at"],
+            }
             for d in facts["decisions"]
         ],
         "narrative": narrative,

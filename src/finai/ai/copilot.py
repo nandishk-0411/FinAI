@@ -117,10 +117,22 @@ class CopilotTools:
         k = max(1, min(int(k) if str(k).isdigit() else 5, 8))
         pool = [e for e in self.index.values() if self._usable(e)]
         scored = sorted(
-            ((cosine(q, embed(f"{e['doc_type']} {e['field'] or ''} {e['text']}")), e) for e in pool),
+            (
+                (cosine(q, embed(f"{e['doc_type']} {e['field'] or ''} {e['text']}")), e)
+                for e in pool
+            ),
             key=lambda s: -s[0],
         )
-        hits = [(s, e) for s, e in scored[:k] if s > 0.05]
+        qt = set(re.findall(r"[a-z0-9]+", str(query).lower()))
+        hits = [
+            (s, e)
+            for s, e in scored[:k]
+            if s > 0.1
+            and qt
+            & set(
+                re.findall(r"[a-z0-9]+", f"{e['doc_type']} {e['field'] or ''} {e['text']}".lower())
+            )
+        ]
         return {"matches": [self._ev(e) | {"score": round(s, 3)} for s, e in hits]}
 
     def get_document_summary(self, document_id: str = "") -> dict:
@@ -182,7 +194,10 @@ class CopilotTools:
                     "version_now": e["version"],
                     "replaced_at": old["replaced_at"],
                     "before": {"type": snap.get("doc_type"), "status": snap.get("status")},
-                    "after": {"type": (e["extraction"] or {}).get("doc_type"), "status": (e["extraction"] or {}).get("status")},
+                    "after": {
+                        "type": (e["extraction"] or {}).get("doc_type"),
+                        "status": (e["extraction"] or {}).get("status"),
+                    },
                     "changed_fields": changes[:30],
                     "evidence": [
                         f["evidence"]["evidence_id"]
@@ -191,13 +206,21 @@ class CopilotTools:
                     ][:20],
                 }
             )
-        return {"comparisons": out, "note": None if out else "No document in this case was replaced."}
+        return {
+            "comparisons": out,
+            "note": None if out else "No document in this case was replaced.",
+        }
 
     def list_discrepancies(self) -> dict:
         self.records.add("ai_case_results")
         return {
             "open": [
-                {"kind": c["kind"], "status": c["status"], "detail": self._safe_text(c["detail"]), "evidence": c["evidence_ids"]}
+                {
+                    "kind": c["kind"],
+                    "status": c["status"],
+                    "detail": self._safe_text(c["detail"]),
+                    "evidence": c["evidence_ids"],
+                }
                 for c in self.facts["checks"]
                 if c["status"] in ("discrepancy_found", "unable_to_read")
             ],
@@ -218,7 +241,11 @@ class CopilotTools:
     def get_case_history(self) -> dict:
         self.records.update({"case_events", "decisions", "document_replacements"})
         ev = [
-            {"stage": e["stage"], "detail": self._safe_text(e["detail"] or ""), "at": e["created_at"]}
+            {
+                "stage": e["stage"],
+                "detail": self._safe_text(e["detail"] or ""),
+                "at": e["created_at"],
+            }
             for e in self.svc.timeline(self.app_id)
         ]
         return {
@@ -248,7 +275,11 @@ class CopilotTools:
             "recommended_next_action": inv.get("recommended_next_action"),
             "uncertainty": inv.get("uncertainty"),
             "findings": [
-                {"statement": self._safe_text(f["statement"]), "evidence": f["evidence"], "verification": f["verification"]}
+                {
+                    "statement": self._safe_text(f["statement"]),
+                    "evidence": f["evidence"],
+                    "verification": f["verification"],
+                }
                 for f in inv.get("findings", [])
             ],
             "discrepancies": [
@@ -272,7 +303,10 @@ class CopilotTools:
         lines.append("Please upload them in your application. Thank you.")
         body = "\n".join(lines)
         if not client_safe(body):
-            return {"created": False, "reason": "The wording was not safe to send; write it manually."}
+            return {
+                "created": False,
+                "reason": "The wording was not safe to send; write it manually.",
+            }
         m = self.svc._msg(self.app_id, "owner", "assistant", None, body, draft=True)
         self.draft_id = m["id"]
         self.records.add("chat_messages")
@@ -324,14 +358,24 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
         if r["open"]:
             parts.append("Open findings:\n" + "\n".join(f"- {o['detail']}" for o in r["open"]))
         else:
-            parts.append(f"No discrepancy or unreadable checks are open ({r['checks_run']} checks run).")
+            parts.append(
+                f"No discrepancy or unreadable checks are open ({r['checks_run']} checks run)."
+            )
         cites += _cites(r)
     if re.search(r"missing|requir|outstanding|need|ask", q):
         r = tools.call("explain_missing_requirements", {})
         miss = [TYPE_LABEL.get(t, t) for t in r["missing_document_types"]]
         parts.append(
-            ("Missing document types: " + ", ".join(miss) + ". " if miss else "No required document type is missing. ")
-            + (f"{len(r['needs_clearer_copy'])} file(s) need a clearer copy." if r["needs_clearer_copy"] else "")
+            (
+                "Missing document types: " + ", ".join(miss) + ". "
+                if miss
+                else "No required document type is missing. "
+            )
+            + (
+                f"{len(r['needs_clearer_copy'])} file(s) need a clearer copy."
+                if r["needs_clearer_copy"]
+                else ""
+            )
         )
     if re.search(r"histor|timeline|what happened|stage|when", q):
         r = tools.call("get_case_history", {})
@@ -379,7 +423,9 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
     return "\n".join(parts), cites
 
 
-def _finish(answer: str, cites: list[str], tools: CopilotTools, insufficient: bool) -> tuple[str, list[dict], bool]:
+def _finish(
+    answer: str, cites: list[str], tools: CopilotTools, insufficient: bool
+) -> tuple[str, list[dict], bool]:
     valid = [c for c in dict.fromkeys(cites) if c in tools.index]
     if len(valid) != len(set(cites)):
         tools.flags.add("fabricated_citation_dropped")
@@ -394,9 +440,7 @@ def _finish(answer: str, cites: list[str], tools: CopilotTools, insufficient: bo
     if not valid and not tools.records:
         insufficient = True
         answer = INSUFFICIENT
-    cdet = [
-        tools._ev(tools.index[c]) for c in valid
-    ]
+    cdet = [tools._ev(tools.index[c]) for c in valid]
     return answer, cdet, insufficient
 
 
@@ -498,7 +542,10 @@ def ask(
     if leaks(message, strict=False):
         raise CopilotError(422, "Please don't type personal numbers or emails into the copilot.")
     tools = CopilotTools(svc, queue, app_id, officer)
-    past = [{"role": h["role"], "text": h["body"][:400]} for h in history_for(svc, app_id, officer.id, 8)]
+    past = [
+        {"role": h["role"], "text": h["body"][:400]}
+        for h in history_for(svc, app_id, officer.id, 8)
+    ]
     note = None
     if transport is None:
         mode, prov, model = "deterministic", "", ""
@@ -506,16 +553,28 @@ def ask(
         mode, prov, model, note = "deterministic", "", "", "External models are not permitted here."
         transport = None
     else:
-        mode, prov, model = ("sample" if transport.mode == "sample" else "model"), transport.name, transport.model
+        mode, prov, model = (
+            ("sample" if transport.mode == "sample" else "model"),
+            transport.name,
+            transport.model,
+        )
     _store(svc, app_id, officer.id, "officer", message)
     answer, cites, insufficient = "", [], False
     if transport is not None:
         try:
             answer, cites, insufficient = _model_loop(transport, message, past, tools)
         except PrivacyBlocked:
-            mode, note, transport = "unavailable", "Blocked by the privacy gate; showing a plain search.", None
+            mode, note, transport = (
+                "unavailable",
+                "Blocked by the privacy gate; showing a plain search.",
+                None,
+            )
         except LlmError as e:
-            mode, note, transport = "unavailable", f"The model was unavailable ({e.code}); showing a plain search.", None
+            mode, note, transport = (
+                "unavailable",
+                f"The model was unavailable ({e.code}); showing a plain search.",
+                None,
+            )
             tools.flags.add("model_unavailable")
     if transport is None:
         tools.used.clear()
@@ -536,7 +595,9 @@ def ask(
         model=model,
         flags=flags,
     )
-    svc.audit.append(officer.id, officer.role, "copilot.ask", app_id, {"tools": len(tools.used), "mode": mode})
+    svc.audit.append(
+        officer.id, officer.role, "copilot.ask", app_id, {"tools": len(tools.used), "mode": mode}
+    )
     return {
         "id": mid,
         "answer": answer,

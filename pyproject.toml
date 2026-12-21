@@ -35,11 +35,14 @@ select = ["E", "F", "I", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["mocked_model: uses a scripted fake model transport (not a real model)"]
 pythonpath = ["."]  # lets tests import `tests.api.apihelp` when run via the `pytest` script (CI)
 
 [tool.ruff.lint.per-file-ignores]
 "src/finai/api/app.py" = ["B008"]  # FastAPI Depends() idiom
 "tests/**" = ["E731", "E501"]
+"src/finai/api/case_routes.py" = ["B008", "E501"]
+"src/finai/ai/{copilot,report,case_views,case_facts,masked_view,agentic_schema}.py" = ["E501", "E741"]
 "src/finai/api/pd.py" = ["B008", "E501"]
 "src/finai/agents/decision.py" = ["E501"]
 "src/finai/applications.py" = ["E501"]

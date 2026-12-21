@@ -17,9 +17,15 @@ def test_owner_sees_only_own_cases(world):
     assert [a["application_id"] for a in mine] == [aid]
     assert world.get("/api/owner/applications", headers=world.owner2).json() == []
     for path in ("overview", "summary", "report", "chat"):
-        assert world.get(f"/api/owner/applications/{aid}/{path}", headers=world.owner2).status_code == 404
+        assert (
+            world.get(f"/api/owner/applications/{aid}/{path}", headers=world.owner2).status_code
+            == 404
+        )
     assert world.get("/api/owner/applications", headers=world.officer).status_code == 403
-    assert world.get(f"/api/owner/applications/{aid}/overview", headers=world.officer).status_code == 403
+    assert (
+        world.get(f"/api/owner/applications/{aid}/overview", headers=world.officer).status_code
+        == 403
+    )
 
 
 def test_overview_stage_comes_from_real_records(world):
@@ -59,7 +65,9 @@ def test_replacement_is_document_specific_and_hook_fires_once(world, monkeypatch
     aid, g, p = ready_case(world)
     calls = []
     real = hooks.on_document_replaced
-    monkeypatch.setattr(hooks, "on_document_replaced", lambda a, d, **kw: (calls.append((a, d)), real(a, d, **kw)))
+    monkeypatch.setattr(
+        hooks, "on_document_replaced", lambda a, d, **kw: (calls.append((a, d)), real(a, d, **kw))
+    )
     new = synth.digital_pdf([[*synth.PAN_LINES, "Note: clearer copy"]])
     r = world.post(
         f"/api/owner/applications/{aid}/documents/{p['id']}/replace",
@@ -71,7 +79,9 @@ def test_replacement_is_document_specific_and_hook_fires_once(world, monkeypatch
     assert calls == [(aid, nid)]
     ids = [d["id"] for d in world.svc.documents(aid)]
     assert g["id"] in ids and nid in ids and p["id"] not in ids
-    assert [j["document_id"] for j in world.queue.for_application(aid) if j["status"] == "queued"] == [nid]
+    assert [
+        j["document_id"] for j in world.queue.for_application(aid) if j["status"] == "queued"
+    ] == [nid]
     o = world.get(f"/api/owner/applications/{aid}/overview", headers=world.owner).json()
     assert o["stage"] == "Queued"
     nd = next(d for d in o["documents_detail"] if d["document_id"] == nid)
@@ -79,7 +89,10 @@ def test_replacement_is_document_specific_and_hook_fires_once(world, monkeypatch
     assert nd["history"][0]["filename"] == "pan.pdf"
     assert o["replacement_history"][0]["filename"] == "pan.pdf"
     make_worker(world).drain()
-    assert world.get(f"/api/owner/applications/{aid}/overview", headers=world.owner).json()["stage"] == "Officer Review"
+    assert (
+        world.get(f"/api/owner/applications/{aid}/overview", headers=world.owner).json()["stage"]
+        == "Officer Review"
+    )
 
 
 def test_replacement_refuses_foreign_unknown_and_decided(world):
@@ -89,7 +102,9 @@ def test_replacement_refuses_foreign_unknown_and_decided(world):
     f = {"file": ("x.pdf", synth.digital_pdf([synth.PAN_LINES, ["more"]]), "application/pdf")}
     url = lambda a, d: f"/api/owner/applications/{a}/documents/{d}/replace"  # noqa: E731
     assert world.post(url(aid, p["id"]), headers=world.owner2, files=f).status_code == 404
-    assert world.post(url(aid, od["id"]), headers=world.owner, files=f).status_code == 404  # other app's doc
+    assert (
+        world.post(url(aid, od["id"]), headers=world.owner, files=f).status_code == 404
+    )  # other app's doc
     assert world.post(url(aid, "doc-nope"), headers=world.owner, files=f).status_code == 404
     assert world.post(url(aid, p["id"]), headers=world.officer, files=f).status_code == 403
     world.svc.db.run("UPDATE applications SET status='decided' WHERE id=?", (aid,))
@@ -98,18 +113,28 @@ def test_replacement_refuses_foreign_unknown_and_decided(world):
 
 def test_owner_chat_history_is_persisted_and_filtered(world):
     aid, *_ = ready_case(world)
-    r = world.post(f"/api/owner/applications/{aid}/chat", headers=world.owner, json={"message": "What happens next?"})
+    r = world.post(
+        f"/api/owner/applications/{aid}/chat",
+        headers=world.owner,
+        json={"message": "What happens next?"},
+    )
     assert r.status_code == 200, r.text
     log = world.get(f"/api/owner/applications/{aid}/chat", headers=world.owner).json()
     assert [m["sender_role"] for m in log] == ["owner", "assistant"]
-    bad = world.post(f"/api/owner/applications/{aid}/chat", headers=world.owner, json={"message": "my aadhaar 2345 6789 0123"})
+    bad = world.post(
+        f"/api/owner/applications/{aid}/chat",
+        headers=world.owner,
+        json={"message": "my aadhaar 2345 6789 0123"},
+    )
     assert bad.status_code == 422
 
 
 def test_officer_inbox_and_workspace_only_for_assigned(world):
     mine, *_ = ready_case(world)
     theirs, *_ = ready_case(world, name="Other Co")
-    world.svc.db.run("UPDATE applications SET assigned_officer_id='someone-else' WHERE id=?", (theirs,))
+    world.svc.db.run(
+        "UPDATE applications SET assigned_officer_id='someone-else' WHERE id=?", (theirs,)
+    )
     free = new_case(world, world.owner2, "Free Co")
     inbox = world.get("/api/officer/inbox", headers=world.officer).json()
     assert [c["application_id"] for c in inbox["cases"]] == [mine]
@@ -120,17 +145,30 @@ def test_officer_inbox_and_workspace_only_for_assigned(world):
     w = ws.json()
     assert w["ai_brief"]["human_review_required"] and w["evidence_references"]
     assert all(d["masked_view_url"].endswith("/masked") for d in w["documents"])
-    for other in (theirs, free):  # another officer's case, and an unassigned case of another customer
-        assert world.get(f"/api/officer/cases/{other}/workspace", headers=world.officer).status_code == 404
-    assert world.get(f"/api/officer/cases/{mine}/workspace", headers=world.manager).status_code == 403
+    for other in (
+        theirs,
+        free,
+    ):  # another officer's case, and an unassigned case of another customer
+        assert (
+            world.get(f"/api/officer/cases/{other}/workspace", headers=world.officer).status_code
+            == 404
+        )
+    assert (
+        world.get(f"/api/officer/cases/{mine}/workspace", headers=world.manager).status_code == 403
+    )
     assert world.get(f"/api/officer/cases/{mine}/workspace", headers=world.owner).status_code == 403
     assert world.get("/api/officer/inbox", headers=world.owner).status_code == 403
 
 
 def test_masked_viewer_serves_only_redacted_derivative(world):
-    lines = ["Goods and Services Tax Registration Certificate", "Owner Name: Rajesh Kumar",
-             "Aadhaar: 2345 6789 0123", "Phone: 98765 43210", "Email: a.b@example.com",
-             f"GSTIN: {synth.valid_gstin()}"]
+    lines = [
+        "Goods and Services Tax Registration Certificate",
+        "Owner Name: Rajesh Kumar",
+        "Aadhaar: 2345 6789 0123",
+        "Phone: 98765 43210",
+        "Email: a.b@example.com",
+        f"GSTIN: {synth.valid_gstin()}",
+    ]
     aid = new_case(world)
     original = synth.digital_pdf([lines])
     d = upload(world, aid, "g.pdf", original)
@@ -147,7 +185,22 @@ def test_masked_viewer_serves_only_redacted_derivative(world):
     assert again.content == r.content
     n = world.svc.db.run("SELECT COUNT(*) AS n FROM derivative_cache")[0]["n"]
     assert n == 1
-    assert world.get(f"/api/officer/cases/{aid}/documents/{d['id']}/masked", headers=world.manager).status_code == 403
-    assert world.get(f"/api/officer/cases/{aid}/documents/doc-zzz/masked", headers=world.officer).status_code == 404
+    assert (
+        world.get(
+            f"/api/officer/cases/{aid}/documents/{d['id']}/masked", headers=world.manager
+        ).status_code
+        == 403
+    )
+    assert (
+        world.get(
+            f"/api/officer/cases/{aid}/documents/doc-zzz/masked", headers=world.officer
+        ).status_code
+        == 404
+    )
     world.svc.db.run("UPDATE applications SET assigned_officer_id=NULL WHERE id=?", (aid,))
-    assert world.get(f"/api/officer/cases/{aid}/documents/{d['id']}/masked", headers=world.officer).status_code == 404
+    assert (
+        world.get(
+            f"/api/officer/cases/{aid}/documents/{d['id']}/masked", headers=world.officer
+        ).status_code
+        == 404
+    )

@@ -18,9 +18,9 @@ from pydantic import BaseModel
 
 from finai import uploads
 from finai.ai import case_facts as cf
+from finai.ai import case_views as views
 from finai.ai import copilot as cp
 from finai.ai import hooks, masked_view, report
-from finai.ai import case_views as views
 from finai.ai.agentic_schema import ensure_schema
 from finai.ai.case_status import officer_display_name
 from finai.ai.llm import transport_from_env
@@ -160,9 +160,7 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
         return safe(report.final_summary(cf.load(svc, queue, app_id)))
 
     @app.post("/api/owner/applications/{app_id}/documents/{doc_id}/replace")
-    def owner_replace(
-        app_id: str, doc_id: str, file: Annotated[UploadFile, File()], u=owner_only
-    ):
+    def owner_replace(app_id: str, doc_id: str, file: Annotated[UploadFile, File()], u=owner_only):
         mine(u, app_id)
         data = file.file.read(svc.cfg.direct_upload_max + 1)
         new = replace_document(svc, u, app_id, doc_id, file.filename or "", file.content_type, data)
@@ -206,10 +204,16 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
         waiting = svc.db.run(
             "SELECT COUNT(*) AS n FROM applications WHERE assigned_officer_id IS NULL AND status<>'draft'"
         )[0]["n"]
-        team = svc.db.run("SELECT COUNT(*) AS n FROM users WHERE role='officer' AND is_active=?", (True,))[0]["n"]
+        team = svc.db.run(
+            "SELECT COUNT(*) AS n FROM users WHERE role='officer' AND is_active=?", (True,)
+        )[0]["n"]
         return safe(
             {
-                "officer": {"display_name": officer_display_name(u.full_name), "staff_level": u.staff_level, "branch": u.branch},
+                "officer": {
+                    "display_name": officer_display_name(u.full_name),
+                    "staff_level": u.staff_level,
+                    "branch": u.branch,
+                },
                 "workload": {
                     "assigned_total": len(items),
                     "open": len(open_),

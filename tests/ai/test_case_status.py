@@ -13,7 +13,13 @@ def doc(i="d1", stage="saved", at="2026-01-01T00:00:00+00:00"):
 
 
 def job(i="d1", status="queued", stage="queued", attempts=0, code=None):
-    return {"document_id": i, "status": status, "stage": stage, "attempts": attempts, "failure_code": code}
+    return {
+        "document_id": i,
+        "status": status,
+        "stage": stage,
+        "attempts": attempts,
+        "failure_code": code,
+    }
 
 
 def stage(**kw):
@@ -57,7 +63,13 @@ def test_additional_documents_required():
 
 
 def test_internal_failure_is_not_an_owner_action():
-    assert stage(docs=[doc(stage="needs_attention")], jobs=[job(status="needs_human", code="privacy_blocked")]) == "Officer Review"
+    assert (
+        stage(
+            docs=[doc(stage="needs_attention")],
+            jobs=[job(status="needs_human", code="privacy_blocked")],
+        )
+        == "Officer Review"
+    )
 
 
 def test_rescan_answered_by_a_newer_document_resumes_processing():
@@ -71,7 +83,13 @@ def test_rescan_answered_by_a_newer_document_resumes_processing():
 
 
 def test_officer_review_when_all_work_is_done():
-    assert stage(jobs=[job(status="succeeded", stage="officer_review")], docs=[doc(stage="ready_for_officer")]) == "Officer Review"
+    assert (
+        stage(
+            jobs=[job(status="succeeded", stage="officer_review")],
+            docs=[doc(stage="ready_for_officer")],
+        )
+        == "Officer Review"
+    )
     assert stage(docs=[doc(stage="ready_for_officer")]) == "Officer Review"  # legacy analyse path
 
 
@@ -114,7 +132,10 @@ def test_document_outcome_never_claims_official_verification():
         codes.add(o["code"])
         assert "verified" not in (o["label"] + o["detail"]).lower()
         assert o["verification"] == "Not yet verified against an official source."
-    assert document_outcome(stage="ready_for_officer", extraction_status="ok")["label"] == "Readable and consistent"
+    assert (
+        document_outcome(stage="ready_for_officer", extraction_status="ok")["label"]
+        == "Readable and consistent"
+    )
     assert len(codes) >= 5
 
 

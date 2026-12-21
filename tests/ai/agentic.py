@@ -11,7 +11,9 @@ def uid(c, headers):
 
 
 def assign(c, aid, officer_headers):
-    c.svc.db.run("UPDATE applications SET assigned_officer_id=? WHERE id=?", (uid(c, officer_headers), aid))
+    c.svc.db.run(
+        "UPDATE applications SET assigned_officer_id=? WHERE id=?", (uid(c, officer_headers), aid)
+    )
 
 
 def decided_case(c, aid, decision="APPROVE"):
