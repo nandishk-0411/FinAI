@@ -1,5 +1,6 @@
 """Owner -> officer workflow on a clean database: uploads, durable progress, viewer, access."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -560,3 +561,23 @@ def test_originals_need_explicit_assignment_and_refusals_are_audited(case):
     denied = [e for e in rows if e["action"] == "document.view_denied"]
     assert denied and all("content" not in str(e["details"]).lower() for e in denied)
     assert c.app.state.audit.verify()["ok"]
+
+
+# ---- the SHA-256 exemption must not become a PII bypass ----------------------------------
+def test_digest_shaped_pii_in_an_uploaded_document_never_reaches_the_officer(case):
+    c, _, _, owner, officer, _, *_ = case
+    aid = make_app(c, owner, "Digest Probe Traders")
+    phone_run, aadhaar_run = "9876543210", "234567890123"
+    pad = lambda run: ("ab" + run).ljust(64, "c")  # noqa: E731 - 64 lowercase hex chars
+    doc = json.dumps(
+        {
+            "sha256": pad(phone_run),
+            "documents": [{"sha256": pad(aadhaar_run)}],
+            "firm_name": "Digest Probe Traders",
+            "note": f"ref {phone_run} / {aadhaar_run}",
+        }
+    ).encode()
+    assert up(c, owner, aid, "probe.json", doc, "application/json").status_code == 200
+    assert c.post(f"/api/applications/{aid}/analyze", headers=owner).status_code == 200
+    body = c.get(f"/api/applications/{aid}", headers=officer).text
+    assert phone_run not in body and aadhaar_run not in body
