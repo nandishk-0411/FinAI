@@ -166,3 +166,10 @@ def test_presidio_custom_indian_recognisers_work_when_installed():
     g = PrivacyGate(use_presidio=True)
     out = g.sanitize_text("ref 2345 6789 0123 and K1234567")
     assert "2345" not in out
+
+
+def test_phone_directly_after_a_colon_is_detected():
+    from finai.ai.privacy import IN_PHONE
+
+    for text in ("Mobile:9876543210", "Ph:+919876543210", "Mobile: 98765 43210"):
+        assert IN_PHONE.search(text), text

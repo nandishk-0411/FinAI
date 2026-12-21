@@ -30,7 +30,7 @@ from finai.ai.fields import ExtractedField
 PASSPORT = re.compile(r"\b[A-PR-WYa-pr-wy][1-9]\d{6}[1-9]\b|\b[A-Z]\d{7}\b")
 VOTER = re.compile(r"\b[A-Z]{3}\d{7}\b")
 # Indian mobile: 10 digits starting 6-9, optional +91/0 prefix, spaces or dashes inside
-IN_PHONE = re.compile(r"(?<![\w.:-])(?:\+91[ -]?|0)?[6-9](?:[ -]?\d){9}(?![\w-])")
+IN_PHONE = re.compile(r"(?<![\w.-])(?:\+91[ -]?|0)?[6-9](?:[ -]?\d){9}(?![\w-])")
 BANK_ACCT = re.compile(
     r"(?i)\b(?:a/?c|acct|account)(?:\s*(?:no|number|#))?\.?\s*[:\-]?\s*(\d[\d -]{7,20}\d)"
 )
