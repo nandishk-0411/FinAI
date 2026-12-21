@@ -41,7 +41,6 @@ from finai.auth import AuthError, AuthService, Mailer, SqliteUserRepository, Use
 from finai.auth.security import Throttle
 from finai.config import DEMO_BANNER, Settings
 from finai.db import Database, make_database
-from finai.forecast import TurnoverForecaster, forecast_packet, get_forecaster, series_name
 from finai.gates import GateError, business_pans_of, output_gate
 from finai.pipeline import run_pipeline
 from finai.storage import DocumentStorage, StorageError, make_storage, safe_filename
@@ -137,7 +136,7 @@ def create_app(
     workspace: Path | None = None,
     seed: bool = False,
     frontend_dir: Path | None = None,
-    forecaster: TurnoverForecaster | None = None,
+    forecaster=None,  # deprecated and ignored: forecasting was removed (docs/loan-deprecation.md)
     **pipeline_kw,
 ) -> FastAPI:
     root = workspace or Path(tempfile.mkdtemp(prefix="finai-"))
@@ -153,7 +152,6 @@ def create_app(
         raise RuntimeError("Persistent mode cannot use local database or storage.")
     packets, decisions = packets or SqlitePacketStore(db), decisions or SqliteDecisionStore(db)
     docs = DocumentIndex(db)
-    forecaster = forecaster or get_forecaster()
     if seed:
         seed_synthetic(packets, root, ocr=ocr, **pipeline_kw)
     app = FastAPI(title="KYCBOT bridge")
@@ -278,6 +276,9 @@ def create_app(
         app, who=who, role=role, svc=svc, auth=auth, audit=audit, traces=traces, tools=tools
     )
     app.state.svc, app.state.audit, app.state.auth = svc, audit, auth
+    from finai.api.ops_routes import register_agentic
+
+    register_agentic(app, who=who, role=role, svc=svc, auth=auth, audit=audit)
     if cfg.seed_demo and not cfg.google_only:
         from finai.api.seed import seed_demo
 
@@ -599,29 +600,10 @@ def create_app(
         return out(snip, [d.model_dump() for d in rec.result.packet.documents])
 
     @app.get("/api/officer/packets/{packet_id}/forecast")
-    def forecast(packet_id: str, _: User = Depends(role("officer"))):
-        rec_of(packet_id)
-        fc = forecast_packet(packet_id, forecaster)
-        if fc is None:
-            raise HTTPException(404, "No monthly sales series for this packet yet.")
-        return out(fc)
-
     @app.get("/api/officer/forecasts")
-    def forecasts(_: User = Depends(role("officer"))):
-        rows = []
-        for r in packets.all():
-            if series_name(r.packet_id):
-                fc = forecast_packet(r.packet_id, forecaster)
-                rows.append(
-                    {
-                        "packet_id": r.packet_id,
-                        "name": r.name or r.packet_id,
-                        "method": fc["method"],
-                        "method_label": fc["method_label"],
-                        "flagged_months": fc["flagged_months"],
-                    }
-                )
-        return out(rows)
+    def forecast_gone(packet_id: str = ""):
+        """Deprecated: loan/credit forecasting is not part of the KYC product (410 Gone)."""
+        raise HTTPException(410, "Forecasting was removed from KYCBOT.")
 
     @app.post("/api/officer/packets/{packet_id}/decision")
     def decide(packet_id: str, body: DecisionIn, user: User = Depends(role("officer"))):

@@ -84,6 +84,7 @@ class Settings:
     ocr_enabled: bool = False
     ai_pipeline: bool = False  # FINAI_AI_PIPELINE: enqueue uploads for the AI worker
     real_kyc_allowed: bool = False  # FINAI_REAL_KYC_ALLOWED: required for anything but demo data
+    agentic_supervisor: bool = False  # FINAI_AGENTIC (default on from env): supervisor, auto-assignment
     ai_external: bool = False  # FINAI_AI_EXTERNAL: allow sanitised evidence to leave this machine
     ocr_engine: str = "auto"  # auto | rapidocr | tesseract
     ocr_langs: str = "en"  # comma list: en,hi,gu (hi/gu need Tesseract language packs)
@@ -156,6 +157,7 @@ class Settings:
             ocr_enabled=_flag("FINAI_OCR"),
             ai_pipeline=_flag("FINAI_AI_PIPELINE"),
             real_kyc_allowed=_flag("FINAI_REAL_KYC_ALLOWED"),
+            agentic_supervisor=e("FINAI_AGENTIC", "1") == "1",
             ai_external=_flag("FINAI_AI_EXTERNAL"),
             ocr_engine=e("FINAI_OCR_ENGINE", "auto"),
             ocr_langs=e("FINAI_OCR_LANGS", "en"),

@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from finai.agent1.ocr_reader import OcrPage
 from finai.api.app import create_app
 from finai.api.seed import NAMES
-from finai.forecast import SeasonalNaiveBand, forecast_packet
 from finai.gates import GateError, output_gate, pii_guard
 
 
@@ -184,28 +183,10 @@ def test_citation_requires_officer(seeded):
     assert r.status_code == 403
 
 
-def test_forecast_endpoint_labels_baseline(seeded):
-    r = seeded.get(
-        "/api/officer/packets/packet_04_bad_gstin_checksum/forecast", headers=seeded.O
-    ).json()
-    assert r["method"] == "baseline_fallback" and "not installed" in r["method_label"]
-    assert r["flagged_months"] == ["2026-09"]
-    assert (
-        seeded.get("/api/officer/packets/packet_01_clean/forecast", headers=seeded.O).json()[
-            "flagged_months"
-        ]
-        == []
-    )
-    assert len(seeded.get("/api/officer/forecasts", headers=seeded.O).json()) == 6
-
-
-def test_forecast_unknown_series_is_404(tmp_path):
-    app = create_app(settings=make_settings(tmp_path), workspace=tmp_path, ocr=FakeOcr())
-    c = with_users(TestClient(app))
-    assert forecast_packet("PKT-none", SeasonalNaiveBand()) is None
-    assert c.get("/api/officer/packets/PKT-none/forecast", headers=c.O).status_code == 404
-
-
-def test_baseline_needs_24_months():
-    with pytest.raises(ValueError):
-        SeasonalNaiveBand().forecast([1.0] * 12, 3)
+def test_forecast_endpoints_are_gone(seeded):
+    """Loan/credit forecasting was removed from the KYC product: the routes answer 410."""
+    for path in (
+        "/api/officer/packets/packet_04_bad_gstin_checksum/forecast",
+        "/api/officer/forecasts",
+    ):
+        assert seeded.get(path, headers=seeded.O).status_code == 410

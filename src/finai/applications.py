@@ -28,7 +28,7 @@ from finai.memory import CaseMemory
 from finai.smart_checker import run_smart_checks
 from finai.storage import DocumentStorage, StorageError
 
-JOURNEYS = ("full_onboarding", "light_loan_review")
+JOURNEYS = ("full_onboarding",)  # the loan-review journey was retired (docs/loan-deprecation.md)
 MAX_DOCS = 20
 
 
@@ -83,6 +83,7 @@ class ApplicationService:
         self.eval_date = eval_date or date(2026, 12, 15)  # matches the mock registry's as_of
         self.gateway = None  # set by the app: an McpGateway over this service
         self.ai_queue = None  # set by the app: durable job queue for the AI worker
+        self.agentic = None  # set by the app: the Supervisor (see finai.ai.supervisor)
 
     # ---- settings ------------------------------------------------------------------------
     def setting(self, key: str, default: str) -> str:
@@ -212,11 +213,14 @@ class ApplicationService:
             o = users.by_id(officer_id)
             if o is None or o.role != "officer" or not o.is_active:
                 raise AppError(422, "Assign to an active officer account.")
+        prev = self.row(app_id)["assigned_officer_id"]
         self.db.run(
             "UPDATE applications SET assigned_branch=?, assigned_officer_id=?, updated_at=?"
             " WHERE id=?",
             (branch, officer_id, _now(), app_id),
         )
+        if self.agentic is not None:  # the legacy manual route leaves assignment history too
+            self.agentic.assignments.record_manual(manager, app_id, officer_id, prev)
         self.audit.append(
             manager.id,
             manager.role,
@@ -235,7 +239,8 @@ class ApplicationService:
     # ---- documents -----------------------------------------------------------------------
     def documents(self, app_id: str) -> list[dict]:
         rows = self.db.run(
-            "SELECT * FROM documents WHERE application_id=? ORDER BY created_at", (app_id,)
+            "SELECT * FROM documents WHERE application_id=? AND superseded_at IS NULL ORDER BY created_at",
+            (app_id,),
         )
         return [
             {
@@ -455,7 +460,10 @@ class ApplicationService:
         from finai.ai.worker import enqueue_document
 
         enqueue_document(self, self.ai_queue, doc)
-        self._stage(self.row_app_of(doc["id"]), doc["id"], "queued", "Waiting to be read.")
+        app_id = self.row_app_of(doc["id"])
+        self._stage(app_id, doc["id"], "queued", "Waiting to be read.")
+        if self.agentic is not None:  # a durable supervisor run starts with the upload job
+            self.agentic.on_upload(app_id)
 
     def row_app_of(self, doc_id: str) -> str:
         return self.doc_row(doc_id)["application_id"]

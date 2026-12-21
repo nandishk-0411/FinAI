@@ -446,7 +446,7 @@ EXPLAIN = {
         "A clear rescan, or the officer confirming the value in person.",
     ),
     "clause": (
-        "A loan document signed by one partner alone may not bind the firm.",
+        "A banking document signed by one partner alone may not bind the firm.",
         [
             "It is a common prudent clause in family-run firms.",
             "The second partner can simply co-sign at the branch.",
@@ -533,7 +533,7 @@ class SampleDecisionClient:
                     ).model_dump()
                 )
                 flags.append(Score(key=f"{cl['ref']}.severity", value=0.6).model_dump())
-                issue("clause", "A clause limits who may sign loan documents.", [cl["ref"]])
+                issue("clause", "A clause limits who may sign banking documents.", [cl["ref"]])
         return {"flags": flags, "issues": issues}
 
     # Agent 3
@@ -619,7 +619,17 @@ class SampleDecisionClient:
 
 
 def make_decider(cfg) -> DecisionClient:
-    b = (cfg.decision_backend or ("claude" if cfg.anthropic_key else "sample")).lower()
+    import os
+
+    b = (
+        cfg.decision_backend
+        or os.environ.get("FINAI_DECISION_PROVIDER", "")
+        or ("claude" if cfg.anthropic_key else "sample")
+    ).lower()
+    if b == "ollama":
+        from finai.agents.ollama_client import OllamaDecisionClient
+
+        return OllamaDecisionClient.from_env()
     if b == "sample":
         return SampleDecisionClient()
     if b == "jev":
@@ -633,4 +643,4 @@ def make_decider(cfg) -> DecisionClient:
         return ClaudeDecisionClient(
             cfg.anthropic_key or cfg.decision_key, cfg.claude_model, live_tasks=live
         )
-    raise DecisionError("FINAI_DECISION_BACKEND must be sample, jev, clef, claude or local.")
+    raise DecisionError("FINAI_DECISION_BACKEND must be sample, jev, clef, claude, ollama or local.")

@@ -16,7 +16,7 @@ from finai.mcp_client import McpBlocked
 
 class AppIn(BaseModel):
     business_name: str
-    journey_type: Literal["full_onboarding", "light_loan_review"] = "full_onboarding"
+    journey_type: Literal["full_onboarding"] = "full_onboarding"
 
 
 class ChatIn(BaseModel):
@@ -312,13 +312,8 @@ def register(
 
     @app.get("/api/officer/applications/{app_id}/forecast")
     def app_forecast(app_id: str, u: User = any_officer):
-        from finai.forecast import forecast_packet, get_forecaster
-
-        r = svc.get_for(u, app_id)
-        fc = forecast_packet(r["business_key"], get_forecaster())
-        if fc is None:
-            raise HTTPException(404, "No monthly sales figures for this business yet.")
-        return safe(fc)
+        """Deprecated: loan/credit forecasting is not part of the KYC product (410 Gone)."""
+        raise HTTPException(410, "Forecasting was removed from KYCBOT.")
 
     @app.get("/api/officer/applications/{app_id}/safety")
     def safety(app_id: str, u: User = any_officer):

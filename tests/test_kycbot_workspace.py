@@ -407,8 +407,7 @@ def test_snippet_forecast_safety_and_ai_mode(c):
         params={"source_file": "partnership_deed.txt", "line": 2},
     ).json()
     assert any(x["cited"] for x in sn["lines"]) and "Rajesh" not in str(sn)
-    assert c.get("/api/officer/applications/APP-SEED04/forecast", headers=o).status_code == 200
-    assert c.get("/api/officer/applications/APP-SEED07/forecast", headers=o).status_code == 404
+    assert c.get("/api/officer/applications/APP-SEED04/forecast", headers=o).status_code == 410
     sf = c.get("/api/officer/applications/APP-SEED07/safety", headers=o).json()
     assert sf["chain"]["ok"] and sf["history"]
     lst = c.get("/api/applications", headers=o).json()

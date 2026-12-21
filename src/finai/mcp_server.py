@@ -24,7 +24,6 @@ from finai.agent2.identifiers import gstin_check_char, gstin_checksum_ok, gstin_
 from finai.agent2.registry import MockRegistry, RegistryDataSource
 from finai.api.seed import seed_synthetic
 from finai.api.store import MemoryPacketStore, PacketStore
-from finai.forecast import TurnoverForecaster, forecast_packet, get_forecaster
 from finai.gates import GateError, business_pans_of, check_packet_id, output_gate, pii_guard
 
 if TYPE_CHECKING:
@@ -45,14 +44,12 @@ class KycbotTools:
         self,
         packets: PacketStore,
         registry: RegistryDataSource | None = None,
-        forecaster: TurnoverForecaster | None = None,
         apps: "ApplicationService | None" = None,
         traces: "TraceStore | None" = None,
     ):
         self.apps, self.traces = apps, traces
         self.packets = packets
         self.registry = registry or MockRegistry()
-        self.forecaster = forecaster or get_forecaster()
         self.requests: list[dict] = []
 
     def _rec(self, packet_id: str):
@@ -139,18 +136,6 @@ class KycbotTools:
             raise GateError("pan must match the 10-character PAN format.")
         rec = self.registry.lookup(pan)
         return output_gate({"found": rec is not None, "record": rec, "synthetic": True}, [pan])
-
-    def get_forecast_summary(self, packet_id: str) -> dict:
-        """Turnover forecast band and flagged months for a packet. Read-only, advisory."""
-        self._rec(packet_id)
-        fc = forecast_packet(packet_id, self.forecaster)
-        if fc is None:
-            raise GateError("No monthly sales series for this packet.")
-        keep = ("packet_id", "method", "method_label", "band", "unit", "flagged_months", "note")
-        return output_gate(
-            {k: fc[k] for k in keep}
-            | {"review_points": [p for p in fc["points"] if p["phase"] == "review"]}
-        )
 
     # ---- application tools (live agents and the officer workbench) ----
     def get_application_context(self, application_id: str, audience: str = "officer") -> dict:
@@ -354,7 +339,6 @@ READ_ONLY = (
     "get_packet_summary",
     "verify_gstin_checksum",
     "lookup_mock_registry",
-    "get_forecast_summary",
     "get_application_context",
     "search_case_memory",
     "get_smart_check_results",

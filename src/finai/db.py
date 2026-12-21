@@ -13,6 +13,9 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
+from finai.ai.agentic_schema import DOC_COLUMNS
+from finai.ai.agentic_schema import SCHEMA as _AGENTIC_SCHEMA
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(
   id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL,
@@ -128,6 +131,7 @@ _DOC_COLUMNS = (
     ("stage", "TEXT NOT NULL DEFAULT 'saved'"),
     ("stage_detail", "TEXT"),
     ("stage_at", "TEXT"),
+    *DOC_COLUMNS,
 )
 
 
@@ -155,6 +159,7 @@ class Database:
         with self._lock:
             self._migrate_legacy()
             self._c.executescript(SCHEMA)
+            self._c.executescript(_AGENTIC_SCHEMA)
             cols = {r["name"] for r in self._c.execute("PRAGMA table_info(users)")}
             for name, decl in _USER_COLUMNS:
                 if name not in cols:

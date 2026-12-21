@@ -121,7 +121,7 @@ class PipelineWorker:
         self.heartbeat()
         job = self.q.claim(self.worker_id)
         if job is None:
-            return "idle"
+            return "supervised" if self._supervise() else "idle"
         try:
             res = self._process(job)
         except Exception:  # noqa: BLE001 - never let one job kill the worker; record a sanitised failure
@@ -137,7 +137,22 @@ class PipelineWorker:
             if res == "needs_human":
                 self._doc_stage(job, "needs_attention", "A reviewer will look at this file.")
         self.done += 1
+        ag = getattr(self.svc, "agentic", None)
+        if ag is not None:
+            try:  # the supervisor picks the case up again now that a job finished
+                ag.wake(job["application_id"])
+            except Exception:  # noqa: BLE001 - never let orchestration break the worker loop
+                pass
         return res
+
+    def _supervise(self) -> bool:
+        ag = getattr(self.svc, "agentic", None)
+        if ag is None:
+            return False
+        try:
+            return bool(ag.tick_due())
+        except Exception:  # noqa: BLE001
+            return False
 
     def drain(self, limit: int = 100) -> list[str]:
         out = []
@@ -145,7 +160,8 @@ class PipelineWorker:
             r = self.run_once()
             if r in ("idle", "pipeline_disabled", "real_kyc_not_allowed"):
                 break
-            out.append(r)
+            if r != "supervised":
+                out.append(r)
         return out
 
     # ---- helpers -------------------------------------------------------------------------
@@ -217,6 +233,9 @@ class PipelineWorker:
             return "failed"
         if d["application_id"] != app_id or d["owner_user_id"] != app["owner_user_id"]:
             self.q.cancel(job["id"], wid, "unauthorized", "Document does not belong to this case.")
+            return "failed"
+        if d.get("superseded_at"):
+            self.q.cancel(job["id"], wid, "stale_version", "This file was replaced by a newer one.")
             return "failed"
         if d["sha256"] != job["document_sha256"]:
             self.q.cancel(job["id"], wid, "stale_version", "A newer version replaced this file.")
@@ -296,7 +315,10 @@ class PipelineWorker:
         with svc.db.tx(f"ai-case:{app_id}"):
             current = {
                 r["id"]
-                for r in svc.db.run("SELECT id FROM documents WHERE application_id=?", (app_id,))
+                for r in svc.db.run(
+                    "SELECT id FROM documents WHERE application_id=? AND superseded_at IS NULL",
+                    (app_id,),
+                )
             }
             extracted = self._extractions(app_id)
             ready = current <= {x.document_id for x, _ in extracted}
