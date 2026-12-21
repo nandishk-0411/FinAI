@@ -382,3 +382,47 @@ def test_auth_endpoints_are_capped_per_ip(tmp_path):
         for i in range(31)
     ]
     assert codes[:30] == [401] * 30 and codes[30] == 429
+
+
+def test_session_probes_do_not_starve_sign_in(tmp_path):
+    """A shared office address reloading pages must not use up the sign-in budget."""
+    c = TestClient(create_app(settings=make_settings(tmp_path), seed=False))
+    for _ in range(40):
+        c.post(
+            "/api/auth/refresh"
+        )  # 401/403 without a cookie, but counted against the probe cap only
+    bad = {"email": "a@example.com", "password": "x"}
+    assert c.post("/api/auth/login", json=bad).status_code == 401
+
+
+def test_vercel_client_ip_buckets_are_per_visitor(tmp_path, monkeypatch):
+    """Behind Vercel the real address comes from x-vercel-forwarded-for; elsewhere the header is ignored."""
+    monkeypatch.setenv("VERCEL", "1")
+    c = TestClient(create_app(settings=make_settings(tmp_path), seed=False))
+    one = {"x-vercel-forwarded-for": "203.0.113.7"}
+    codes = [
+        c.post(
+            "/api/auth/login", json={"email": f"u{i}@example.com", "password": "x"}, headers=one
+        ).status_code
+        for i in range(31)
+    ]
+    assert codes[-1] == 429
+    other = {"x-vercel-forwarded-for": "203.0.113.8"}
+    fresh = {"email": "b@example.com", "password": "x"}
+    assert (
+        c.post("/api/auth/login", json=fresh, headers=other).status_code == 401
+    )  # a different visitor
+
+
+def test_forwarding_header_is_ignored_off_vercel(tmp_path, monkeypatch):
+    monkeypatch.delenv("VERCEL", raising=False)
+    c = TestClient(create_app(settings=make_settings(tmp_path), seed=False))
+    codes = [
+        c.post(
+            "/api/auth/login",
+            json={"email": f"u{i}@example.com", "password": "x"},
+            headers={"x-vercel-forwarded-for": f"198.51.100.{i}"},
+        ).status_code
+        for i in range(31)
+    ]
+    assert codes[-1] == 429  # spoofing the header does not buy a fresh bucket

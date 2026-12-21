@@ -317,15 +317,30 @@ def create_app(
     def auth_config():
         return {**auth.config(), "banner": DEMO_BANNER}
 
-    ip_hits = Throttle(30, 60)
+    ip_hits = Throttle(30, 60)  # sign-in, sign-up, OTP, Google
+    probe_hits = Throttle(120, 60)  # session probes only (shared offices)
 
-    def per_ip(
-        request: Request,
-    ) -> None:  # blunt cap on sign-up/sign-in/OTP traffic from one client
-        key = request.client.host if request.client else "unknown"
-        if ip_hits.blocked(key):
+    def client_ip(request: Request) -> str:
+        """Real client address. Behind Vercel the socket peer is a proxy, so every visitor would
+        share one bucket; Vercel sets x-vercel-forwarded-for itself and overwrites any client value.
+        Nowhere else is a forwarding header trusted, because anyone could send it."""
+        if os.environ.get("VERCEL"):
+            fwd = request.headers.get("x-vercel-forwarded-for", "").split(",")[0].strip()
+            if fwd:
+                return fwd
+        return request.client.host if request.client else "unknown"
+
+    def cap(hits: Throttle, request: Request) -> None:
+        key = client_ip(request)
+        if hits.blocked(key):
             raise AuthError(429, "Too many requests. Slow down and try again shortly.")
-        ip_hits.hit(key)
+        hits.hit(key)
+
+    def per_ip(request: Request) -> None:  # blunt cap per client
+        cap(ip_hits, request)
+
+    def per_ip_probe(request: Request) -> None:  # own budget: page loads never starve sign-in
+        cap(probe_hits, request)
 
     from finai.auth.google import register_google
 
@@ -359,7 +374,7 @@ def create_app(
     def verify_otp(b: VerifyIn, request: Request, response: Response):
         return finish(auth.verify(b.challenge, b.code), request, response)
 
-    @app.post("/api/auth/refresh", dependencies=[Depends(per_ip), Depends(csrf)])
+    @app.post("/api/auth/refresh", dependencies=[Depends(per_ip_probe), Depends(csrf)])
     def refresh(request: Request, response: Response):
         try:
             return finish(auth.refresh(request.cookies.get(COOKIE)), request, response)
