@@ -30,6 +30,11 @@ PDF_ACTIVE = (
     b"/AA",
     b"/RichMedia",
 )
+# A key must end at a PDF name delimiter: subset-font names such as /AAAAAA+Arial or /JSxxxx are not
+# active content (the plain substring test rejected ordinary browser-printed PDFs).
+_ACTIVE_RE = re.compile(
+    rb"/(?:" + rb"|".join(re.escape(t[1:]) for t in PDF_ACTIVE) + rb")(?![A-Za-z0-9_+.\-])"
+)
 AMOUNT = re.compile(
     r"(?<![\w.])(?:rs\.?|inr|\u20b9)?\s*\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?(?![\w])", re.I
 )
@@ -157,7 +162,7 @@ def verify_file(name: str, data: bytes, limits: Limits) -> tuple[str, str | None
 
 
 def _pdf_active_content(data: bytes) -> bool:
-    return any(tok in data for tok in PDF_ACTIVE)
+    return _ACTIVE_RE.search(data) is not None
 
 
 def detect_scripts(text: str) -> list[str]:

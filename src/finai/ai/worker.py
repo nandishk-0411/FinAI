@@ -54,6 +54,10 @@ def _mask_stored_text(read: ReadDocument) -> None:
     for ln in read.lines:
         ln.text = mask(ln.text, strict=False).text
     read.table_rows = table_rows(read)
+    if read.parser == "docling":  # tables, headings, key values and regions hold text too
+        from finai.ai.docling_reader import mask_structures
+
+        mask_structures(read, lambda t: mask(t, strict=False).text)
 
 
 class PipelineWorker:
@@ -81,6 +85,8 @@ class PipelineWorker:
         self.langs = [x.strip() for x in cfg.ocr_langs.split(",") if x.strip()] or ["en"]
         self.limits = limits or Limits(max_pages=cfg.max_pages, max_bytes=cfg.signed_upload_max)
         self.done = 0
+        self._caps: str | None = None
+        self._engine_injected = engine is not None  # tests/demos pin the engine: stay on legacy
 
     # ---- policy --------------------------------------------------------------------------
     def policy(self) -> tuple[bool, str]:
@@ -101,6 +107,15 @@ class PipelineWorker:
 
     def heartbeat(self) -> None:
         eng = self.engine.name if self.engine else "none"
+        if self._caps is None:  # startup capability check, cached; never blocks the heartbeat
+            try:
+                from finai.ai.capabilities import summary
+
+                self._caps = summary()
+            except Exception:  # noqa: BLE001
+                self._caps = ""
+        if self._caps:
+            eng = self._caps
         mode = (
             "sample"
             if self.sample_mode
@@ -261,6 +276,7 @@ class PipelineWorker:
                 engine=self._engine(),
                 limits=self.limits,
                 langs=self.langs,
+                parser="legacy" if self._engine_injected else os.environ.get("FINAI_PARSER", "auto"),
             )
             try:
                 _mask_stored_text(read)  # identifiers are masked before anything is persisted
