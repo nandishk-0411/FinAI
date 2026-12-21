@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileText, RefreshCw } from "lucide-react";
-import { api, errText, isAbort, type DocRow, type Session } from "./api";
+import { ApiError, api, errText, isAbort, type DocRow, type Session } from "./api";
 import { STAGE, fmtDate, fmtSize } from "./plain";
 import { Pill } from "./ui";
 
@@ -19,12 +19,17 @@ export default function DocViewer({ s, appId, docs, cite }: { s: Session; appId:
   const urls = useRef<string[]>([]);
   const ctl = useRef<AbortController | null>(null);
   const hit = useRef<HTMLDivElement>(null);
+  const pending = useRef<string | null>(null);        // the doc being opened right now: repeated clicks do not re-request it
+  const denied = useRef<Set<string>>(new Set());      // docs the server refused: never re-requested automatically
+  const citeDone = useRef<Cite | null>(null);         // a citation opens its file once, not on every re-render of the case
+  const [saving, setSaving] = useState<string | null>(null);
   const drop = () => { urls.current.forEach((u) => URL.revokeObjectURL(u)); urls.current = []; };
   useEffect(() => () => { ctl.current?.abort(); drop(); }, []);
 
   const open = useCallback(async (d: DocRow, at: number | null = null) => {
+    if (pending.current === d.id) return; // already on its way: a second click must not make a second audited request
     ctl.current?.abort(); drop();
-    const c = new AbortController(); ctl.current = c;
+    const c = new AbortController(); ctl.current = c; pending.current = d.id;
     setSel(d); setView(null); setErr(""); setBusy(true); setLine(at);
     try {
       const { blob, type } = await api.docFile(s, appId, d.id, c.signal);
@@ -33,25 +38,39 @@ export default function DocViewer({ s, appId, docs, cite }: { s: Session; appId:
         const url = URL.createObjectURL(blob); urls.current.push(url);
         setView({ kind: type === "application/pdf" ? "pdf" : "image", url });
       } else setView({ kind: "text", lines: (await blob.text()).split(/\r?\n/) });
-    } catch (x) { if (!isAbort(x)) setErr(errText(x)); }
-    finally { if (ctl.current === c) setBusy(false); }
+      denied.current.delete(d.id);
+    } catch (x) {
+      if (isAbort(x)) return;
+      if (x instanceof ApiError && x.status === 403) {
+        denied.current.add(d.id); // a refusal is final until the person asks again; the server already audited it
+        setErr(`Access denied. ${x.message} Ask your branch manager to assign this case to you, then press Try again.`);
+      } else setErr(errText(x));
+    }
+    finally { if (pending.current === d.id) pending.current = null; if (ctl.current === c) setBusy(false); }
   }, [s, appId]);
 
   // A citation opens the cited file at the cited line (text files); PDFs and images open whole.
   useEffect(() => {
-    if (!cite) return;
+    if (!cite || citeDone.current === cite) return;
     const d = docs.find((x) => x.original_filename === cite.file);
-    if (d) void open(d, cite.line);
+    if (!d || denied.current.has(d.id)) return;
+    citeDone.current = cite;
+    void open(d, cite.line);
   }, [cite, docs, open]);
   useEffect(() => { hit.current?.scrollIntoView({ block: "center" }); }, [view, line]);
 
   async function download(d: DocRow) {
+    if (saving) return; // one download at a time: repeated clicks do not repeat the audited request
+    setSaving(d.id);
     try {
       const { blob } = await api.docFile(s, appId, d.id);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a"); a.href = url; a.download = d.original_filename; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (x) { setErr(errText(x)); }
+    } catch (x) {
+      setSel(d); setView(null);
+      setErr(x instanceof ApiError && x.status === 403 ? `Access denied. ${x.message} Ask your branch manager to assign this case to you.` : errText(x));
+    } finally { setSaving(null); }
   }
 
   return (
@@ -67,8 +86,8 @@ export default function DocViewer({ s, appId, docs, cite }: { s: Session; appId:
                 <span className="file-ico"><FileText size={18} aria-hidden="true" /></span>
                 <span><b>{d.original_filename}</b><br /><small className="t3">{d.mime_type} · {fmtSize(d.size_bytes)} · saved {fmtDate(d.created_at)} · checksum {d.sha256.slice(0, 10)}…</small></span>
                 <Pill p={{ label: st.label, tone: st.tone }} />
-                <button className="btn sm primary" aria-pressed={sel?.id === d.id} onClick={() => void open(d)}>Open</button>
-                <button className="btn sm" aria-label={`Download ${d.original_filename}`} onClick={() => void download(d)}><Download size={14} aria-hidden="true" /></button>
+                <button className="btn sm primary" aria-pressed={sel?.id === d.id} disabled={busy && sel?.id === d.id} onClick={() => void open(d)}>Open</button>
+                <button className="btn sm" aria-label={`Download ${d.original_filename}`} disabled={saving !== null} onClick={() => void download(d)}><Download size={14} aria-hidden="true" /></button>
               </li>);
           })}</ul>
         )}

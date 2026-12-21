@@ -7,6 +7,7 @@ import pytest
 from apihelp import OFFICER_CODE, PW, make_settings, signup, with_users
 from fastapi.testclient import TestClient
 
+from finai import ratelimit
 from finai.agent1.ocr_reader import OcrPage
 from finai.api.app import create_app
 from finai.auth import security as sec
@@ -375,7 +376,8 @@ def test_login_locks_out_after_repeated_failures(tmp_path):
     )  # locked even for the right password
 
 
-def test_auth_endpoints_are_capped_per_ip(tmp_path):
+def test_auth_endpoints_are_capped_per_ip(tmp_path, monkeypatch):
+    monkeypatch.setitem(ratelimit.LIMITS, "signin", (30, 60))
     c = TestClient(create_app(settings=make_settings(tmp_path), seed=False))
     codes = [
         c.post("/api/auth/login", json={"email": f"u{i}@example.com", "password": "x"}).status_code
@@ -396,6 +398,7 @@ def test_session_probes_do_not_starve_sign_in(tmp_path):
 
 
 def test_vercel_client_ip_buckets_are_per_visitor(tmp_path, monkeypatch):
+    monkeypatch.setitem(ratelimit.LIMITS, "signin", (30, 60))
     """Behind Vercel the real address comes from x-vercel-forwarded-for; elsewhere the header is ignored."""
     monkeypatch.setenv("VERCEL", "1")
     c = TestClient(create_app(settings=make_settings(tmp_path), seed=False))
@@ -415,6 +418,7 @@ def test_vercel_client_ip_buckets_are_per_visitor(tmp_path, monkeypatch):
 
 
 def test_forwarding_header_is_ignored_off_vercel(tmp_path, monkeypatch):
+    monkeypatch.setitem(ratelimit.LIMITS, "signin", (30, 60))
     monkeypatch.delenv("VERCEL", raising=False)
     c = TestClient(create_app(settings=make_settings(tmp_path), seed=False))
     codes = [
