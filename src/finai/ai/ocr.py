@@ -145,16 +145,17 @@ class TesseractEngine:
         self.binary = binary or find_tesseract()
         self._langs: set[str] | None = None
 
-    def _argv(self, *args: str) -> list[str]:
+    def _argv(self, *args: str, tail: tuple[str, ...] = ()) -> list[str]:
+        """tessdata dir goes before the trailing config name (`tsv`), which must come last."""
         td = tessdata_dir()
-        return [self.binary, *args] + (["--tessdata-dir", td] if td else [])
+        return [self.binary, *args, *(["--tessdata-dir", td] if td else []), *tail]
 
     def _installed(self) -> set[str]:
         if not self.binary:
             raise OcrUnavailable("tesseract binary not found")
         if self._langs is None:
             out = subprocess.run(  # noqa: S603 - fixed argv, no shell
-                self._argv("--list-langs"), capture_output=True, text=True, timeout=20
+                self._argv("--list-langs"), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20
             ).stdout.split()
             self._langs = set(out[1:])
         return self._langs
@@ -171,27 +172,47 @@ class TesseractEngine:
             p = Path(d) / "page.png"
             img.save(p)
             proc = subprocess.run(  # noqa: S603 - fixed argv, validated language codes
-                [*self._argv(str(p), "stdout", "-l", "+".join(use)), "tsv"],
+                self._argv(str(p), "stdout", "-l", "+".join(use), tail=("-c", "tessedit_create_tsv=1")),
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=120,
             )
-        return group_lines(_merge_words(self._parse_tsv(proc.stdout, w, h)))
+        return group_lines(self._parse_tsv(proc.stdout, w, h))
 
     @staticmethod
-    def _parse_tsv(tsv: str, w: int, h: int) -> list[OcrLine]:
-        items = []
+    def _parse_tsv(tsv: str, w: int, h: int, merge: bool = True) -> list[OcrLine]:
+        """Words in Tesseract's own order. With `merge`, words of one text line join into cells;
+        a gap wider than 1.5 line heights starts a new cell (table columns stay separate)."""
+        lines: dict[tuple, list[OcrLine]] = {}
         for row in tsv.splitlines()[1:]:
             c = row.split("\t")
             if len(c) < 12 or not c[11].strip() or float(c[10]) < 0:
                 continue
             x, y, bw, bh = (int(c[6]), int(c[7]), int(c[8]), int(c[9]))
-            items.append(
-                OcrLine(
-                    c[11].strip(), float(c[10]) / 100, _norm_box([(x, y), (x + bw, y + bh)], w, h)
-                )
-            )
-        return items
+            wd = OcrLine(c[11].strip(), float(c[10]) / 100, _norm_box([(x, y), (x + bw, y + bh)], w, h))
+            lines.setdefault((c[1], c[2], c[3], c[4]), []).append(wd)
+        out: list[OcrLine] = []
+        for words in lines.values():
+            if not merge:
+                out += words
+                continue
+            cur = words[0]
+            for wd in words[1:]:
+                gap = wd.bbox[0] - cur.bbox[2]
+                hh = max(cur.bbox[3] - cur.bbox[1], 1e-6) * (h / w)  # box heights are normalised by h
+                if gap * 1.0 < 1.5 * hh:
+                    cur = OcrLine(
+                        f"{cur.text} {wd.text}",
+                        min(cur.conf, wd.conf),
+                        (cur.bbox[0], min(cur.bbox[1], wd.bbox[1]), wd.bbox[2], max(cur.bbox[3], wd.bbox[3])),
+                    )
+                else:
+                    out.append(cur)
+                    cur = wd
+            out.append(cur)
+        return out
 
     def read_words(self, img, langs: list[str]) -> list[OcrLine]:
         """Word-level boxes (no merging); used to place redaction boxes tightly."""
@@ -202,12 +223,14 @@ class TesseractEngine:
             p = Path(d) / "page.png"
             img.save(p)
             proc = subprocess.run(  # noqa: S603 - fixed argv, validated language codes
-                [*self._argv(str(p), "stdout", "-l", "+".join(use)), "tsv"],
+                self._argv(str(p), "stdout", "-l", "+".join(use), tail=("-c", "tessedit_create_tsv=1")),
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=120,
             )
-        return self._parse_tsv(proc.stdout, w, h)
+        return self._parse_tsv(proc.stdout, w, h, merge=False)
 
 
 def _merge_words(words: list[OcrLine]) -> list[OcrLine]:
