@@ -8,6 +8,7 @@ from pydantic import BaseModel, ValidationError
 from finai.agent3.gate import APPROVAL, client_safe
 from finai.agent3.llm import GENERIC_ITEM
 from finai.agents.decision import (
+    OUTCOME_LANGUAGE,
     DecisionClient,
     DecisionError,
     SampleDecisionClient,
@@ -46,14 +47,17 @@ def partner(base: dict, investigator: dict, memory: list[dict], decider: Decisio
     qs = [
         q
         for q in out.officer_questions
-        if q.strip() and not (APPROVAL.search(q) or PROMISE.search(q))
+        if q.strip() and not (APPROVAL.search(q) or PROMISE.search(q) or OUTCOME_LANGUAGE.search(q))
     ][:5]
     for g in GENERIC_QS:
         if len(qs) >= 3:
             break
         qs.append(g)
     checklist = [
-        t if client_safe(t) and not PROMISE.search(t) else GENERIC_ITEM for t in out.owner_checklist
+        t
+        if client_safe(t) and not PROMISE.search(t) and not OUTCOME_LANGUAGE.search(t)
+        else GENERIC_ITEM
+        for t in out.owner_checklist
     ]
     return {
         **out.model_dump(),

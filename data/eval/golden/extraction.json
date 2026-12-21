@@ -1,0 +1,160 @@
+{
+ "packet_01_clean": {
+  "fields": {
+   "GST_CERTIFICATE.business_address": "12 MG Road, Sample Nagar, Testville 000001",
+   "GST_CERTIFICATE.gstin": "29SYNTF0001R1ZI",
+   "GST_CERTIFICATE.legal_name": "Lakeshore Sample Traders",
+   "GST_CERTIFICATE.trade_name": "Lakeshore Traders",
+   "PAN.legal_name": "Lakeshore Sample Traders",
+   "PAN.pan": "SYNTF0001R",
+   "PARTNERSHIP_DEED.authorized_signatories": [
+    "Test Partner Alpha",
+    "Test Partner Beta"
+   ],
+   "PARTNERSHIP_DEED.business_address": "12 MG Road, Sample Nagar, Testville 000001",
+   "PARTNERSHIP_DEED.legal_name": "Lakeshore Sample Traders",
+   "PARTNERSHIP_DEED.trade_name": "Lakeshore Traders",
+   "SHOP_ACT_LICENCE.expiry_date": "2028-03-31",
+   "SHOP_ACT_LICENCE.issue_date": "2023-04-01",
+   "UDYAM.business_address": "12 MG Road, Sample Nagar, Testville 000001",
+   "UDYAM.pan": "SYNTF0001R",
+   "UDYAM.trade_name": "Lakeshore Traders",
+   "UDYAM.udyam_number": "UDYAM-XX-00-0000001",
+   "UTILITY_BILL.business_address": "12 MG Road, Sample Nagar, Testville 000001",
+   "UTILITY_BILL.issue_date": "2026-11-30",
+   "UTILITY_BILL.trade_name": "Lakeshore Traders"
+  },
+  "status": "COMPLETE"
+ },
+ "packet_02_minor_typo": {
+  "fields": {
+   "GST_CERTIFICATE.business_address": "12 MG Road, Sample Nagar, Testville 000002",
+   "GST_CERTIFICATE.gstin": "29SYNTF0002Q1ZJ",
+   "GST_CERTIFICATE.legal_name": "Northgate Sample Stores",
+   "GST_CERTIFICATE.trade_name": "Northgate Stores",
+   "PAN.legal_name": "Northgate Sample Stores",
+   "PAN.pan": "SYNTF0002Q",
+   "PARTNERSHIP_DEED.authorized_signatories": [
+    "Test Partner Alpha",
+    "Test Partner Beta"
+   ],
+   "PARTNERSHIP_DEED.business_address": "12 MG Road, Sample Nagar, Testville 000002",
+   "PARTNERSHIP_DEED.legal_name": "Northgate Sample Stores",
+   "PARTNERSHIP_DEED.trade_name": "Northgate Stores",
+   "SHOP_ACT_LICENCE.expiry_date": "2028-06-30",
+   "SHOP_ACT_LICENCE.issue_date": "2023-04-01",
+   "UDYAM.business_address": "12 MG Road, Sample Nagar, Testville 000002",
+   "UDYAM.pan": "SYNTF0002Q",
+   "UDYAM.trade_name": "Northgate Stores",
+   "UDYAM.udyam_number": "UDYAM-XX-00-0000002",
+   "UTILITY_BILL.business_address": "12 MG Rd, Sample Nagar, Testville 000002",
+   "UTILITY_BILL.issue_date": "2026-11-30",
+   "UTILITY_BILL.trade_name": "Northgate Stores"
+  },
+  "status": "COMPLETE"
+ },
+ "packet_03_expired_license": {
+  "fields": {
+   "GST_CERTIFICATE.business_address": "7 Hill Crest, Sample Nagar, Testville 000003",
+   "GST_CERTIFICATE.gstin": "29SYNTF0003S1ZE",
+   "GST_CERTIFICATE.legal_name": "Redfern Sample Crafts",
+   "GST_CERTIFICATE.trade_name": "Redfern Crafts",
+   "PAN.legal_name": "Redfern Sample Crafts",
+   "PAN.pan": "SYNTF0003S",
+   "PARTNERSHIP_DEED.authorized_signatories": [
+    "Test Partner Alpha",
+    "Test Partner Beta"
+   ],
+   "PARTNERSHIP_DEED.business_address": "7 Hill Crest, Sample Nagar, Testville 000003",
+   "PARTNERSHIP_DEED.legal_name": "Redfern Sample Crafts",
+   "PARTNERSHIP_DEED.trade_name": "Redfern Crafts",
+   "SHOP_ACT_LICENCE.expiry_date": "2026-08-15",
+   "SHOP_ACT_LICENCE.issue_date": "2023-04-01",
+   "UDYAM.business_address": "7 Hill Crest, Sample Nagar, Testville 000003",
+   "UDYAM.pan": "SYNTF0003S",
+   "UDYAM.trade_name": "Redfern Crafts",
+   "UDYAM.udyam_number": "UDYAM-XX-00-0000003",
+   "UTILITY_BILL.business_address": "7 Hill Crest, Sample Nagar, Testville 000003",
+   "UTILITY_BILL.issue_date": "2026-11-30",
+   "UTILITY_BILL.trade_name": "Redfern Crafts"
+  },
+  "status": "COMPLETE"
+ },
+ "packet_04_bad_gstin_checksum": {
+  "fields": {
+   "GST_CERTIFICATE.business_address": "45 Lake View, Sample Nagar, Testville 000004",
+   "GST_CERTIFICATE.gstin": "29SYNTF0009K1ZP",
+   "GST_CERTIFICATE.legal_name": "Bluestone Sample Electricals",
+   "GST_CERTIFICATE.trade_name": "Bluestone Electricals",
+   "PAN.legal_name": "Bluestone Sample Electricals",
+   "PAN.pan": "SYNTF0004P",
+   "PARTNERSHIP_DEED.authorized_signatories": [
+    "Test Partner Alpha",
+    "Test Partner Beta"
+   ],
+   "PARTNERSHIP_DEED.business_address": "45 Lake View, Sample Nagar, Testville 000004",
+   "PARTNERSHIP_DEED.legal_name": "Bluestone Sample Electricals",
+   "PARTNERSHIP_DEED.trade_name": "Bluestone Electricals",
+   "SHOP_ACT_LICENCE.expiry_date": "2027-12-31",
+   "SHOP_ACT_LICENCE.issue_date": "2023-04-01",
+   "UDYAM.business_address": "45 Lake View, Sample Nagar, Testville 000004",
+   "UDYAM.pan": "SYNTF0004P",
+   "UDYAM.trade_name": "Bluestone Electricals",
+   "UDYAM.udyam_number": "UDYAM-XX-00-0000004",
+   "UTILITY_BILL.business_address": "45 Lake View, Sample Nagar, Testville 000004",
+   "UTILITY_BILL.issue_date": "2026-11-30",
+   "UTILITY_BILL.trade_name": "Bluestone Electricals"
+  },
+  "status": "COMPLETE"
+ },
+ "packet_05_name_conflict_missing_doc": {
+  "fields": {
+   "PAN.legal_name": "Copperleaf Sample Bakers",
+   "PAN.pan": "SYNTF0005N",
+   "PARTNERSHIP_DEED.authorized_signatories": [
+    "Test Partner Alpha",
+    "Test Partner Beta"
+   ],
+   "PARTNERSHIP_DEED.business_address": "3 Oak Lane, Sample Nagar, Testville 000005",
+   "PARTNERSHIP_DEED.legal_name": "Copperleaf Sample Bakers",
+   "PARTNERSHIP_DEED.trade_name": "Copperleaf Sample Bakers",
+   "SHOP_ACT_LICENCE.expiry_date": "2028-01-31",
+   "SHOP_ACT_LICENCE.issue_date": "2023-04-01",
+   "UDYAM.business_address": "3 Oak Lane, Sample Nagar, Testville 000005",
+   "UDYAM.pan": "SYNTF0005N",
+   "UDYAM.trade_name": "Copperleaf Sample Bakers",
+   "UDYAM.udyam_number": "UDYAM-XX-00-0000005",
+   "UTILITY_BILL.business_address": "3 Oak Lane, Sample Nagar, Testville 000005",
+   "UTILITY_BILL.issue_date": "2026-11-30",
+   "UTILITY_BILL.trade_name": "Copperleaf Bakery Co."
+  },
+  "status": "COMPLETE"
+ },
+ "packet_06_pii_and_unreadable": {
+  "fields": {
+   "GST_CERTIFICATE.business_address": "9 Quay Street, Sample Nagar, Testville 000006",
+   "GST_CERTIFICATE.gstin": "29SYNTF0006M1ZN",
+   "GST_CERTIFICATE.legal_name": "Harbor Sample Tailors",
+   "GST_CERTIFICATE.trade_name": "Harbor Tailors",
+   "PAN.legal_name": "Harbor Sample Tailors",
+   "PAN.pan": "SYNTF0006M",
+   "PARTNERSHIP_DEED.authorized_signatories": [
+    "Test Partner Harbor",
+    "Test Partner Quay"
+   ],
+   "PARTNERSHIP_DEED.business_address": "9 Quay Street, Sample Nagar, Testville 000006",
+   "PARTNERSHIP_DEED.legal_name": "Harbor Sample Tailors",
+   "PARTNERSHIP_DEED.trade_name": "Harbor Tailors",
+   "SHOP_ACT_LICENCE.expiry_date": "2027-09-30",
+   "SHOP_ACT_LICENCE.issue_date": "2023-04-01",
+   "UDYAM.business_address": "9 Quay Street, Sample Nagar, Testville 000006",
+   "UDYAM.pan": "SYNTF0006M",
+   "UDYAM.trade_name": "Harbor Tailors",
+   "UDYAM.udyam_number": "UDYAM-XX-00-0000006",
+   "UTILITY_BILL.business_address": "9 Quay Street, Sample Nagar, Testville 000006",
+   "UTILITY_BILL.issue_date": "2026-11-30",
+   "UTILITY_BILL.trade_name": "Harbor Tailors"
+  },
+  "status": "NEEDS_ATTENTION"
+ }
+}

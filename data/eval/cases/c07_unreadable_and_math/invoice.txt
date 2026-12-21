@@ -1,0 +1,8 @@
+Invoice No: INV-207
+Supplier: Sample Hardware Mart
+Item: Paint buckets
+Qty: 3
+Rate: 1000
+Total: 3300
+GSTIN: [illegible]
+Remarks: smudged by hand

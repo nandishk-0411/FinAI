@@ -7,6 +7,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError, field_validator
 
 from finai.agent3.gate import APPROVAL
 from finai.agents.decision import (
+    OUTCOME_LANGUAGE,
     DecisionClient,
     DecisionError,
     Flag,
@@ -67,7 +68,7 @@ def investigate(facts: dict, decider: DecisionClient) -> dict:
             or any(c not in valid for c in cites)
         ):
             rejected.append({"issue": i.issue_id, "why": "UNCITED_OR_INVALID_CITATION"})
-        elif APPROVAL.search(text) or PROMISE.search(text):
+        elif APPROVAL.search(text) or PROMISE.search(text) or OUTCOME_LANGUAGE.search(text):
             rejected.append({"issue": i.issue_id, "why": "APPROVAL_LANGUAGE"})
         else:
             issues.append(i.model_dump())
