@@ -266,6 +266,12 @@ def create_app(
 
         return dep
 
+    def legacy_only() -> None:
+        """The first-release packet routes are not scoped by assignment, so they are off whenever
+        the Google-only application flow is in use. Nothing in the web app calls them."""
+        if cfg.google_only:
+            raise HTTPException(404, "Not found.")
+
     def rec_of(packet_id: str) -> PacketRecord:
         rec = packets.get(packet_id)
         if rec is None:
@@ -497,7 +503,7 @@ def create_app(
         return {"totp_enabled": False}
 
     # -- client ---------------------------------------------------------------------------
-    @app.post("/api/client/packets")
+    @app.post("/api/client/packets", dependencies=[Depends(legacy_only)])
     def upload(
         files: Annotated[list[UploadFile], File()],
         demo_ack: Annotated[bool, Form()],
@@ -561,7 +567,7 @@ def create_app(
         packets.put(rec)
         return out(client_view(rec, [], docs.names(pid)))
 
-    @app.get("/api/client/packets")
+    @app.get("/api/client/packets", dependencies=[Depends(legacy_only)])
     def client_list(user: User = Depends(role("owner"))):
         return out(
             [
@@ -570,12 +576,14 @@ def create_app(
             ]
         )
 
-    @app.get("/api/client/packets/{packet_id}")
+    @app.get("/api/client/packets/{packet_id}", dependencies=[Depends(legacy_only)])
     def client_packet(packet_id: str, user: User = Depends(role("owner"))):
         rec = own(packet_id, user)
         return out(client_view(rec, decisions.list(packet_id), docs.names(packet_id)))
 
-    @app.get("/api/client/packets/{packet_id}/files/{filename}")
+    @app.get(
+        "/api/client/packets/{packet_id}/files/{filename}", dependencies=[Depends(legacy_only)]
+    )
     def client_file(packet_id: str, filename: str, user: User = Depends(role("owner"))):
         """Server-proxied download: the bucket (if any) is never exposed to the browser."""
         own(packet_id, user)
@@ -595,17 +603,17 @@ def create_app(
         )
 
     # -- officer --------------------------------------------------------------------------
-    @app.get("/api/officer/packets")
+    @app.get("/api/officer/packets", dependencies=[Depends(legacy_only)])
     def officer_list(_: User = Depends(role("officer"))):
         return out([officer_summary(r, decisions.list(r.packet_id)) for r in packets.all()])
 
-    @app.get("/api/officer/packets/{packet_id}")
+    @app.get("/api/officer/packets/{packet_id}", dependencies=[Depends(legacy_only)])
     def officer_packet(packet_id: str, _: User = Depends(role("officer"))):
         rec = rec_of(packet_id)
         view = officer_view(rec, decisions.list(packet_id))
         return out(view, view["documents"])
 
-    @app.get("/api/officer/packets/{packet_id}/citation")
+    @app.get("/api/officer/packets/{packet_id}/citation", dependencies=[Depends(legacy_only)])
     def citation(
         packet_id: str,
         source_file: str,
@@ -624,7 +632,7 @@ def create_app(
             raise HTTPException(422, str(e)) from None
         return out(snip, [d.model_dump() for d in rec.result.packet.documents])
 
-    @app.get("/api/officer/packets/{packet_id}/forecast")
+    @app.get("/api/officer/packets/{packet_id}/forecast", dependencies=[Depends(legacy_only)])
     def forecast(packet_id: str, _: User = Depends(role("officer"))):
         rec_of(packet_id)
         fc = forecast_packet(packet_id, forecaster)
@@ -649,7 +657,7 @@ def create_app(
                 )
         return out(rows)
 
-    @app.post("/api/officer/packets/{packet_id}/decision")
+    @app.post("/api/officer/packets/{packet_id}/decision", dependencies=[Depends(legacy_only)])
     def decide(packet_id: str, body: DecisionIn, user: User = Depends(role("officer"))):
         rec = rec_of(packet_id)
         if not body.reason.strip():

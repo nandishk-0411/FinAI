@@ -168,10 +168,17 @@ def register(
         svc.delete_document(u, doc_id)
         return {"deleted": True}
 
+    def staff_can_write(u: User) -> None:
+        """Analysis and chat write data and may call a model: owners, and officers of a level that
+        can write (not view-only auditors)."""
+        if u.role == "officer" and u.staff_level not in ("credit_officer", "junior_reviewer"):
+            raise HTTPException(403, "Your staff level cannot do this.")
+
     @app.post("/api/applications/{app_id}/analyze", dependencies=write_cap)
     def analyze(app_id: str, u: User = Depends(who)):
         if u.role == "manager":
             raise HTTPException(403, "Managers do not review applications.")
+        staff_can_write(u)
         ctx = svc.analyze(u, app_id)
         return (
             safe(tools.get_application_context(app_id, "owner"))
@@ -185,6 +192,7 @@ def register(
     # ---- chat ---------------------------------------------------------------------------
     @app.post("/api/applications/{app_id}/chat", dependencies=write_cap)
     def chat(app_id: str, b: ChatIn, u: User = Depends(who)):
+        staff_can_write(u)
         return safe(svc.chat(u, app_id, b.message, b.escalate))
 
     @app.get("/api/applications/{app_id}/chat")

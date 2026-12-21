@@ -277,3 +277,12 @@ def test_signed_in_users_have_their_own_budget_whatever_the_address(tmp_path, mo
     assert (
         c.post(f"/api/applications/{ids['one']}/analyze").status_code == 401
     )  # anonymous: no bucket
+
+
+def test_migration_is_idempotent_and_keeps_existing_counters(server, url):
+    a, _ = two_instances(url)
+    a.hit("signin", "4.4.4.4", 5, 60)
+    sql = next(MIG.glob("*rate_limits.sql")).read_text(encoding="utf-8")
+    server.psql(sql)  # applying it again must not fail or drop data
+    n = PgDatabase(url).run("select count(*) as n from rate_limits")
+    assert n[0]["n"] == 1
