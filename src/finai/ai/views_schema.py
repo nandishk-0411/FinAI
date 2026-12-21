@@ -21,6 +21,11 @@ SQLITE_SCHEMA = (
       old_size_bytes INTEGER NOT NULL DEFAULT 0, old_doc_type TEXT, old_uploaded_at TEXT,
       old_summary_json TEXT, reason TEXT, replaced_by TEXT, replaced_at TEXT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS document_replacements_app ON document_replacements(application_id)",
+    """CREATE TABLE IF NOT EXISTS document_replacement_requests(
+      id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT NOT NULL,
+      reason TEXT NOT NULL, subject_key TEXT NOT NULL, requested_by TEXT NOT NULL,
+      created_at TEXT NOT NULL, UNIQUE(application_id, subject_key))""",
+    "CREATE INDEX IF NOT EXISTS document_replacement_requests_app ON document_replacement_requests(application_id)",
     """CREATE TABLE IF NOT EXISTS derivative_cache(
       id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT NOT NULL,
       document_sha256 TEXT NOT NULL, generator TEXT NOT NULL, media_type TEXT NOT NULL,

@@ -7,6 +7,7 @@ triage queue the older routes allow). Every payload passes the output gate.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from datetime import UTC, datetime
@@ -34,6 +35,13 @@ class ChatIn(BaseModel):
 
 class CopilotIn(BaseModel):
     message: str
+
+
+REQUEST_REASON_MIN, REQUEST_REASON_MAX = 10, 300
+
+
+class ReplacementRequestIn(BaseModel):
+    reason: str | None = None
 
 
 def replace_document(
@@ -265,6 +273,70 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
                 "Cross-Origin-Resource-Policy": "same-origin",
                 "Referrer-Policy": "no-referrer",
             },
+        )
+
+    @app.post("/api/officer/cases/{app_id}/documents/{doc_id}/request-replacement")
+    def request_replacement(app_id: str, doc_id: str, b: ReplacementRequestIn, u=officer_only):
+        """The assigned officer asks the owner to replace ONE document, with an owner-safe reason.
+        Idempotent per (document, normalised reason): a repeat returns `duplicate: true` and sends,
+        notifies and audits nothing more."""
+        case = assigned(u, app_id)
+        reason = " ".join((b.reason or "").split())
+        if not REQUEST_REASON_MIN <= len(reason) <= REQUEST_REASON_MAX:
+            raise HTTPException(
+                422,
+                f"A reason of {REQUEST_REASON_MIN} to {REQUEST_REASON_MAX} characters is required.",
+            )
+        if case["status"] == "decided":
+            raise HTTPException(409, "This application has been decided; documents are locked.")
+        doc = next((d for d in svc.documents(app_id) if d["id"] == doc_id), None)
+        if doc is None:
+            gone = svc.db.run(
+                "SELECT 1 FROM documents WHERE id=? AND application_id=?", (doc_id, app_id)
+            )
+            if gone:  # a superseded version: ask about the current one instead
+                raise HTTPException(409, "That document was already replaced.")
+            raise HTTPException(404, "Unknown document.")
+        key = f"officer_request:{doc_id}:{hashlib.sha256(reason.lower().encode()).hexdigest()[:12]}"
+        from finai.ai.communication import CommunicationAgent
+
+        comms = CommunicationAgent(svc, getattr(svc, "decider", None))
+        if svc.db.run(
+            "SELECT 1 FROM document_replacement_requests WHERE application_id=? AND subject_key=?",
+            (app_id, key),
+        ):
+            return safe({"duplicate": True, "document_id": doc_id, "reason": reason})
+        try:
+            sent = comms.officer_replacement_request(app_id, doc_id, reason, key)
+        except ValueError:
+            raise HTTPException(
+                422,
+                "That wording cannot be sent to a customer (identifiers, promises or internal "
+                "terms are not allowed). Please rephrase the reason.",
+            ) from None
+        rid = "drr-" + uuid.uuid4().hex[:6] + "x" + uuid.uuid4().hex[:6]
+        svc.db.run(
+            "INSERT INTO document_replacement_requests(id,application_id,document_id,reason,subject_key,"
+            "requested_by,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(application_id,subject_key) DO NOTHING",
+            (rid, app_id, doc_id, reason, key, u.id, datetime.now(UTC).isoformat()),
+        )
+        if not sent["duplicate"]:
+            audit.append(
+                u.id,
+                u.role,
+                "document.replacement_requested",
+                doc_id,
+                {"application": app_id, "request": rid, "reason": reason},
+            )
+        return safe(
+            {
+                "duplicate": bool(sent["duplicate"]),
+                "request_id": rid,
+                "document_id": doc_id,
+                "reason": reason,
+                "message_id": sent.get("message_id"),
+                "disposition": sent["disposition"],
+            }
         )
 
     @app.post("/api/officer/cases/{app_id}/copilot")

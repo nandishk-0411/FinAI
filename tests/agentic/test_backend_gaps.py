@@ -118,3 +118,92 @@ def test_job_ids_never_look_like_phone_numbers_to_the_output_gate(world, monkeyp
     ids = [j["id"] for j in world.queue.for_application(aid)]
     assert len(ids) == 2
     assert [j["id"] for j in output_gate({"jobs": [{"id": i} for i in ids]})["jobs"]] == ids
+
+
+# ---- officer requests a replacement of one document -----------------------------------------
+def req(c, aid, doc_id, reason="The scan is cut off at the bottom; please upload the full page.", h=None):
+    return c.post(
+        f"/api/officer/cases/{aid}/documents/{doc_id}/request-replacement",
+        headers=h or officer_of(c, aid),
+        json={"reason": reason},
+    )
+
+
+def read_case(c):
+    aid, gst, pan = uploaded_case(c)
+    make_worker(c).drain()
+    return aid, gst, pan
+
+
+def test_request_replacement_is_assigned_officer_only(world):
+    aid, gst, pan = read_case(world)
+    other = world.officer2 if officer_of(world, aid) is world.officer else world.officer
+    assert req(world, aid, pan["id"], h=other).status_code == 404
+    assert req(world, aid, pan["id"], h=world.owner).status_code == 403
+    assert req(world, aid, pan["id"], h=world.manager).status_code == 403
+    assert req(world, aid, "doc-nope").status_code == 404
+
+
+def test_request_replacement_validates_the_reason(world):
+    aid, gst, pan = read_case(world)
+    for bad in (None, "", "   ", "short", "x" * 301, "Please resend ABCDE1234F now thanks"):
+        body = {} if bad is None else {"reason": bad}
+        r = world.post(
+            f"/api/officer/cases/{aid}/documents/{pan['id']}/request-replacement",
+            headers=officer_of(world, aid),
+            json=body,
+        )
+        assert r.status_code == 422, (bad, r.status_code, r.text)
+
+
+def test_request_replacement_reaches_the_owner_and_blocks_the_stage(world):
+    aid, gst, pan = read_case(world)
+    reason = "The scan is cut off at the bottom; please upload the full page."
+    r = req(world, aid, pan["id"], reason)
+    assert r.status_code == 200, r.text
+    assert r.json()["duplicate"] is False and r.json()["document_id"] == pan["id"]
+    chat = world.get(f"/api/owner/applications/{aid}/chat", headers=world.owner).json()
+    msgs = [m for m in chat if "PAN card" in m["body"] and reason.rstrip(".") in m["body"]]
+    assert len(msgs) == 1 and not msgs[0]["is_draft"] and "pan.pdf" in msgs[0]["body"]
+    owner_id = world.svc.row(aid)["owner_user_id"]
+    assert world.svc.db.run(
+        "SELECT COUNT(*) AS n FROM notifications WHERE user_id=? AND kind='officer_replacement_request'",
+        (owner_id,),
+    )[0]["n"] == 1
+    ov = world.get(f"/api/owner/applications/{aid}/overview", headers=world.owner).json()
+    assert ov["stage"] == "Additional Documents Required"
+    d = {x["document_id"]: x for x in ov["documents_detail"]}
+    assert d[pan["id"]]["needs_replacement"] and not d[gst["id"]]["needs_replacement"]
+    assert any(o["document_id"] == pan["id"] for o in ov["outstanding"])
+    ws = workspace(world, aid)
+    assert ws["stage"]["stage"] == "Additional Documents Required"
+    assert [x["document_id"] for x in ws["document_replacement_requests"]] == [pan["id"]]
+    assert ws["document_replacement_requests"][0]["reason"] == reason
+    ev = world.svc.db.run("SELECT * FROM audit_log WHERE action='document.replacement_requested'")
+    assert len(ev) == 1 and ev[0]["target_id"] == pan["id"]
+
+
+def test_request_replacement_is_idempotent_per_document_and_reason(world):
+    aid, gst, pan = read_case(world)
+    assert req(world, aid, pan["id"]).json()["duplicate"] is False
+    again = req(world, aid, pan["id"], "  The scan is cut off at the bottom; please upload the full page. ")
+    assert again.status_code == 200 and again.json()["duplicate"] is True
+    n = lambda: len(  # noqa: E731
+        [m for m in world.get(f"/api/owner/applications/{aid}/chat", headers=world.owner).json()
+         if "PAN card" in m["body"]]
+    )
+    assert n() == 1
+    assert req(world, aid, pan["id"], "The photo is too dark to read the name.").json()["duplicate"] is False
+    assert n() == 2
+    assert len(world.svc.db.run("SELECT 1 FROM audit_log WHERE action='document.replacement_requested'")) == 2
+
+
+def test_request_is_resolved_when_the_owner_replaces_the_document(world):
+    aid, gst, pan = read_case(world)
+    assert req(world, aid, pan["id"]).status_code == 200
+    assert replace(world, aid, pan["id"], "pan2.pdf", pdf(synth.PAN_LINES + ["Father: Copy"])).status_code == 200
+    ws = workspace(world, aid)
+    assert ws["document_replacement_requests"][0]["status"] == "replaced"
+    assert ws["stage"]["stage"] != "Additional Documents Required"
+    # the replaced (superseded) version can no longer be the target of a new request
+    assert req(world, aid, pan["id"], "Another reason for the old file.").status_code == 409
