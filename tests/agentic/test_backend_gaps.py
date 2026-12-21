@@ -207,3 +207,34 @@ def test_request_is_resolved_when_the_owner_replaces_the_document(world):
     assert ws["stage"]["stage"] != "Additional Documents Required"
     # the replaced (superseded) version can no longer be the target of a new request
     assert req(world, aid, pan["id"], "Another reason for the old file.").status_code == 409
+
+
+# ---- auto-assignment policy: least loaded, ties to the oldest last assignment ----------------
+def test_auto_assignment_follows_least_loaded_then_oldest_last_assigned(world):
+    from tests.ai.conftest import new_case
+
+    from tests.api.apihelp import signup
+
+    signup(world, "officer", "off3@example.com", "Chitra Officer")
+    a, b, c = (uid(world, e) for e in ("off@example.com", "off2@example.com", "off3@example.com"))
+    for o, last in ((a, "2022-01-01T00:00:00+00:00"), (b, "2020-01-01T00:00:00+00:00"), (c, "2021-01-01T00:00:00+00:00")):
+        world.asg.upsert_profile(o, "available")
+        world.svc.db.run("UPDATE officer_profiles SET last_assigned_at=? WHERE user_id=?", (last, o))
+    for o, n in ((a, 3), (b, 1), (c, 1)):  # existing open cases: A 3, B 1, C 1
+        for i in range(n):
+            world.svc.db.run(
+                "UPDATE applications SET assigned_officer_id=? WHERE id=?", (o, new_case(world, name=f"Pre{o[:4]}{i}"))
+            )
+    picked = []
+    for i in range(5):
+        aid = new_case(world, name=f"Auto{i}")
+        res = world.asg.assign(aid)
+        assert res["state"] == "assigned"
+        picked.append(res["officer_id"])
+    # B and C tie at 1 (B assigned longest ago), then C is lighter, B/C tie again, C is lighter,
+    # then all three tie at 3 and A was assigned longest ago.
+    assert picked == [b, c, b, c, a]
+
+    world.asg.upsert_profile(c, "away")  # an unavailable officer is never picked, whatever the load
+    world.svc.db.run("UPDATE users SET is_active=0 WHERE id=?", (a,))  # nor an inactive one
+    assert world.asg.assign(new_case(world, name="OnlyB"))["officer_id"] == b
