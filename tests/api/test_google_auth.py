@@ -166,3 +166,19 @@ def test_password_flows_are_disabled_in_google_only_mode():
         )
     with pytest.raises(AuthError):
         svc.verify("x", "000000")
+
+
+def test_index_html_is_never_cached_by_etag(tmp_path):
+    from fastapi.testclient import TestClient
+    from tests.api.apihelp import make_settings
+
+    from finai.api.app import create_app
+
+    web = tmp_path / "dist"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<html>new build</html>")
+    app = create_app(settings=make_settings(tmp_path), workspace=tmp_path, frontend_dir=web)
+    r = TestClient(app).get("/")
+    assert r.status_code == 200 and "new build" in r.text
+    assert r.headers["cache-control"] == "no-store"
+    assert "etag" not in r.headers and "last-modified" not in r.headers
