@@ -1,0 +1,64 @@
+# Expo progress log
+Version 0.2 | 22 December 2026
+
+This is a planning snapshot, not an independent verification of the local fix worktree or a release sign-off. Record private incidents and credentials outside this public repo.
+
+| Workstream | Status | Evidence / next action |
+|---|---|---|
+| Existing UI development baseline | Public team baseline available | Read docs/ui-dev-setup.md; do not confuse sample mode with live AI. |
+| Functional correction branch | Baseline recorded | `fix/privacy-release` at `5af4506`; see the entry below. |
+| Python regression suite | Passing in parts on the final code | Both failures fixed at the cause. One uninterrupted full run on the release candidate is still due. |
+| Lint/format | Passed | On the final code. |
+| Browser regression / build | Passed | 21 of 21; production build succeeds. |
+| Privacy and RBAC acceptance | Pending independent acceptance | Use controlled synthetic test harness and private findings. |
+| Agent/MCP/RAG verification | Pending acceptance | Record actual execution mode, citations and traces by capability. |
+| Cloud worker + preview | Pending verification | Prove HTTPS, database/storage persistence, queue and live worker; no promotion yet. |
+| Expo UX | Teammates own design and implementation; in progress (owner reported) | Their own Claude sessions integrate UI/UX effects on isolated UI branches; review PRs and coordinate integration after baseline verification. |
+| Architecture infographic/docs | Planned | Whole workflow with correction loop, no invented metrics. |
+| Production release | Not approved | Owner reviews evidence and preview first. |
+
+## Open owner decisions
+- Expo date and expected number of visitors.
+- Professor's latest feedback; required vs proposed new features.
+- Final design direction, team PRs and integration order.
+- Approved worker/model infrastructure and spending limit.
+- Final release approval.
+
+## Handover
+This documentation branch is separate from active functional and UI branches. Integrate only the four planning documents after reviewing existing instructions, maintaining local privacy and operational restrictions. Do not merge the entire baseline branch as a side effect.
+
+## Entry template
+- Date / milestone:
+- Branch / commit / owner:
+- Change summary:
+- Tests run (commands, results, skipped reasons):
+- Sanitized evidence references:
+- Remaining risks and blockers:
+- Next action and required approvals:
+
+## Entries
+
+### 22 December 2026: functional baseline (phase A)
+- Branch / commit / owner: `fix/privacy-release` at `5af4506`, functional session. Local only; not pushed.
+- Change summary: default-deny masked copies and model text; names hidden in officer fields; per-file
+  replacement requests; owner decision notice; business type; repeat clicks recorded once; pages and
+  uploads no longer wait for a model; missing papers must be acknowledged before approval; system ids
+  and evidence versions can no longer be altered by masking.
+- Tests run, all on synthetic data with external AI off:
+  - `pytest` on `6ab9b69`, OCR included: 799 passed, 1 failed, 2 skipped, 1 xfailed. The failure was a
+    behaviour change of ours, since reverted.
+  - On the final code (`5af4506`): agentic, security, API and workflow suites, 275 passed. An earlier run
+    of these, during which the laptop slept, had one failure in `test_model_egress.py`; it has passed
+    in every run since and its cause is not proven.
+  - Playwright: 21 of 21. `ruff check`, `ruff format --check` and the production build pass.
+  - Skipped: two tests that need a local Ollama model. Expected failure: Gujarati through Docling with
+    Tesseract, measured as poor in `docs/ocr-benchmark.md`.
+- Live model run: one full journey on `gemini-3.5-flash-lite` with generated documents, on `8c170a0`:
+  passed. 25 calls, 18 answered, 7 answered "busy" (503). No test name, business name or PAN was in any
+  request.
+- Not done: Case Partner not exercised with a live model; nothing tested on Supabase or a hosted worker;
+  CI has not run on this branch; evaluation suite not run.
+- Remaining blockers: worker host, preview database and migrations, integration of the redesign merged
+  to `main` in PR 70 (three conflicting files).
+- Next action and required approvals: owner reviews the status report, then approves the preview
+  database, the worker host and the integration order.
