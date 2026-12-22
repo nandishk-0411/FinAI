@@ -600,7 +600,7 @@ def ask(
         except LlmError as e:
             mode, note, transport = (
                 "unavailable",
-                f"The model was unavailable ({e.code}); showing a plain search.",
+                f"AI processing is temporarily unavailable ({e.code}). This is a plain search of the case, not an AI answer.",
                 None,
             )
             tools.flags.add("model_unavailable")

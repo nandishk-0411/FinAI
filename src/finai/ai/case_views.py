@@ -6,6 +6,7 @@ from finai.ai import PIPELINE_VERSION
 from finai.ai import case_facts as cf
 from finai.ai.case_status import VERIFICATION_NOTE, progress
 from finai.ai.report import final_summary, owner_progress_summary, requirements
+from finai.ai.worker import TRANSIENT_MODEL_ERRORS
 
 EXCEPTION_STATUSES = ("discrepancy_found", "unable_to_read")
 
@@ -72,6 +73,12 @@ def owner_list_item(facts: dict) -> dict:
         "created_at": app["created_at"],
         "updated_at": app["updated_at"],
     }
+
+
+AI_DOWN = (
+    "AI processing is temporarily unavailable. The document checks are complete; the AI review is "
+    "pending and will be retried automatically."
+)
 
 
 def owner_overview(facts: dict, transport=None, allow_external=False) -> dict:
@@ -259,6 +266,9 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
         "documents": docs,
         "ai_brief": briefing,
         "ai_status": {
+            "notice": AI_DOWN
+            if (facts["outcome"] or {}).get("error_code") in TRANSIENT_MODEL_ERRORS
+            else None,
             "status": (facts["outcome"] or {}).get("status", "not_run"),
             "mode": (facts["ai"] or {}).get("mode", "not_run"),
             "provider": (facts["ai"] or {}).get("provider"),

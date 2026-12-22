@@ -63,6 +63,8 @@ def partner(base: dict, investigator: dict, memory: list[dict], decider: Decisio
         **out.model_dump(),
         "officer_questions": qs,
         "owner_checklist": list(dict.fromkeys(checklist)),
-        "decider": f"{task_backend(decider, 'partner')}{' (' + note + ')' if note else ''}",
+        "decider": f"rules only, not AI-written ({note})"
+        if note
+        else task_backend(decider, "partner"),
         "memory_chunks_used": len(memory),
     }

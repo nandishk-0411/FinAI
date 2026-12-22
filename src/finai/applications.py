@@ -1046,7 +1046,9 @@ class ApplicationService:
         ans = self._reply("officer", text, app_id)
         a = self._msg(app_id, "officer", "assistant", None, ans["text"], cites=ans["citations"])
         # a suggested reply to the owner, held as a draft until the officer presses Send
-        d = self._msg(app_id, "owner", "assistant", None, ans["owner_draft"], draft=True)
+        d = None
+        if ans["owner_draft"]:
+            d = self._msg(app_id, "owner", "assistant", None, ans["owner_draft"], draft=True)
         return {"message": q, "reply": a, "draft": d}
 
     def _reply(self, audience: str, text: str, app_id: str) -> dict:
@@ -1078,7 +1080,10 @@ class ApplicationService:
             owner_ctx["case_partner"] = {
                 "owner_checklist": (ctx.get("case_partner") or {}).get("owner_checklist", [])
             }
-            out["owner_draft"] = r2("owner", text, owner_ctx, self.decider)["text"]
+            drafted = r2("owner", text, owner_ctx, self.decider)
+            out["owner_draft"] = (
+                "" if drafted["decider"].startswith("unavailable") else drafted["text"]
+            )
         return out
 
     def send_draft(self, officer: User, app_id: str, msg_id: str) -> dict:

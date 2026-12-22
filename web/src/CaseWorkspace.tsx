@@ -98,6 +98,7 @@ function Brief({ d, onEvidence }: { d: Workspace; onEvidence: (id: string) => vo
   return (
     <div className="k-stack">
       {d.human_review_required && d.stage.slug !== "completed" && <Callout tone="info" title="Human review required">AI output here supports your review. Only you can record a decision.</Callout>}
+      {d.ai_status?.notice && <Callout tone="warn" title="AI review pending">{d.ai_status.notice}</Callout>}
       <Card title="AI case brief" actions={d.ai_status && <ModeBadge mode={d.ai_status.mode} prefix="Brief" />} sub={d.ai_status?.status ? `Status: ${titleCase(d.ai_status.status)}` : undefined}>
         {!b ? <EmptyState title="No brief yet">The brief is prepared after the documents have been read and checked.</EmptyState> : (
           <>

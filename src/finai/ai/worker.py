@@ -13,7 +13,7 @@ import json
 import os
 import socket
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from finai.agent1.reader import CANNOT_READ
 from finai.agent1.shield import ShieldError, mask
@@ -24,7 +24,7 @@ from finai.ai.docread import Limits, ReadDocument, read_document, table_rows
 from finai.ai.extract import entity_type_from, extract_fields
 from finai.ai.fields import ExtractedField, ReadStatus
 from finai.ai.investigator import Outcome, investigate, resolve_aliases
-from finai.ai.jobs import STAGES, JobQueue
+from finai.ai.jobs import STAGES, JobQueue, requeue_application
 from finai.ai.llm import Transport
 from finai.ai.ocr import OcrEngine, OcrUnavailable, make_engine
 from finai.ai.privacy import PrivacyBlocked, PrivacyGate
@@ -60,6 +60,10 @@ def _mask_stored_text(read: ReadDocument) -> None:
         from finai.ai.docling_reader import mask_structures
 
         mask_structures(read, lambda t: mask(t, strict=False).text)
+
+
+TRANSIENT_MODEL_ERRORS = ("timeout", "http_error", "rate_limited", "invalid_output")
+AI_RESUME_SECONDS = 600
 
 
 class PipelineWorker:
@@ -138,6 +142,8 @@ class PipelineWorker:
         self.heartbeat()
         job = self.q.claim(self.worker_id)
         if job is None:
+            if self._resume_ai():
+                return "resumed"
             return "supervised" if self._supervise() else "idle"
         try:
             res = self._process(job)
@@ -161,6 +167,28 @@ class PipelineWorker:
             except Exception:  # noqa: BLE001 - never let orchestration break the worker loop
                 pass
         return res
+
+    def _resume_ai(self) -> bool:
+        """A case whose AI review failed because the model was busy or down goes back into the
+        queue by itself, one case at a time and no more often than `AI_RESUME_SECONDS`."""
+        if self.transport is None:
+            return False
+        cut = (datetime.now(UTC) - timedelta(seconds=AI_RESUME_SECONDS)).isoformat()
+        rows = self.svc.db.run(
+            "SELECT r.application_id, r.outcome_json FROM ai_case_results r JOIN applications a "
+            "ON a.id=r.application_id WHERE r.status IN ('model_unavailable','invalid_output') "
+            "AND r.updated_at<? AND a.status<>'decided' ORDER BY r.updated_at LIMIT 20",
+            (cut,),
+        )
+        for r in rows:
+            if json.loads(r["outcome_json"] or "{}").get("error_code") in TRANSIENT_MODEL_ERRORS:
+                self.svc.db.run(  # start the next wait now, whatever this attempt does
+                    "UPDATE ai_case_results SET updated_at=? WHERE application_id=?",
+                    (_now(), r["application_id"]),
+                )
+                if requeue_application(self.q, r["application_id"]):
+                    return True
+        return False
 
     def _supervise(self) -> bool:
         ag = getattr(self.svc, "agentic", None)
@@ -426,10 +454,9 @@ class PipelineWorker:
                 sample=self.sample_mode,
             )
             blocked = outcome.status == "privacy_blocked"
-        if outcome.status in ("model_unavailable", "invalid_output") and outcome.error_code in (
-            "timeout",
-            "http_error",
-            "invalid_output",
+        if (
+            outcome.status in ("model_unavailable", "invalid_output")
+            and outcome.error_code in TRANSIENT_MODEL_ERRORS
         ):
             self._save_case(app_id, checks, outcome, None, blocked)
             return self._fail(

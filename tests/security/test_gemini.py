@@ -56,7 +56,7 @@ def test_blocked_when_external_ai_is_off_and_rate_limits_are_reported():
     egress.bind_policy(lambda: True)
     with pytest.raises(LlmError, match="rate_limited"):
         mocked(limited).complete("s", "u")
-    assert len(calls) == 2  # one retry, then give up and let the caller label the fallback
+    assert len(calls) == 3  # bounded, then give up and let the caller keep the case retryable
 
 
 def test_the_free_tier_never_gets_real_customer_data(monkeypatch):
@@ -86,3 +86,22 @@ def test_one_setting_drives_both_model_paths(monkeypatch, tmp_path):
     d = make_decider(Cfg())
     assert isinstance(d, TransportDecisionClient) and d.name == "gemini" and d.external
     assert isinstance(transport_from_env(), GeminiTransport)
+
+
+def test_a_timeout_is_tried_once_more_and_then_reported():
+    egress.bind_policy(lambda: True)
+    calls = []
+
+    def slow(request):
+        calls.append(1)
+        if len(calls) == 1:
+            raise httpx.ReadTimeout("slow", request=request)
+        return reply('{"ok": 1}')(request)
+
+    assert mocked(slow).complete("s", "u") == '{"ok": 1}' and len(calls) == 2
+
+    def dead(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with pytest.raises(LlmError, match="timeout"):
+        mocked(dead).complete("s", "u")

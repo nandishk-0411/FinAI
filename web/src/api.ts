@@ -177,7 +177,7 @@ export type Workspace = {
   application: { id: string; business_name: string; journey_type: string; status: string; submitted_at: string; updated_at: string; assigned_officer: string | null };
   stage: StageInfo; flags: { exceptions: number; needs_replacement: number; failed_jobs: number };
   approval: { evidence_version: string; can_approve: boolean; needs_justification: boolean; blockers: { code: string; severity: "hard" | "exception"; text: string }[] };
-  documents: CaseDoc[]; ai_brief: AiBrief | null; ai_status: { status: string; mode: string; provider: string; model: string } | null;
+  documents: CaseDoc[]; ai_brief: AiBrief | null; ai_status: { status: string; mode: string; provider: string; model: string; notice: string | null } | null;
   checks: CaseCheck[]; exceptions: CaseCheck[]; missing_document_types: string[]; evidence_references: EvidenceRef[];
   replacement_requests: { document_id?: string; message?: string; created_at?: string }[];
   replacement_history: { old_document_id: string; new_document_id: string; old_filename: string; replaced_at: string }[];

@@ -148,7 +148,9 @@ class GeminiTransport:
     name: str = "gemini"
     mode: str = "live"
     external: bool = True
-    backoff: float = 2.0  # one retry on a rate limit or server error; free tiers are small
+    backoff: float = 2.0  # seconds, doubled each time; free tiers are small and often busy
+    attempts: int = 3  # timeouts, 429 and 5xx; after that the caller keeps the case retryable
+    timeout: float = 120.0  # flash models on the free tier have been seen to take over 60 s
     BASE = "https://generativelanguage.googleapis.com/v1beta/models/"
 
     def complete(self, system: str, user: str, max_tokens: int = 1500) -> str:
@@ -157,7 +159,7 @@ class GeminiTransport:
         if not re.fullmatch(r"[a-z0-9][a-z0-9.\-]*", self.model):
             raise LlmError("not_configured")  # the model id becomes part of the URL
         url = f"{self.BASE}{self.model}:generateContent"
-        http = self.client or egress.client(url, 60)
+        http = self.client or egress.client(url, self.timeout)
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user}]}],
@@ -170,10 +172,21 @@ class GeminiTransport:
             },
         }
         try:
-            for attempt in (0, 1):
-                r = egress.send(http, "POST", url, headers={"x-goog-api-key": self.key}, json=body)
-                if (r.status_code == 429 or r.status_code >= 500) and attempt == 0:
-                    time.sleep(self.backoff)
+            for attempt in range(self.attempts):
+                last = attempt == self.attempts - 1
+                wait = self.backoff * (2**attempt)
+                try:
+                    r = egress.send(
+                        http, "POST", url, headers={"x-goog-api-key": self.key}, json=body
+                    )
+                except httpx.TimeoutException:
+                    if last:
+                        raise
+                    time.sleep(wait)
+                    continue
+                if (r.status_code == 429 or r.status_code >= 500) and not last:
+                    asked = r.headers.get("retry-after", "")
+                    time.sleep(min(30.0, float(asked)) if asked.isdigit() else wait)
                     continue
                 break
             if r.status_code == 429:
@@ -200,7 +213,11 @@ def transport_from_env(env=os.environ) -> Transport | None:
     if p == "gemini":
         key = env.get("FINAI_LLM_KEY") or env.get("GEMINI_API_KEY") or ""
         if key:
-            return GeminiTransport(key, env.get("FINAI_LLM_MODEL") or GEMINI_MODEL)
+            return GeminiTransport(
+                key,
+                env.get("FINAI_LLM_MODEL") or GEMINI_MODEL,
+                timeout=float(env.get("FINAI_LLM_TIMEOUT") or 120),
+            )
         return None
     if p in ("openai_compat", "ollama"):
         url = env.get("FINAI_LLM_BASE_URL") or (

@@ -73,7 +73,9 @@ def investigate(facts: dict, decider: DecisionClient) -> dict:
         else:
             issues.append(i.model_dump())
     return {
-        "decider": f"{task_backend(decider, 'investigate')}{' (' + note + ')' if note else ''}",
+        "decider": f"rules only, not AI-written ({note})"
+        if note
+        else task_backend(decider, "investigate"),
         "flags": [f.model_dump() for f in flags],
         "issues": issues,
         "rejected": rejected,
