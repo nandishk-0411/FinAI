@@ -55,7 +55,7 @@ export default function App() {
       if (!live) return;
       if (r.ok) { setUser(r.data.user); setPhase("authed"); schedule(r.data.expires_in); }
       else if (r.reason === "expired") setPhase("anon");
-      else { setBootError("KYCBOT could not confirm your session. Your sign-in is kept: check your connection and try again."); setPhase("error"); }
+      else { setBootError("FINAI could not confirm your session. Your sign-in is kept: check your connection and try again."); setPhase("error"); }
     });
     return () => { live = false; };
   }, [attempt, schedule]);
@@ -85,7 +85,7 @@ export default function App() {
   useEffect(() => { if (notice) { const t = window.setTimeout(() => setNotice(""), 6000); return () => window.clearTimeout(t); } }, [notice]);
 
   const offline = online === false;
-  if (phase === "boot") return <div className="boot" role="status">Opening KYCBOT…</div>;
+  if (phase === "boot") return <div className="boot" role="status">Opening FINAI…</div>;
   if (phase === "error") return (
     <div className="boot">
       <section className="card" style={{ maxWidth: 420, margin: 16 }}>
@@ -98,7 +98,7 @@ export default function App() {
   if (phase === "anon" || !s || !user) {
     const m = authRoute.exec(path);
     if (m) return <Suspense fallback={<div className="boot" role="status">Opening sign in…</div>}><Auth mode={m[1] === "signin" ? "in" : "up"} role={m[2] as Role} onIn={signIn} onBack={() => go("/")} offline={offline} /></Suspense>;
-    return <Suspense fallback={<div className="boot" role="status">Opening KYCBOT…</div>}><FrontDoor go={(mode, role) => go(`/${mode === "in" ? "signin" : "signup"}/${role}`)} /></Suspense>;
+    return <Suspense fallback={<div className="boot" role="status">Opening FINAI…</div>}><FrontDoor go={(mode, role) => go(`/${mode === "in" ? "signin" : "signup"}/${role}`)} /></Suspense>;
   }
   const view: View = path === "/profile" ? "profile" : path === "/security" ? "security" : "home";
   const onView = (v: View) => go(v === "home" ? HOME[user.role] : `/${v}`);

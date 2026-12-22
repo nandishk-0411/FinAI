@@ -42,7 +42,6 @@ export default function Layout({ user, view, onView, onSignOut, offline, childre
   const [menu, setMenu] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const box = useRef<HTMLDivElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!menu) return;
@@ -58,27 +57,6 @@ export default function Layout({ user, view, onView, onSignOut, offline, childre
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [panel]);
-
-  // Gentle 3D tilt of the centre window toward the pointer. Skipped for touch and reduced motion.
-  useEffect(() => {
-    const el = stage.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce), (pointer: coarse)").matches) return;
-    let raf = 0;
-    const move = (e: MouseEvent) => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const r = el.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-        el.style.setProperty("--ry", `${(x * 3).toFixed(2)}deg`);
-        el.style.setProperty("--rx", `${(-y * 2.4).toFixed(2)}deg`);
-        el.style.setProperty("--px", `${(x * -14).toFixed(1)}px`);
-        el.style.setProperty("--py", `${(y * -10).toFixed(1)}px`);
-      });
-    };
-    const leave = () => { ["--rx", "--ry", "--px", "--py"].forEach((k) => el.style.removeProperty(k)); };
-    el.addEventListener("mousemove", move); el.addEventListener("mouseleave", leave);
-    return () => { cancelAnimationFrame(raf); el.removeEventListener("mousemove", move); el.removeEventListener("mouseleave", leave); };
-  }, []);
 
   const home = user.role === "owner" ? ["My Business Files", FileText] as const : user.role === "manager" ? ["Manager Console", SlidersHorizontal] as const : ["Inbox", Inbox] as const;
   const go = (v: View) => { onView(v); setMenu(false); };
@@ -105,8 +83,8 @@ export default function Layout({ user, view, onView, onSignOut, offline, childre
       <div className="os-head">
       <header className="os-top">
         <div className="os-brand">
-          <span className="cube" aria-hidden="true"><i>K</i><i>Y</i><i>C</i><i>B</i><i /><i /></span>
-          <span className="os-name">KYCBOT</span>
+          <span className="mark" aria-hidden="true" />
+          <span className="os-name">FINAI</span>
           <span className="os-slash">/ workspace</span>
         </div>
         <span className="os-role">{ROLE[user.role]}</span>
@@ -126,12 +104,11 @@ export default function Layout({ user, view, onView, onSignOut, offline, childre
           )}
         </div>
       </header>
-      {offline && <div className="banner-off" role="alert">KYCBOT cannot be reached right now. This page keeps trying every few seconds.</div>}
+      {offline && <div className="banner-off" role="alert">FINAI cannot be reached right now. This page keeps trying every few seconds.</div>}
       </div>
       <div className="os-main">
         <Rail items={left} side="left" label="Workspace" />
-        <div className="stage" ref={stage}>
-          <div className="sheets" aria-hidden="true"><i /><i /><i /><i /><i /></div>
+        <div className="stage">
           <section className="window" aria-label={title}>
             <div className="win-bar">
               <div className="win-tab"><span>{title}</span></div>
