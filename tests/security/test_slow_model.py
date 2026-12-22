@@ -1,0 +1,53 @@
+"""A slow model must never stop the website writing: the worker is a second process on the database."""
+
+import json
+
+from tests.agentic.conftest import world  # noqa: F401  (fixture)
+from tests.ai import synth
+from tests.ai.agentic import assign
+from tests.ai.conftest import make_worker, new_case, upload
+
+from finai.db import Database
+
+
+class SlowModel:
+    """While the model is 'thinking', another connection to the same database must be able to write."""
+
+    name, model, mode, external = "slow", "m", "local", False
+
+    def __init__(self, path):
+        self.path, self.wrote = path, 0
+
+    def complete(self, system, user, max_tokens):
+        other = Database(self.path)
+        other._c.execute("PRAGMA busy_timeout=500")
+        other.run(
+            "INSERT INTO worker_heartbeats(worker_id,last_seen,jobs_done) VALUES(?,?,0)",
+            (f"other-{self.wrote}", "2026-01-01"),
+        )
+        self.wrote += 1
+        return json.dumps(
+            {
+                "summary": "Read.",
+                "findings": [],
+                "recommended_next_action": "officer_review",
+                "uncertainty": "low",
+            }
+        )
+
+
+def test_the_database_stays_writable_while_the_model_is_thinking(world):  # noqa: F811
+    aid = new_case(world)
+    upload(world, aid, "gst.pdf", synth.digital_pdf([synth.GST_LINES]))
+    assign(world, aid, world.officer)
+    model = SlowModel(world.svc.cfg.db_path)
+    make_worker(world, sample_mode=False, transport=model).drain()
+    assert model.wrote >= 1
+
+
+def test_the_owner_refresh_does_not_reread_files_when_the_worker_does(world):  # noqa: F811
+    aid = new_case(world)
+    upload(world, aid, "gst.pdf", synth.digital_pdf([synth.GST_LINES]))
+    r = world.post(f"/api/applications/{aid}/analyze", headers=world.owner)
+    assert r.status_code == 200, r.text
+    assert world.svc.run_row(aid) is None or not world.svc.run_row(aid).get("reader")

@@ -202,6 +202,12 @@ class PipelineWorker:
         except OcrUnavailable:
             return engine, parser
 
+    def _current_documents(self, app_id: str) -> set[str]:
+        rows = self.svc.db.run(
+            "SELECT id FROM documents WHERE application_id=? AND superseded_at IS NULL", (app_id,)
+        )
+        return {r["id"] for r in rows}
+
     def _supervise(self) -> bool:
         ag = getattr(self.svc, "agentic", None)
         if ag is None:
@@ -378,22 +384,18 @@ class PipelineWorker:
         # counts: if it is the last one read, the rest of the case must still be checked.
         if not self.q.heartbeat(job["id"], wid):
             return "lease_lost"
-        with svc.db.tx(f"ai-case:{app_id}"):
-            current = {
-                r["id"]
-                for r in svc.db.run(
-                    "SELECT id FROM documents WHERE application_id=? AND superseded_at IS NULL",
-                    (app_id,),
-                )
-            }
-            extracted = self._extractions(app_id)
-            ready = current <= {x.document_id for x, _ in extracted}
-            if ready:
-                # an unreadable file's job must end as unreadable: it is never retried for the
-                # sake of the AI step, which resumes on its own later
-                result = self._case_stages(job, app, extracted, may_retry=not bad)
-                if result:
-                    return result
+        # No transaction around the case stages: they call a model, which can take minutes, and a
+        # write lock held that long stops the website saving anything. Results are upserts, and
+        # `_save_case` refuses to store conclusions about files that changed in the meantime.
+        current = self._current_documents(app_id)
+        extracted = self._extractions(app_id)
+        ready = current <= {x.document_id for x, _ in extracted}
+        if ready:
+            # an unreadable file's job must end as unreadable: it is never retried for the
+            # sake of the AI step, which resumes on its own later
+            result = self._case_stages(job, app, extracted, may_retry=not bad)
+            if result:
+                return result
         for other, other_fields in extracted if ready else []:  # case finished: settle every file
             if other.document_id != doc_id and other.status not in TERMINAL_BAD:
                 self._finish_doc(
@@ -484,7 +486,7 @@ class PipelineWorker:
             and outcome.status in ("model_unavailable", "invalid_output")
             and outcome.error_code in TRANSIENT_MODEL_ERRORS
         ):
-            self._save_case(app_id, checks, outcome, None, blocked)
+            self._save_case(app_id, checks, outcome, None, blocked, extracted)
             return self._fail(
                 job,
                 f"model_{outcome.error_code}",
@@ -521,7 +523,7 @@ class PipelineWorker:
         )
         if outcome.report is not None:
             briefing["investigator"] = resolve_aliases(outcome.report, aliases)
-        self._save_case(app_id, checks, outcome, briefing, blocked)
+        self._save_case(app_id, checks, outcome, briefing, blocked, extracted)
         svc.audit.append(
             None,
             "system",
@@ -550,7 +552,10 @@ class PipelineWorker:
         outcome: Outcome,
         briefing: dict | None,
         blocked: bool,
+        extracted,
     ) -> None:
+        if self._current_documents(app_id) != {d.document_id for d, _ in extracted}:
+            return  # a file was added or replaced while this ran; its own job recomputes
         o = json.loads(outcome.model_dump_json())
         self.svc.db.run(
             "INSERT INTO ai_case_results(application_id,checks_json,outcome_json,briefing_json,status,mode,provider,model,"

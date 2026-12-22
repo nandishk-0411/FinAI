@@ -181,6 +181,10 @@ def register(
         if u.role == "manager":
             raise HTTPException(403, "Managers do not review applications.")
         staff_can_write(u)
+        if u.role == "owner" and svc.cfg.ai_pipeline:
+            # the background worker reads and checks; an upload must not repeat that in the request
+            svc.get_for(u, app_id)
+            return safe(tools.get_application_context(app_id, "owner"))
         ctx = svc.analyze(u, app_id)
         return (
             safe(tools.get_application_context(app_id, "owner"))

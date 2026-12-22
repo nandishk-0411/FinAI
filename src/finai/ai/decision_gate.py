@@ -23,6 +23,9 @@ from finai.ai.fields import ExtractedField, Verification
 
 # A disagreement about who the business is: never approvable.
 IDENTITY_KINDS = frozenset({"gstin_pan_match", "gstin_checksum", "pan_consistency"})
+# never approvable: who the business is, and an invoice whose arithmetic is wrong (the legacy
+# HARD_FAIL policy, which pipeline cases must keep)
+HARD_KINDS = IDENTITY_KINDS | {"invoice_math"}
 MIN_JUSTIFICATION = 20
 
 
@@ -131,7 +134,7 @@ def review(svc, queue, app_id: str, legacy_overall: str | None = None) -> Review
             seen[c.kind] = seen.get(c.kind, 0) + 1
             severity = (
                 "hard"
-                if c.kind in IDENTITY_KINDS and c.status is Verification.DISCREPANCY
+                if c.kind in HARD_KINDS and c.status is Verification.DISCREPANCY
                 else "exception"
             )
             out.append(Blocker(f"{c.kind}:{seen[c.kind]}", severity, c.detail))

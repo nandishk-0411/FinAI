@@ -156,7 +156,10 @@ class Database:
     def __init__(self, path: str = ":memory:"):
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self._c = sqlite3.connect(path, check_same_thread=False)
+        # the local worker is a second process on this file: wait for its short writes
+        self._c = sqlite3.connect(path, check_same_thread=False, timeout=30)
+        if path != ":memory:":
+            self._c.execute("PRAGMA journal_mode=WAL")
         self._c.row_factory = sqlite3.Row
         self._lock = threading.RLock()
         self._depth = 0
