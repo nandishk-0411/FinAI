@@ -53,6 +53,11 @@ test("landing page leads to every portal and to sign-up", async ({ browser }) =>
   await page.getByRole("navigation", { name: "Page sections" }).getByRole("button", { name: "Investigator" }).click();
   await expect.poll(() => page.locator("#investigator").evaluate((e) => Math.abs(Math.round(e.getBoundingClientRect().top)))).toBeLessThan(3);
   await noSideScroll(page);
+  // The workflow rail jumps to a stage and the figure follows.
+  await page.getByRole("button", { name: /^Execute\./ }).click();
+  await expect(page.getByRole("button", { name: /^Execute\./ })).toHaveAttribute("aria-current", "step");
+  await expect(page.locator(".a-stage").nth(4)).toHaveCSS("opacity", "1");
+  await expect(page.locator(".a-stage").nth(1)).toBeHidden();
   for (const [name, role] of [["Business Owner", "owner"], ["Officer", "officer"], ["Manager", "manager"]]) {
     await page.goto("/#/");
     await page.getByRole("button", { name: "Login", exact: true }).click();

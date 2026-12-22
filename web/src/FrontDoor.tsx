@@ -5,33 +5,18 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import { ArrowRight, ArrowUpRight, Landmark, Store, UserCog } from "lucide-react";
 import type { Role } from "./api";
+import Agent from "./Agent";
 import { reduced } from "./anim";
+import { held, isStill, small, useScene } from "./scene";
 import shopkeeper from "./assets/shopkeeper.jpg";
 import salon from "./assets/salon.jpg";
 
 const Object3D = lazy(() => import("./Object3D"));
-gsap.registerPlugin(ScrollTrigger);
 
 export type Go = (mode: "in" | "up", role: Role) => void;
 
-/** Scenes fall back to a plain readable page for reduced motion and very short windows. */
-const isStill = () => reduced() || window.innerHeight < 600;
-const small = () => window.innerWidth < 900;
 // Buttons, not #anchors: the app's router owns the URL hash.
 const to = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth" });
-
-/** Runs a scene's scroll choreography inside one gsap context, so leaving the page cleans it all up. */
-function useScene(build: (el: HTMLElement) => void) {
-  const ref = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    if (!ref.current || isStill()) return;
-    const el = ref.current, ctx = gsap.context(() => build(el), el);
-    return () => ctx.revert();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return ref;
-}
-/** Progress 0 to 1 while the scene's sticky stage is held on screen. */
-const held = (el: HTMLElement, more: ScrollTrigger.Vars = {}): ScrollTrigger.Vars => ({ trigger: el, start: "top top", end: "bottom bottom", scrub: 0.6, invalidateOnRefresh: true, ...more });
 
 /** Words that rise out of a mask when the heading scrolls in. */
 const Words = ({ children }: { children: string }) => <>{children.split(" ").map((w, i) => <span className="k-w" key={i}><span>{w}</span>{" "}</span>)}</>;
@@ -68,7 +53,7 @@ const PORTALS = [
   { role: "officer", label: "Officer", Icon: Landmark, text: "Read the case with its sources, ask fair questions, and sign off the decision." },
   { role: "manager", label: "Manager", Icon: UserCog, text: "Issue expiring officer codes and set who can do what." },
 ] as const;
-const LINKS = [["desk", "The desk"], ["reader", "Reader"], ["investigator", "Investigator"], ["partner", "Case Partner"], ["journeys", "Journeys"], ["privacy", "Privacy"]] as const;
+const LINKS = [["workflow", "How it works"], ["desk", "The desk"], ["reader", "Reader"], ["investigator", "Investigator"], ["partner", "Case Partner"], ["journeys", "Journeys"], ["privacy", "Privacy"]] as const;
 
 function Nav({ go }: { go: Go }) {
   const [open, setOpen] = useState<"" | "menu" | "portals">("");
@@ -126,7 +111,7 @@ function Hero({ go }: { go: Go }) {
             <p>A calm desk where handwritten bills, licences and agreements are read fairly, checked with plain arithmetic, and explained to real people.</p>
             <div className="k-cta">
               <button type="button" className="k-btn" onClick={() => go("up", "owner")}>Get Started <ArrowRight size={17} aria-hidden="true" /></button>
-              <button type="button" className="k-btn ghost" onClick={() => to("desk")}>See how it works</button>
+              <button type="button" className="k-btn ghost" onClick={() => to("workflow")}>See how it works</button>
             </div>
           </div>
         </div>
@@ -216,7 +201,7 @@ function Problem() {
         {PAPERS.map(([t, d], i) => <div className={`k-float pp${i}`} data-depth={[1.05, 0.65, 0.4][i]} key={t}><b>{t}</b><span>{d}</span></div>)}
       </div>
       <div className="k-stick">
-        <h2 className="k-fill">{"Big-bank software loves neat PDFs. Real shops run on paper.".split(" ").map((w, i) => <span key={i} className={i > 4 ? "k-blue" : ""}>{w} </span>)}</h2>
+        <h2 className="k-fill">{"Big-bank software loves neat PDFs. Real shops run on paper.".split(" ").map((w, i) => <span key={i} className={i > 4 ? "k-hot" : ""}>{w} </span>)}</h2>
         <p>Handwritten bills, stamped licences, photos taken in bad light. A fair review has to read all of it without punishing the shop for being a shop.</p>
       </div>
       <dl className="k-fair">{FAIR.map(([t, d]) => <div key={t} data-up><dt>{t}</dt><dd>{d}</dd></div>)}</dl>
@@ -428,6 +413,7 @@ export default function FrontDoor({ go }: { go: Go }) {
         <Hero go={go} />
         <Desk />
         <Problem />
+        <Agent />
         <Reader />
         <Investigator />
         <Partner />
@@ -453,8 +439,8 @@ export default function FrontDoor({ go }: { go: Go }) {
       </main>
       <footer className="k-foot" data-tone="light">
         <div><span className="k-word" aria-hidden="true">KYCBOT</span><p>Fair reviews for real paper</p></div>
-        <nav aria-label="Footer sections"><h3>The desk</h3>{LINKS.slice(0, 4).map(([id, l]) => <button type="button" key={id} onClick={() => to(id)}>{l}</button>)}</nav>
-        <nav aria-label="Footer more"><h3>KYCBOT</h3>{LINKS.slice(4).map(([id, l]) => <button type="button" key={id} onClick={() => to(id)}>{l}</button>)}<a href="https://github.com/nandishk-0411/FinAI" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+        <nav aria-label="Footer sections"><h3>The desk</h3>{LINKS.slice(0, 5).map(([id, l]) => <button type="button" key={id} onClick={() => to(id)}>{l}</button>)}</nav>
+        <nav aria-label="Footer more"><h3>KYCBOT</h3>{LINKS.slice(5).map(([id, l]) => <button type="button" key={id} onClick={() => to(id)}>{l}</button>)}<a href="https://github.com/nandishk-0411/FinAI" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
         <div><h3>Demo data</h3><p>This is a demo workspace. Please use made-up documents only. Do not upload real personal or business papers.</p></div>
       </footer>
     </div>
