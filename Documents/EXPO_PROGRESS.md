@@ -1,5 +1,5 @@
 # Expo progress log
-Version 0.1 | 22 December 2026
+Version 0.2 | 22 December 2026
 
 This is a planning snapshot, not an independent verification of the local fix worktree or a release sign-off. Record private incidents and credentials outside this public repo.
 
@@ -13,14 +13,14 @@ This is a planning snapshot, not an independent verification of the local fix wo
 | Privacy and RBAC acceptance | Pending independent acceptance | Use controlled synthetic test harness and private findings. |
 | Agent/MCP/RAG verification | Pending acceptance | Record actual execution mode, citations and traces by capability. |
 | Cloud worker + preview | Pending verification | Prove HTTPS, database/storage persistence, queue and live worker; no promotion yet. |
-| Expo UX | Proposed, pending review | Collect teammate proposals and owner approval. |
+| Expo UX | Teammates own design and implementation; in progress (owner reported) | Their own Claude sessions integrate UI/UX effects on isolated UI branches; review PRs and coordinate integration after baseline verification. |
 | Architecture infographic/docs | Planned | Whole workflow with correction loop, no invented metrics. |
 | Production release | Not approved | Owner reviews evidence and preview first. |
 
 ## Open owner decisions
 - Expo date and expected number of visitors.
 - Professor's latest feedback; required vs proposed new features.
-- Final design direction and team contributions.
+- Final design direction, team PRs and integration order.
 - Approved worker/model infrastructure and spending limit.
 - Final release approval.
 
