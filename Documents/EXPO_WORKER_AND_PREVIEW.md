@@ -1,6 +1,7 @@
 # Document reader host and Vercel preview
 
-Prepared 22 December 2026. **Nothing here has been set up.** Every step below needs the owner's approval.
+Prepared 22 December 2026, updated 23 December. **No worker host has been set up.** The preview is approved by the
+owner; its state is in section 2.
 Prices and limits come from the linked official pages, read on that day; they can change.
 
 ## 1. Where the document reader can run
@@ -61,55 +62,52 @@ Any cloud option starts with building and testing it, and pinning its base image
 The preview is a separate test copy of the site for the branch `integration/expo-redesign`, using the empty
 database project `kycbot-expo-preview`. The live site is not touched.
 
-### Step 1. Settings
+### Status, 23 December 2026
 
-In Vercel, project `finai` → Settings → Environment Variables. For each one choose **Preview**, then **only the
-branch `integration/expo-redesign`**. Production values must not be changed or reused.
+This is a **functional testing preview**, not the final expo website: the frontend is still being redesigned.
 
-**Secrets: only the owner enters these, directly in Vercel. Never send them in chat.**
-
-| Name | Where it comes from |
+| Step | State |
 |---|---|
-| `SUPABASE_DB_URL` | preview Supabase project → Connect → transaction pooler |
-| `SUPABASE_SERVICE_ROLE_KEY` | preview Supabase project → API keys |
-| `SUPABASE_PUBLISHABLE_KEY` | the same page (not secret, but it belongs to that project) |
-| `FINAI_JWT_SECRET` | a new long random value, kept the same afterwards |
-| `FINAI_SEED_PASSWORD` | a new password for the demo accounts |
-| `FINAI_LLM_KEY` or `GEMINI_API_KEY` | Google AI Studio; only if live AI is wanted |
+| Ordinary settings, for this branch only | entered, see below |
+| Login protection on previews | already on in Vercel: only members of the Vercel team can open it |
+| Outside AI | off (`FINAI_AI_EXTERNAL=0`), and no AI key is entered |
+| Production settings | unchanged; production secrets are limited to production, so this branch cannot read them |
+| **Three secrets** | **waiting for the owner**, step 1 |
 
-**Ordinary values:**
+### Step 1. Three secrets (owner)
 
-| Name | Value |
+Vercel → project `finai` → Settings → Environment Variables → Add. For each: type **Sensitive**, environment
+**Preview**, branch **`integration/expo-redesign`**. Never send these in chat.
+
+| Name | Where to find it |
 |---|---|
-| `SUPABASE_URL` | `https://duupnlwjavjvofjsjqki.supabase.co` |
-| `STORAGE_BACKEND` | `supabase` |
-| `SUPABASE_STORAGE_BUCKET` | `pannadesk-documents` |
-| `FINAI_REQUIRE_PERSISTENCE` | `1` |
-| `FINAI_DEMO_MODE` | `1` (made-up documents only) |
-| `FINAI_AI_PIPELINE`, `FINAI_AGENTIC` | `1` |
-| `FINAI_SEED_DEMO` | `1` for demo accounts, otherwise `0` |
-| `FINAI_SEED_DEMO_CASES`, `FINAI_SEED_SYNTHETIC` | `0` |
-| `FINAI_AI_EXTERNAL`, `FINAI_LLM_PROVIDER` | `1` and `gemini` for live AI; `0` keeps everything inside |
-| `FINAI_ORIGINAL_VIEW` | `1` lets the assigned officer open made-up originals, with an audit entry |
-| `FINAI_GOOGLE_ONLY`, `FINAI_GOOGLE_SITE_URL`, `FINAI_GOOGLE_ALLOWED_ORIGINS`, `FINAI_GOOGLE_MANAGER_EMAILS` | only for Google sign-in, step 3 |
+| `SUPABASE_DB_URL` | Supabase → project **kycbot-expo-preview** → Connect → Transaction pooler. Put the database password in place of the placeholder. If it is not known: Database settings → Reset database password (this project only). |
+| `SUPABASE_SERVICE_ROLE_KEY` | the same project → Settings → API keys → secret or service role key |
+| `FINAI_JWT_SECRET` | a new random value of at least 48 characters; do not reuse the production one |
 
-`FINAI_REAL_KYC_ALLOWED` must **not** be set.
+Check the project name twice: `pannadesk` is production and must not be used here. Without these values the
+preview refuses to start, on purpose, rather than losing data silently.
 
-The worker needs the same database, Supabase and AI values, in its own private settings file, plus `FINAI_PARSER`,
-`FINAI_OCR_LANGS`, `DOCLING_ARTIFACTS_PATH` and `FINAI_TESSDATA_DIR` (see `worker/worker.env.example`).
+Demo accounts use the existing preview value of `FINAI_SEED_PASSWORD`.
 
-Changed settings apply only to the next build ([Vercel guide](https://vercel.com/docs/environment-variables)).
+Already entered for this branch: `SUPABASE_URL` (the preview project), `STORAGE_BACKEND=supabase`,
+`SUPABASE_STORAGE_BUCKET`, `FINAI_REQUIRE_PERSISTENCE=1`, `FINAI_DEMO_MODE=1`, `FINAI_AI_PIPELINE=1`,
+`FINAI_AGENTIC=1`, `FINAI_SEED_DEMO=1`, `FINAI_SEED_DEMO_CASES=0`, `FINAI_SEED_SYNTHETIC=0`, `FINAI_AI_EXTERNAL=0`,
+`FINAI_ORIGINAL_VIEW=0`. `FINAI_REAL_KYC_ALLOWED` must **not** be set.
 
-### Step 2. Switch builds on for this one branch
+The worker needs the same three secrets and `SUPABASE_URL` in its own private file (`worker/worker.env`, never
+committed), see `worker/worker.env.example`.
 
-Builds are off for all `fix/` and `integration/` branches. One small commit on `integration/expo-redesign` changes
-two places in `vercel.json`:
+### Step 2. Builds for this one branch (after step 1)
+
+Builds are **off** for every `fix/` and `integration/` branch. Once the secrets are in, one small commit changes two
+places in `vercel.json`:
 
 - in `deploymentEnabled`, add `"integration/expo-redesign": true`;
-- in `ignoreCommand`, add `integration/expo-redesign) exit 1;;` **before** the `fix/*|integration/*` rule
-  (1 means build, 0 means skip).
+- in `ignoreCommand`, add `integration/expo-redesign) exit 1;;` before the `fix/*|integration/*` rule (1 builds, 0
+  skips). Tested: only this branch and the ordinary branches build.
 
-Do step 1 first: pushing this commit starts the build. Undo it before this branch is ever merged into `main`.
+Pushing that commit starts the build. Remove both before this branch is ever merged into `main`.
 
 ### Step 3. Google sign-in (optional)
 
@@ -133,7 +131,7 @@ Use the branch's fixed address, not the one that changes with each build.
 
 ### Undo
 
-1. Revert the `vercel.json` commit: no more builds of the branch.
+1. Take `integration/expo-redesign` out of `vercel.json` in both places: no more builds of the branch.
 2. Delete the preview deployment and the branch's settings in Vercel.
 3. Stop the worker.
 

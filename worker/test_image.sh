@@ -3,7 +3,7 @@
 # Usage: worker/test_image.sh 4g
 set -eu
 docker run --rm --network none --memory "$1" --memory-swap "$1" \
-  -e FINAI_AI_EXTERNAL=0 -e FINAI_PARSER=docling -e PYTHONDONTWRITEBYTECODE=1 \
+  -e FINAI_AI_EXTERNAL=0 -e FINAI_REQUIRE_PERSISTENCE=0 -e FINAI_PARSER=docling -e PYTHONDONTWRITEBYTECODE=1 \
   -v "$PWD/tests:/app/tests:ro" -v "$PWD/worker:/app/worker:ro" \
   kycbot-doc-worker sh -c '
     python worker/demo_docling.py; code=$?

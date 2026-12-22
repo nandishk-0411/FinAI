@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from finai.agent1.redact import PAN
 from finai.agent1.shield import ShieldError, mask
 from finai.ai import PIPELINE_VERSION
+from finai.ai import corrections as fixes
 from finai.ai.jobs import JobQueue, requeue_application
 from finai.ai.llm import transport_from_env
 from finai.gates import GateError, business_pans_of, mask_identifiers, output_gate
@@ -196,6 +197,23 @@ def register_ai(app: FastAPI, *, who, role, svc, audit, queue: JobQueue, writer)
             clean = mask(b.corrected_value, strict=False).text  # typed-in values are masked too
         except ShieldError:
             raise HTTPException(422, "That value could not be accepted.") from None
+        applies = field["method"] == "ocr"
+        note = (
+            "The original reading is kept. The checks now use your correction."
+            if applies
+            else "Recorded. This value is the file's own text, not a misreading, so the checks still "
+            "use it. If the document is wrong, ask the owner to replace it."
+        )
+        last = next(
+            (
+                c
+                for c in reversed(fixes.load(svc.db, app_id))
+                if (c["evidence_id"], c["field_name"]) == (b.evidence_id, field["name"])
+            ),
+            None,
+        )
+        if last and (last["corrected_value"], last["reviewer_id"]) == (clean, u.id):
+            return {"ok": True, "duplicate": True, "applies_to_checks": applies, "note": note}
         svc.db.run(
             "INSERT INTO field_corrections(id,application_id,document_id,evidence_id,field_name,original_value,corrected_value,reviewer_id,reason,created_at) "
             "VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -212,21 +230,15 @@ def register_ai(app: FastAPI, *, who, role, svc, audit, queue: JobQueue, writer)
                 datetime.now(UTC).isoformat(),
             ),
         )
-        svc.db.run(
-            "UPDATE ai_case_results SET status='stale_after_correction' WHERE application_id=?",
-            (app_id,),
-        )
+        fixes.refresh_checks(svc, app_id)
         audit.append(
             u.id,
             u.role,
             "ai.field_corrected",
             app_id,
-            {"document": b.document_id, "field": field["name"]},
+            {"document": b.document_id, "field": field["name"], "applies": applies},
         )
-        return {
-            "ok": True,
-            "note": "Original reading kept. Re-run the AI checks to apply the correction.",
-        }
+        return {"ok": True, "duplicate": False, "applies_to_checks": applies, "note": note}
 
     @app.post("/api/officer/applications/{app_id}/ai/rerun")
     def rerun(app_id: str, u=Depends(writer)):

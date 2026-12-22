@@ -8,8 +8,10 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     DOCLING_ARTIFACTS_PATH=/models/docling \
     HF_HOME=/models/hf \
     FINAI_TESSDATA_DIR=/usr/share/tesseract-ocr/5/tessdata \
-    FINAI_PARSER=auto FINAI_OCR_LANGS=en,hi,gu
-
+    FINAI_PARSER=auto FINAI_OCR_LANGS=en,hi,gu \
+    FINAI_REQUIRE_PERSISTENCE=1
+# Give the container 4 GB: three small scans peaked at 2.3 GB, and 2 GB was killed (out of memory).
+# FINAI_REQUIRE_PERSISTENCE: without its database settings it stops, never uses a throwaway database.
 # Tesseract 5 with English, Hindi, Gujarati and OSD (orientation) data; libs OpenCV/Docling need.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin tesseract-ocr-guj tesseract-ocr-osd \

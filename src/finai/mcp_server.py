@@ -75,7 +75,7 @@ class KycbotTools:
             if self._identity_mismatch(app_id):
                 return "HARD_FAIL"
             return (
-                (run or {}).get("smart", {}).get("overall", "MISSING_OR_UNVERIFIED")
+                ((run or {}).get("smart") or {}).get("overall", "MISSING_OR_UNVERIFIED")
                 if run
                 else "MISSING_OR_UNVERIFIED"
             )
