@@ -165,3 +165,64 @@ def test_text_rule_hides_every_personal_value(lines):
 def test_text_files_follow_the_same_rule():
     out, media, _ = masked_view.make_derivative("n.txt", "\n".join(PAN_CARD).encode())
     assert media.startswith("text/plain") and b"MEENAKSHI" not in out and PAN.encode() not in out
+
+
+def test_worker_prepares_the_copy_for_hosts_without_ocr(world, monkeypatch):
+    from tests.ai.test_worker import make_worker, new_case, upload
+
+    monkeypatch.setenv("FINAI_PREPARE_MASKED", "1")
+    monkeypatch.setattr(
+        masked_view,
+        "make_derivative",
+        lambda name, data, **k: (b"MASKED", "application/pdf", {"generator": "t"}),
+    )
+    aid = new_case(world)
+    upload(world, aid, "p.pdf", synth.digital_pdf([["Permanent Account Number Card", PAN]]))
+    make_worker(world).drain()
+    rows = world.svc.db.run("SELECT data, generator FROM derivative_cache")
+    assert [bytes(r["data"]) for r in rows] == [b"MASKED"]
+    assert rows[0]["generator"] == masked_view.GENERATOR
+
+
+def test_extracted_names_are_not_returned_to_the_officer(world):
+    from tests.ai.test_worker import make_worker, new_case, upload
+
+    aid = new_case(world)
+    deed = ["Partnership Deed", "Partner 1: Meenakshi Varadarajan", "Meenakshi Varadarajan"]
+    upload(
+        world,
+        aid,
+        "d.pdf",
+        synth.digital_pdf(
+            [deed + ["TAX INVOICE", "Supplier: Meenakshi Varadarajan", "Total: 8750"]]
+        ),
+    )
+    make_worker(world).drain()
+    body = world.get(f"/api/officer/applications/{aid}/ai", headers=world.officer).text
+    assert "Meenakshi" not in body and "Varadarajan" not in body
+
+
+def test_our_own_ids_are_never_masked_as_identifiers():
+    from finai.gates import mask_identifiers
+    from finai.ids import opaque_id
+    from finai.pii import sensitive_spans
+
+    for i in ["doc-c00ed0xfa6803x468aaa:v1:p1:l2", "doc-80ec0dx1107e3x4842b9"]:
+        assert mask_identifiers(f"see {i} now") == f"see {i} now"
+        assert not sensitive_spans(i)
+    for _ in range(20000):
+        i = opaque_id("doc") + ":v1:p1:l2"
+        assert mask_identifiers(i) == i
+    assert mask_identifiers(f"{opaque_id('doc')} {PAN}").endswith("[PAN]")
+
+
+def test_worker_never_reports_live_when_external_ai_is_off(world):
+    from tests.ai.test_worker import make_worker
+
+    class Outside:
+        mode, external, name, model = "live", True, "x", "y"
+
+    w = make_worker(world)
+    w.sample_mode, w.transport = False, Outside()
+    w.heartbeat()
+    assert world.svc.db.run("SELECT ai_mode FROM worker_heartbeats")[0]["ai_mode"] == "external_off"

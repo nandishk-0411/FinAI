@@ -156,8 +156,7 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
     def owner_overview(app_id: str, u=owner_only):
         mine(u, app_id)
         facts = cf.load(svc, queue, app_id)
-        t = transport()
-        return safe(views.owner_overview(facts, t, svc.cfg.ai_external))
+        return safe(views.owner_overview(facts))  # no model call to show a page
 
     @app.get("/api/owner/applications/{app_id}/summary")
     def owner_summary(app_id: str, u=owner_only):
@@ -169,7 +168,7 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
         mine(u, app_id)
         data = file.file.read(svc.cfg.direct_upload_max + 1)
         new = replace_document(svc, u, app_id, doc_id, file.filename or "", file.content_type, data)
-        report.refresh_after_change(svc, app_id, transport(), svc.cfg.ai_external)
+        report.refresh_after_change(svc, app_id)  # no model call inside an upload
         facts = cf.load(svc, queue, app_id)
         return safe(
             {
@@ -194,7 +193,7 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
     @app.get("/api/owner/applications/{app_id}/report")
     def owner_report(app_id: str, u=owner_only):
         mine(u, app_id)
-        rep = report.ensure(svc, queue, app_id, transport(), svc.cfg.ai_external)
+        rep = report.ensure(svc, queue, app_id)  # reading a page never waits for a model
         return safe(rep["customer"])
 
     # ---- officer ---------------------------------------------------------------------------
@@ -361,7 +360,7 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
     @app.get("/api/officer/cases/{app_id}/report")
     def officer_report(app_id: str, u=officer_only):
         assigned(u, app_id)
-        return safe(report.ensure(svc, queue, app_id, transport(), svc.cfg.ai_external)["officer"])
+        return safe(report.ensure(svc, queue, app_id)["officer"])  # "refresh" asks the model
 
     @app.post("/api/officer/cases/{app_id}/report/refresh")
     def officer_report_refresh(app_id: str, u=officer_only):

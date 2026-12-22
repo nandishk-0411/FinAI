@@ -90,15 +90,20 @@ AI_DOWN = (
 
 def owner_overview(facts: dict, transport=None, allow_external=False) -> dict:
     app, st = facts["app"], facts["stage"]
-    timeline = [
-        {
-            "stage": e["stage"],
-            "detail": e["detail"],
-            "at": e["created_at"],
-            "document_id": e["document_id"],
-        }
-        for e in facts.get("timeline", [])
-    ]
+    timeline, said = [], {}
+    for e in facts.get("timeline", []):
+        # the same thing said again about the same file (or the case) is one activity, not two
+        if said.get(e["document_id"]) == e["detail"]:
+            continue
+        said[e["document_id"]] = e["detail"]
+        timeline.append(
+            {
+                "stage": e["stage"],
+                "detail": e["detail"],
+                "at": e["created_at"],
+                "document_id": e["document_id"],
+            }
+        )
     return {
         **owner_list_item(facts),
         "journey_type": app["journey_type"],

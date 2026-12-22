@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from finai.pii import sensitive_spans
+from finai.pii import mask_spans, sensitive_spans
 
 HIDDEN = "[HIDDEN]"
 _WORDS = """
@@ -61,7 +61,13 @@ def allowed_words(words: list[str]) -> list[bool]:
 FIGURE_FIELDS = frozenset({"invoice_no", "invoice_date", "qty", "rate", "total", "item"})
 
 
+_MASK_TOKEN = re.compile(r"\[(PAN|GSTIN|AADHAAR|PHONE|EMAIL|NAME|WITHHELD)\]")
+
+
 def safe_field(name: str | None, value: str) -> str:
+    named = mask_spans(value, frozenset({"pan", "gstin"}))
+    if _MASK_TOKEN.fullmatch(named.strip()):  # nothing but an identifier: say which kind it was
+        return named.strip()
     return value if name in FIGURE_FIELDS and not sensitive_spans(value) else safe_text(value)
 
 

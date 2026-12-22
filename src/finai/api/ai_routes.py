@@ -19,6 +19,7 @@ from finai.ai.jobs import JobQueue, requeue_application
 from finai.ai.llm import transport_from_env
 from finai.gates import GateError, business_pans_of, mask_identifiers, output_gate
 from finai.ids import opaque_id
+from finai.redaction import safe_field
 
 
 class CorrectionIn(BaseModel):
@@ -42,8 +43,8 @@ def _masked(v: str) -> str:
 def _field(f: dict, c: dict | None) -> dict:
     d = {
         "name": f["name"],
-        "observed": _masked(f["observed"]),
-        "normalized": f["normalized"] and _masked(f["normalized"]),
+        "observed": safe_field(f["name"], _masked(f["observed"])),
+        "normalized": f["normalized"] and safe_field(f["name"], _masked(f["normalized"])),
         "method": f["method"],
         "page": f["page"],
         "evidence_id": f["evidence"]["evidence_id"],
@@ -54,7 +55,7 @@ def _field(f: dict, c: dict | None) -> dict:
         "suspected_injection": f["suspected_injection"],
         "correction": c
         and {
-            "value": c["corrected_value"],
+            "value": safe_field(f["name"], _masked(c["corrected_value"])),
             "reviewer": c["reviewer_id"],
             "reason": c["reason"],
             "at": c["created_at"],

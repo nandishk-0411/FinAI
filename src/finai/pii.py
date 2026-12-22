@@ -61,13 +61,19 @@ def _pan_ok(token: str) -> bool:
     return sum(c.isdigit() for c in middle) >= 3 and sum(c.isalpha() for c in head) >= 4
 
 
+# our own random ids (ids.opaque_id): their hex can look like a PAN, and masking one breaks a link
+_OWN_ID = re.compile(r"\b[a-z]{2,10}-[0-9a-f]{6}x[0-9a-f]{6}x[0-9a-f]{6}(?![0-9a-z])")
+
+
 def sensitive_spans(text: str) -> list[tuple[str, int, int]]:
     norm, at = _normalise(text)
     digits = _unconfuse(norm)
     found: list[tuple[str, int, int]] = []
 
+    own = [m.span() for m in _OWN_ID.finditer(text)]
+
     def add(cat: str, a: int, b: int) -> None:
-        if b > a:
+        if b > a and not any(x <= at[a] and at[b - 1] < y for x, y in own):
             found.append((cat, at[a], at[b - 1] + 1))
 
     for m in _GSTIN.finditer(norm):

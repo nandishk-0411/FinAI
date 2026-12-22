@@ -127,7 +127,8 @@ def requirements(facts: dict) -> list[dict]:
                 }
             )
     last = facts["decisions"][-1] if facts["decisions"] else None
-    if facts["stage"].reason == "rescan_requested":
+    # the generic reminder only when no file-specific item already says what to send
+    if facts["stage"].reason == "rescan_requested" and not out:
         out.append(
             {
                 "kind": "rescan_requested",

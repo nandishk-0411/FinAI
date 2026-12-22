@@ -29,6 +29,7 @@ export const MODE_LABEL: Record<string, { label: string; tone: Tone; hint: strin
   sample: { label: "Sample mode", tone: "warn", hint: "Sample mode: built-in sample logic ran. No AI model was asked." },
   unavailable: { label: "AI unavailable", tone: "warn", hint: "The AI model could not be reached, so an automated fallback is shown." },
   human_review_required: { label: "Human review", tone: "info", hint: "A person has to take this step." },
+  external_off: { label: "External AI off", tone: "warn", hint: "This worker may not send anything to the outside AI service, so no AI model is asked." },
 };
 
 export const ACTION: Record<string, string> = {

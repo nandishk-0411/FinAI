@@ -19,7 +19,7 @@ type Row = Pick<CopilotMsg, "id" | "role" | "body" | "citations" | "mode" | "fla
 
 /** Officer AI Copilot. Every answer carries its execution mode, cites case evidence the officer can open,
  *  and never decides. Customer drafts it creates stay drafts until the officer reviews and sends them. */
-export default function Copilot({ s, id, docs, offline, onOpenEvidence, onOpenDrafts }: { s: Session; id: string; docs: CaseDoc[]; offline: boolean; onOpenEvidence: (c: Citation) => void; onOpenDrafts: () => void }) {
+export default function Copilot({ s, id, docs, offline, onOpenEvidence, onOpenDrafts, changedAt }: { changedAt: string; s: Session; id: string; docs: CaseDoc[]; offline: boolean; onOpenEvidence: (c: Citation) => void; onOpenDrafts: () => void }) {
   const hist = useLoad(() => api.copilotLog(s, id), [s, id]);
   const [extra, setExtra] = useState<Row[]>([]);
   const [text, setText] = useState("");
@@ -54,7 +54,7 @@ export default function Copilot({ s, id, docs, offline, onOpenEvidence, onOpenDr
           : rows.length === 0 ? <EmptyState title="Ask the first question">The copilot searches this case's documents and records, and says so when it cannot find enough evidence.</EmptyState>
           : rows.map((m) => (
             <div key={m.id} className={`bubble2 ${m.role === "officer" ? "me" : "ai"}`}>
-              <small>{m.role === "officer" ? "You" : "Copilot"} · {fmtTime(m.created_at)}</small>
+              <small>{m.role === "officer" ? "You" : "Copilot"} · {fmtTime(m.created_at)}{m.created_at < changedAt ? " · about an earlier version of the documents" : ""}</small>
               <p className="pre-line">{m.body}</p>
               {m.role === "assistant" && (
                 <div className="bubble-meta">

@@ -10,6 +10,7 @@ officer_review. Owner-facing document stages keep the existing vocabulary.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import socket
 import uuid
@@ -17,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 
 from finai.agent1.reader import CANNOT_READ
 from finai.agent1.shield import ShieldError, mask
-from finai.ai import PIPELINE_VERSION
+from finai.ai import PIPELINE_VERSION, masked_view
 from finai.ai.briefing import build_briefing
 from finai.ai.checks import CheckResult, overall, run_checks
 from finai.ai.docread import Limits, ReadDocument, read_document, table_rows
@@ -44,6 +45,8 @@ TERMINAL_BAD = {
     ),
     ReadStatus.UNSUPPORTED: ("unsupported", "This file type is not supported."),
 }
+
+log = logging.getLogger("finai.worker")
 
 
 def _now() -> str:
@@ -127,6 +130,9 @@ class PipelineWorker:
             if self.sample_mode
             else (self.transport.mode if self.transport else "rule_based")
         )
+        if not self.sample_mode and self.transport and self.transport.external:
+            if not self.svc.cfg.ai_external:
+                mode = "external_off"
         self.svc.db.run(
             "INSERT INTO worker_heartbeats(worker_id,last_seen,ocr_engine,ai_mode,jobs_done) VALUES(?,?,?,?,?) "
             "ON CONFLICT(worker_id) DO UPDATE SET last_seen=excluded.last_seen, ocr_engine=excluded.ocr_engine, "
@@ -376,6 +382,7 @@ class PipelineWorker:
                     True,
                 )
             self._store_extraction(job, read, fields)
+            self._prepare_masked_copy(app_id, d, fields)
         bad = TERMINAL_BAD.get(read.status)
         if bad:
             self._doc_stage(job, "read_failed", bad[1])
@@ -406,6 +413,18 @@ class PipelineWorker:
         self._finish_doc(job, read, d, dict((r.document_id, f) for r, f in extracted).get(doc_id))
         self.q.succeed(job["id"], wid)
         return "succeeded"
+
+    def _prepare_masked_copy(self, app_id: str, doc: dict, fields) -> None:
+        """A host without OCR (the web API on a serverless platform) cannot build masked copies,
+        so the worker builds and stores them. Set FINAI_PREPARE_MASKED=1 there."""
+        if os.environ.get("FINAI_PREPARE_MASKED") != "1":
+            return
+        try:
+            masked_view.cached_derivative(
+                self.svc, app_id, doc, {"fields": [f.model_dump(mode="json") for f in fields]}
+            )
+        except Exception:  # noqa: BLE001 - no copy is shown; reading the case must not fail
+            log.warning("masked copy could not be prepared for %s", doc["id"])
 
     def _fail(self, job: dict, code: str, detail: str, retryable: bool) -> str:
         res = (

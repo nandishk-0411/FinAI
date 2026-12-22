@@ -16,6 +16,7 @@ from finai.ai.case_status import (
 )
 from finai.ai.checks import REQUIRED_DOCS
 from finai.ai.docread import UNCLASSIFIED_REASON
+from finai.redaction import safe_field
 
 
 def loads(v):
@@ -219,7 +220,7 @@ def evidence_refs(facts: dict) -> list[dict]:
                         if f["name"] == "pan" and PAN.fullmatch(f["observed"] or "")
                         else {}
                     ),
-                    "value": masked(f["observed"]),
+                    "value": safe_field(f["name"], masked(f["observed"])),
                     "page": f["page"],
                     "line": f["evidence"]["line"],
                     "bbox": f["evidence"].get("bbox"),

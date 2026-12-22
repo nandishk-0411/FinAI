@@ -41,7 +41,7 @@ export default function CaseWorkspace({ s, id, offline, onBack }: { s: Session; 
     { id: "decision", label: "Decision" }, ...(wide ? [] : [{ id: "copilot" as Tab, label: "AI Copilot" }]),
   ];
   const cur = !wide || tab !== "copilot" ? tab : "brief";
-  const copilot = <Copilot s={s} id={id} docs={d.documents} offline={offline} onOpenEvidence={openCite} onOpenDrafts={() => setTab("comms")} />;
+  const copilot = <Copilot s={s} id={id} docs={d.documents} offline={offline} onOpenEvidence={openCite} onOpenDrafts={() => setTab("comms")} changedAt={d.replacement_history.reduce((a, r) => (r.replaced_at > a ? r.replaced_at : a), "")} />;
 
   return (
     <div className="k-stack">
@@ -229,7 +229,9 @@ function Comms({ d, s, id, offline, reload }: { d: Workspace; s: Session; id: st
       </Card>
       <div className="grid-2">
         <Card title="Replacement requests">
-          {d.replacement_requests.length === 0 ? <p className="muted">No open replacement requests.</p> : <ul className="plain-list">{d.replacement_requests.map((r, i) => <li key={i}>{r.message ?? "Replacement requested"}{r.created_at ? ` · ${fmtTime(r.created_at)}` : ""}</li>)}</ul>}
+          {d.replacement_requests.length + (d.document_replacement_requests?.length ?? 0) === 0 ? <p className="muted">No replacement has been requested.</p> : <ul className="plain-list">
+            {d.document_replacement_requests?.map((r, i) => <li key={`f${i}`}><b>{r.filename}</b>: {r.reason} · {fmtTime(r.at)} · {r.status === "replaced" ? "replaced" : "waiting for the owner"}</li>)}
+            {d.replacement_requests.map((r, i) => <li key={`c${i}`}>Whole case: {r.reason} · {fmtTime(r.at)}</li>)}</ul>}
           <h3>Replacement history</h3>
           {d.replacement_history.length === 0 ? <p className="muted">No file has been replaced.</p> : <ul className="plain-list">{d.replacement_history.map((r) => <li key={r.new_document_id}><b>{r.old_filename}</b> replaced {fmtTime(r.replaced_at)}</li>)}</ul>}
         </Card>
@@ -267,6 +269,7 @@ function Decision({ d, s, id, offline, reload }: { d: Workspace; s: Session; id:
   const open = d.stage.slug !== "completed";
   return (
     <div className="k-stack">
+      {dec && d.documents.some((x) => x.uploaded_at > dec.at) && <Callout tone="info" title="A newer file arrived after this decision">Review it before you record the next one.</Callout>}
       {dec && <Card title="Latest decision"><p><Chip tone={dec.outcome === "REQUEST_RESCAN" ? "warn" : "ok"}>{DECISION[dec.outcome] ?? dec.outcome}</Chip></p><p className="muted">{dec.by ? `Recorded by ${dec.by} · ` : ""}{fmtDate(dec.at)}. The reason is kept in the permanent history.</p></Card>}
       <Card title="Record your decision" sub="The decision is yours alone. AI output, checks and the copilot never decide.">
         <fieldset className="choices" disabled={!open}>
