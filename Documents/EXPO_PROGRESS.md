@@ -199,3 +199,15 @@ for them are in `docs/api-new-for-ui.md`. Nothing deployed, nothing merged into 
 
 Known limits: chat questions with unusual words lose those words for the model; questions typed in Hindi or Gujarati
 reach the model as hidden, so the answer comes from the case's own open items.
+
+### 23 December 2026: independent review of the overnight changes
+Fixed, each with a test:
+- A reason typed by an officer ("Please ask <name> to sign") was part of the requirements sent to the model, unmasked.
+  No run so far had such a reason with a name. All staff-typed text is now default deny, in every model path, including the two
+  optional decision services that are not in use.
+- `.json` filenames, names in square brackets, and numbers typed in pieces were not hidden.
+- A correction could clear a softer finding (an expired licence, for example) without a trace. Every finding removed by a
+  correction must now be acknowledged, and is remembered for the next visit.
+- A memory error could have shown an error after a decision was saved.
+
+Accepted limit: a name made only of everyday words ("Will Price") is not recognised in chat.

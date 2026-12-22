@@ -136,7 +136,7 @@ def review(svc, queue, app_id: str, legacy_overall: str | None = None) -> Review
                     f"corrected_identity:{c.kind}",
                     f"{c.detail} A typed correction cannot settle this; ask for a clearer document.",
                 )
-            elif c.kind in HARD_KINDS and c.status is Verification.DISCREPANCY:
+            elif c.status is Verification.DISCREPANCY:  # never silently gone
                 n = sum(b.code.startswith(f"corrected:{c.kind}") for b in out) + 1
                 out.append(
                     Blocker(

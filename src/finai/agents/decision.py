@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from finai import egress
 from finai.agent1.shield import leaks, mask
-from finai.redaction import FILENAME, hide_files, restore_files, safe_text, typed_text
+from finai.redaction import FILENAME, hide_files, hide_typed, restore_files, safe_text, typed_text
 
 
 class Choice(BaseModel):
@@ -84,14 +84,15 @@ class HttpDecisionClient:
 
     def complete(self, task: str, facts: dict) -> dict:
         try:
-            r = self._request(task, facts)
+            hidden, names = hide_files(outbound(facts))
+            r = self._request(task, hidden)
             r.raise_for_status()
             body = r.json()
         except (httpx.HTTPError, ValueError, egress.ExternalBlocked):
             raise DecisionError(f"{self.name} decision service failed") from None
         if not isinstance(body, dict):
             raise DecisionError(f"{self.name} returned a non-object")
-        return body
+        return restore_files(body, names)
 
 
 class JevClient(HttpDecisionClient):  # "TypeSafe Jev"
@@ -200,8 +201,9 @@ class ClaudeDecisionClient:
     # ---- transport
     def _ask(self, system: str, payload: dict, max_tokens: int) -> dict:
         """One model call; returns the JSON object it answered with. Raises DecisionError."""
-        hidden, names = hide_files(json.dumps(payload, ensure_ascii=False))
-        return restore_files(self._send(system, hidden, max_tokens), names)
+        hidden, names = hide_files(payload)
+        content = json.dumps(hidden, ensure_ascii=False)
+        return restore_files(self._send(system, content, max_tokens), names)
 
     def _send(self, system: str, content: str, max_tokens: int) -> dict:
         body = {
@@ -267,19 +269,7 @@ class ClaudeDecisionClient:
         return getattr(self, f"_{task}")(facts)
 
     def _reply(self, facts: dict) -> dict:
-        ours = {k: v for k, v in facts.items() if k not in ("question", "memory")}
-        files = frozenset(FILENAME.findall(json.dumps(ours, ensure_ascii=False)))
-        payload = _safe(
-            {
-                **ours,
-                "question": typed_text(facts.get("question", ""), files),
-                "memory": [  # notes typed at earlier visits
-                    {k: typed_text(v, files) if k == "text" else v for k, v in m.items()}
-                    for m in facts.get("memory", [])
-                ],
-            }
-        )
-        out = self._ask(self.SYSTEM, payload, 500)
+        out = self._ask(self.SYSTEM, outbound(facts), 500)
         if not isinstance(out.get("text"), str):
             raise DecisionError("the model returned an unexpected shape")
         cites = out.get("citations")
@@ -349,7 +339,7 @@ class ClaudeDecisionClient:
         refs = {s["ref"] for s in supported}
         out = self._ask(
             self.GROUNDED_SYSTEM,
-            _safe({"supported": [{"ref": s["ref"], "text": s["text"]} for s in supported]}),
+            {"supported": [{"ref": s["ref"], "text": s["text"]} for s in supported]},
             900,
         )
         rows = out.get("officer_questions")
@@ -365,7 +355,7 @@ class ClaudeDecisionClient:
     def _partner(self, facts: dict) -> dict:
         base = self.sample.complete("partner", facts)
         if "supported" in facts:
-            return self._grounded_partner(base, facts["supported"])
+            return self._grounded_partner(base, outbound(facts)["supported"])
         payload = _safe(
             {
                 "issues": [
@@ -389,6 +379,21 @@ class ClaudeDecisionClient:
             # what the owner is asked to bring comes from the rules, never from the model
             "owner_checklist": base["owner_checklist"],
         }
+
+
+def outbound(facts: dict) -> dict:
+    """Case facts as a model may see them: what people typed is default deny, the rest is masked."""
+    ours = {k: v for k, v in facts.items() if k not in ("question", "memory", "typed")}
+    files = frozenset(FILENAME.findall(json.dumps(ours, ensure_ascii=False, default=str)))
+    out = hide_typed(ours, facts.get("typed") or [])
+    if "question" in facts:
+        out["question"] = typed_text(facts["question"], files)
+    if "memory" in facts:  # notes typed at earlier visits
+        out["memory"] = [
+            {k: typed_text(v, files) if k == "text" else v for k, v in m.items()}
+            for m in facts["memory"]
+        ]
+    return _safe(out)
 
 
 def _safe(obj):

@@ -144,5 +144,9 @@ def test_the_copilot_can_answer_about_earlier_visits(world):
 
 def test_decide_still_works_when_memory_cannot_be_written(world, monkeypatch):
     aid, _ = case_with_invoice(world, INV_GOOD)
-    monkeypatch.setattr(world.svc.memory, "add", lambda *a: (_ for _ in ()).throw(ValueError("no")))
+    monkeypatch.setattr(
+        world.svc.memory,
+        "add",
+        lambda *a: (_ for _ in ()).throw(RuntimeError("database is locked")),
+    )
     assert decide(world, aid).status_code == 200

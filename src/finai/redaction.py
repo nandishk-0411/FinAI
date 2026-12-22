@@ -130,14 +130,15 @@ whole whose why will wish with within without wont word words work worked workin
 write written wrong yes yesterday yet you your yours yourself zero
 """.split()
 )
-_KEEP = re.compile(
-    r"(?:FILE|CASE|PERSON|ORG|ADDRESS)_[A-Z0-9]{1,3}|E\d{1,3}|\d{1,6}(?:[.,]\d{1,3})*%?|(?:INV)-?\d{1,6}"
+# our own markers, exactly as we write them: a name in brackets or with a prefix is not one
+_MARK = (
+    r"\[(?:HIDDEN|PAN|GSTIN|AADHAAR|PHONE|EMAIL|NAME|ID|WITHHELD|REDACTED)\]"
+    r"|doc-[0-9a-f]{6}x[0-9a-f]{6}x[0-9a-f]{6}|(?:FILE|CASE)_\d{1,3}|(?:PERSON|ORG|ADDRESS)_[A-Z]"
 )
-_TOKEN = re.compile(
-    r"\[[A-Z][A-Za-z _]{1,20}\]|\bdoc-[a-z0-9]+\b|(?:FILE|CASE|PERSON|ORG|ADDRESS)_[A-Z0-9]+"
-    r"|\w+(?:['\u2019.\-,]\w+)*"
-)
-FILENAME = re.compile(r"[\w.\-]+\.(?:pdf|png|jpe?g|webp|tiff?|txt|docx?|xlsx?|csv)\b", re.I)
+_KEEP = re.compile(rf"{_MARK}|E\d{{1,3}}|\d{{1,6}}(?:[.,]\d{{1,3}})*%?|(?:INV)-?\d{{1,6}}")
+_TOKEN = re.compile(rf"(?:{_MARK})(?!\w)|\w+(?:['\u2019.\-,]\w+)*")
+_LONG_NUMBER = re.compile(r"\d(?:[\s.\-/,]?\d){8,}|\b\d{1,2}[\s./-]\d{1,2}[\s./-](?:19|20)\d\d\b")
+FILENAME = re.compile(r"[\w.\-]+\.(?:pdf|png|jpe?g|webp|tiff?|txt|json|docx?|xlsx?|csv)\b", re.I)
 
 
 def _known_word(word: str) -> bool:
@@ -153,12 +154,13 @@ def typed_text(text: str, keep: frozenset[str] = frozenset()) -> str:
 
     def show(m: re.Match) -> str:
         t = m[0]
-        if t.startswith(("[", "doc-")) or _KEEP.fullmatch(t) or t in keep:
+        if _KEEP.fullmatch(t) or t in keep:
             return t
         if any(c.isdigit() for c in t):
             return HIDDEN
         return t if all(_known_word(w) for w in re.split(r"[.\-,]", t)) else HIDDEN
 
+    text = _LONG_NUMBER.sub(HIDDEN, text)  # an account number or a birth date typed in pieces
     # Hindi and Gujarati vowel signs are not word characters: hide such words whole
     text = re.sub(
         r"\S*[\u0300-\uffff]\S*", lambda m: m[0] if m[0].isascii() else _foreign(m[0]), text
@@ -168,22 +170,44 @@ def typed_text(text: str, keep: frozenset[str] = frozenset()) -> str:
     )
 
 
-def hide_files(text: str) -> tuple[str, dict[str, str]]:
+def _walk(obj, fn):
+    if isinstance(obj, str):
+        return fn(obj)
+    if isinstance(obj, list | tuple):
+        return [_walk(x, fn) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _walk(v, fn) for k, v in obj.items()}
+    return obj
+
+
+def hide_files(obj) -> tuple[object, dict[str, str]]:
     """A filename often holds a person's name. Each one becomes FILE_1, FILE_2 ... for the model."""
     names: dict[str, str] = {}
-    out = FILENAME.sub(lambda m: names.setdefault(m[0], f"FILE_{len(names) + 1}"), text)
+    out = _walk(
+        obj,
+        lambda s: FILENAME.sub(lambda m: names.setdefault(m[0], f"FILE_{len(names) + 1}"), s),
+    )
     return out, {alias: name for name, alias in names.items()}
+
+
+def hide_typed(obj, typed: list[str]):
+    """Sentences that a person typed (an officer's reason, for example) inside longer texts."""
+    pairs = [(t, typed_text(t)) for t in sorted(set(filter(None, typed)), key=len, reverse=True)]
+
+    def swap(s: str) -> str:
+        for raw, shown in pairs:
+            s = s.replace(raw, shown)
+        return s
+
+    return _walk(obj, swap)
 
 
 def restore_files(obj, names: dict[str, str]):
     """Puts the real filenames back into the answer. Unknown aliases stay as they are."""
-    if isinstance(obj, str):
-        return re.sub(r"\bFILE_\d+\b", lambda m: names.get(m[0].upper(), m[0]), obj, flags=re.I)
-    if isinstance(obj, list):
-        return [restore_files(x, names) for x in obj]
-    if isinstance(obj, dict):
-        return {k: restore_files(v, names) for k, v in obj.items()}
-    return obj
+    return _walk(
+        obj,
+        lambda s: re.sub(r"\bFILE_\d+\b", lambda m: names.get(m[0].upper(), m[0]), s, flags=re.I),
+    )
 
 
 def _foreign(word: str) -> str:

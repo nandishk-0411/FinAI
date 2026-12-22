@@ -152,3 +152,29 @@ def test_the_worker_uses_the_correction_when_the_case_is_run_again(world):
     make_worker(world).drain()
     math = [c for c in workspace(world, aid)["checks"] if c["kind"] == "invoice_math"]
     assert math and math[0]["status"] in ("information_matched", "discrepancy_found")
+
+
+def test_any_finding_a_correction_removes_must_be_acknowledged(world):
+    licence = ["Shop Act Licence", "Valid To: 01/02/2020", "Signature of owner"]
+    aid, inv = case_with_invoice(world, licence)
+    as_scan(world, inv["id"])
+    assert "licence_expiry:1" in codes(world, aid)
+    assert correct(world, aid, "valid_to", "01/02/2099").status_code == 200
+    found = codes(world, aid)
+    assert "licence_expiry:1" not in found
+    assert found["corrected:licence_expiry:1"] == "exception"
+
+
+def test_a_sum_approved_through_a_correction_is_remembered_next_time(world):
+    from finai.ai import visits
+
+    aid, _ = open_case(world)
+    assert correct(world, aid, "total", "1000").status_code == 200
+    h = officer_of(world, aid)
+    body = decision_body(world, aid, h, "APPROVE", "The scan was misread; the paper says 1000.")
+    url = f"/api/officer/applications/{aid}/decision"
+    assert world.post(url, headers=h, json=body).status_code == 200
+    past = visits.earlier(world.svc, world.svc.row(aid)["business_key"], "another case")
+    assert any(
+        f["kind"] == "invoice_math" and "corrected" in f["detail"] for f in past[0]["findings"]
+    )

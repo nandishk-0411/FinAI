@@ -5,7 +5,7 @@ used to approve a bad document:
 - it counts only for a value read by OCR. A value taken from a digital file's own text was not
   misread; if it is wrong the document is wrong, and the owner has to replace it;
 - a PAN or GSTIN disagreement stays blocked whatever is typed in;
-- a wrong invoice sum that disappears only because of a correction becomes a finding the officer has
+- any other finding that disappears only because of a correction becomes a finding the officer has
   to acknowledge with a justification. It is never silently gone.
 """
 
