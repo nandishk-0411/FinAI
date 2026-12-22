@@ -67,3 +67,30 @@ def test_a_late_step_in_a_replacement_cannot_put_a_read_file_back_to_waiting(wor
     assert read != "queued"
     hooks.on_document_replaced(aid, doc["id"], svc=world.svc)  # arrives after the worker finished
     assert stage() == read
+
+
+def test_an_owner_note_that_invents_loans_or_completeness_is_not_shown():
+    from finai.ai import report
+    from tests.ai.agentic import Scripted
+
+    for invented in (
+        "A loan officer has been assigned to your file.",
+        "We have received all the necessary documents for your review.",
+        "Your documents are complete.",
+    ):
+        text, meta = report._ask(
+            Scripted({"text": invented}),
+            False,
+            report.OWNER_SYSTEM,
+            {"stage": "Officer Review"},
+            owner=True,
+        )
+        assert text is None and "rejected" in meta["note"], invented
+    ok = "Thank you. A KYC officer is reviewing your files and may ask for a clearer copy."
+    assert report._ask(Scripted({"text": ok}), False, report.OWNER_SYSTEM, {}, owner=True)[0] == ok
+
+
+def test_the_investigator_is_told_that_masks_are_not_missing_values():
+    from finai.ai.investigator import SYSTEM
+
+    assert "privacy masks" in SYSTEM and "never" in SYSTEM

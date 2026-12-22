@@ -66,7 +66,8 @@ def _ask(
     except LlmError as e:
         return None, {"mode": "unavailable", "note": f"model unavailable ({e.code})"}
     bad = (
-        APPROVAL.search(out)
+        (owner and _OWNER_UNSUPPORTED.search(out))
+        or APPROVAL.search(out)
         or PROMISE.search(out)
         or _FALSE_VERIFIED.search(out)
         or (owner and not client_safe(out))
@@ -77,11 +78,20 @@ def _ask(
     return out, {"mode": transport.mode, "provider": transport.name, "model": transport.model}
 
 
+# said by a model in live testing, and not something the case record can support
+_OWNER_UNSUPPORTED = re.compile(
+    r"\bloan\b|\bcredit\b|\bunderwrit|\b(?:all|everything)\b[^.]{0,40}\b(?:documents?|required|necessary)\b"
+    r"|\b(?:documents?|everything)\b[^.]{0,30}\bcomplete\b",
+    re.I,
+)
+
 OWNER_SYSTEM = (
     "You write a short, warm progress note for a small-business owner applying to a bank. Use only "
     "the JSON facts. Two or three plain sentences. Never predict or promise an outcome, never say "
     "anything is approved or verified, never mention scores, checks by name, flags or internal "
-    'terms. Reply as JSON: {"text": str}.'
+    "terms. This is identity and business onboarding (KYC), not lending: never mention loans, "
+    "credit or a loan officer; the person is a KYC officer. Never say that all documents, or all "
+    'required documents, have been received. Reply as JSON: {"text": str}.'
 )
 OFFICER_SYSTEM = (
     "You write a neutral narrative paragraph for a bank officer's KYC report, using only the JSON "
