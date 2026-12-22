@@ -211,3 +211,28 @@ Fixed, each with a test:
 - A memory error could have shown an error after a decision was saved.
 
 Accepted limit: a name made only of everyday words ("Will Price") is not recognised in chat.
+
+### 23 December 2026: second half of the night, final results
+Branch `integration/expo-redesign`, tested commit `8533ef7`. No screen was changed; nothing deployed or merged.
+
+Found by new tests and fixed:
+- **Several chats at the same moment could freeze the server for good.** One tool server was shared by all requests. The
+  version on `main` has the same fault (`tests/test_gateway_overlap.py`, `tests/agentic/test_rough_conditions.py`).
+- Hindi and Gujarati papers were never recognised, and their labels not read, so their sums were not checked
+  (`tests/ai/test_indian_languages.py`). A PAN paper that mentions a partnership was taken for a deed.
+- A PDF with invisible text was believed over what it shows (`tests/ai/test_hidden_text.py`).
+- Settings from two different Supabase projects now stop the start. New `/api/ready` for uptime checks (`tests/test_readiness.py`).
+
+Also new: one made-up person followed through every output in three languages (`tests/security/test_privacy_matrix.py`), and
+a real worker process killed half way (`tests/ai/test_worker_restart.py`).
+
+Results on `8533ef7`:
+- Python with the real OCR tests: **942 passed**, 0 failed, 2 skipped (need Ollama), 1 expected failure (Gujarati, one route).
+- Browser tests 21 of 21; ruff and the production build pass; npm reports no known vulnerabilities.
+- GitHub: CI on the same commit passes; the worker image was last built and tested on `1b02d48`, which has the same application code.
+- Live Gemini, last run: 35 calls, 34 answered, 1 rate limited; nothing private in any request.
+
+Documents: `EXPO_EVIDENCE.md` (facts for the presentation), `EXPO_RELEASE_AND_INTEGRATION.md` (joining the redesign, release,
+rollback), `EXPO_ACCEPTANCE_EVIDENCE.md`, `EXPO_WORKER_AND_PREVIEW.md`, `docs/api-new-for-ui.md`.
+
+Waiting for the owner: the preview's three secrets and database, a worker host, Google sign-in for the preview, the merge.
