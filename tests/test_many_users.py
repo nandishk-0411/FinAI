@@ -12,6 +12,8 @@ from tests.api.apihelp import OFFICER_CODE, PW
 from tests.test_migrations_postgres import app_on, apply, every, register, server  # noqa: F401
 from tests.test_migrations_postgres import empty as empty_db  # noqa: F401
 
+from finai.ai import visits  # noqa: E402
+
 pytest.importorskip("pgserver")
 OWNERS, FILES = 8, 3
 
@@ -122,6 +124,22 @@ def test_eight_owners_two_app_copies_two_workers(empty_db, tmp_path):  # noqa: F
     counts = a.svc.db.run("select packet_id, count(*) as n from decisions group by 1")
     assert sorted(r["packet_id"] for r in counts) == sorted(cases[:4])
     assert all(r["n"] == 1 for r in counts)
+    kept = a.svc.db.run(
+        "select application_id from case_memory_chunks where source_type='case_outcome'"
+    )
+    assert sorted(r["application_id"] for r in kept) == sorted(cases[:4])
+    assert visits.earlier(b.svc, a.svc.row(cases[0])["business_key"], "another") != []
+
+    # an officer's correction is stored and used on Postgres too
+    aid = cases[5]
+    h = officer(aid)
+    read = a.get(f"/api/officer/applications/{aid}/ai", headers=h).json()["documents"]
+    doc, f = next((d, f) for d in read for f in d["fields"] if f["name"] == "total")
+    fix = {"document_id": doc["document_id"], "evidence_id": f["evidence_id"]}
+    fix |= {"corrected_value": "999", "reason": "Compared with the paper copy."}
+    url = f"/api/officer/applications/{aid}/ai/corrections"
+    assert a.post(url, headers=h, json=fix).json()["duplicate"] is False
+    assert b.post(url, headers=h, json=fix).json()["duplicate"] is True
 
     # a new copy starts with nothing in memory: people, cases, files and figures are all still there
     fresh = app_on(empty_db, tmp_path, "three", **over)
