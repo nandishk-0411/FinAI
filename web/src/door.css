@@ -2,7 +2,7 @@
 .front {
   --ice: #E8EDF8; --night: #03060F; --navy: #071233; --blue: #1D4DFF; --sky: #6FA0FF; --pale: #F3F6FF; --mute: #A9B9DC; --ink: #0A1330; --ink-2: #485878;
   --r: 30px; --gut: clamp(20px, 4vw, 64px); --card-w: 310px; --card-h: 430px;
-  position: relative; overflow-x: clip; background: var(--ice); color: var(--pale); font-size: 16px; color-scheme: dark;
+  position: relative; display: flow-root; overflow-x: clip; background: var(--ice); color: var(--pale); font-size: 16px; color-scheme: dark;
 }
 .front h1, .front h2, .front h3 { margin: 0; font-weight: 500; letter-spacing: -.045em; line-height: 1; text-wrap: balance; }
 .front h2 { font-size: clamp(38px, 6vw, 104px); }
@@ -74,8 +74,8 @@
 .k-floats { position: absolute; inset: 0; pointer-events: none; }
 .k-float { position: absolute; border-radius: 16px; } img.k-float { object-fit: cover; filter: grayscale(1) contrast(1.05) brightness(.62) sepia(1) hue-rotate(185deg) saturate(2.4); }
 .ph1 { width: 20vw; height: 28vw; left: 2vw; top: 22%; object-position: 12% 50%; } .ph2 { width: 18vw; height: 24vw; right: 2vw; top: 46%; }
-div.k-float { width: clamp(150px, 19vw, 290px); padding: 20px 22px 34px; border-radius: 4px; background: linear-gradient(160deg, #F4F7FF, #C5D3F3); color: #13204A; box-shadow: 0 40px 70px rgba(0, 0, 0, .55); font: 500 14px/1.6 ui-monospace, Consolas, monospace; white-space: pre-line; } div.k-float b { display: block; font: 600 15px var(--head); margin-bottom: 8px; }
-.pp0 { right: 2.5vw; top: 17%; } .pp1 { left: 2.5vw; top: 60%; } .pp2 { right: 4vw; top: 74%; }
+div.k-float { width: clamp(150px, 17vw, 290px); padding: 20px 22px 34px; border-radius: 4px; background: linear-gradient(160deg, #F4F7FF, #C5D3F3); color: #13204A; box-shadow: 0 40px 70px rgba(0, 0, 0, .55); font: 500 14px/1.6 ui-monospace, Consolas, monospace; white-space: pre-line; } div.k-float b { display: block; font: 600 15px var(--head); margin-bottom: 8px; }
+.pp0 { right: 1.5vw; top: 17%; } .pp1 { left: 1.5vw; top: 60%; } .pp2 { right: 1.5vw; top: 74%; }
 .k-fair { position: relative; z-index: 3; } .moving .k-fair { position: absolute; inset: auto var(--gut) 8vh; }
 .k-fair { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 4vw; align-items: end; } .k-fair div:nth-child(2) { translate: 0 -40px; } .k-fair div:nth-child(3) { translate: 0 -80px; }
 .k-fair dt { font: 500 clamp(24px, 2.4vw, 40px)/1.1 var(--head); letter-spacing: -.03em; margin-bottom: 10px; } .k-fair dd { color: var(--mute); max-width: 32ch; }
@@ -146,7 +146,7 @@ div.k-float { width: clamp(150px, 19vw, 290px); padding: 20px 22px 34px; border-
 .k-flood { display: none; } .moving .k-flood { display: block; position: absolute; z-index: 5; left: 50%; top: 50%; width: 240vmax; height: 240vmax; margin: -120vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--ice) 88%, #B9CEFF 96%, rgba(120, 165, 255, 0)); }
 
 /* ---------- roles, closing, footer ---------- */
-.k-roles { position: relative; color: var(--ink); padding: clamp(90px, 16vh, 180px) var(--gut); } .k-roles h2 { max-width: 12ch; margin-bottom: 9vh; }
+.k-roles { position: relative; color: var(--ink); padding: clamp(90px, 16vh, 180px) var(--gut); } .moving .k-roles { margin-top: -42vh; } .k-roles h2 { max-width: 12ch; margin-bottom: 9vh; }
 .k-roles button { position: relative; display: grid; grid-template-columns: 1.3fr 1fr 40px; gap: 4vw; align-items: center; width: 100%; padding: 30px 0; border: 0; border-top: 1px solid rgba(20, 45, 110, .25); background: none; color: inherit; text-align: left; transition: color .35s, padding .5s cubic-bezier(.2, .8, .2, 1); }
 .k-roles button::before { content: ""; position: absolute; inset: 0 calc(var(--gut) * -.5); border-radius: 22px; background: linear-gradient(100deg, #0C2AA8, #2F6BFF); transform: scaleY(0); transform-origin: bottom; transition: transform .45s cubic-bezier(.2, .8, .2, 1); } .k-roles button > * { position: relative; }
 .k-roles button:is(:hover, :focus-visible) { color: #fff; padding-inline: 20px; } .k-roles button:is(:hover, :focus-visible)::before { transform: none; }

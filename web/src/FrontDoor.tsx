@@ -387,7 +387,8 @@ function Privacy() {
       .fromTo(".k-pb", { x: 0 }, { x: () => window.innerWidth * 0.02, duration: 0.8 }, 0)
       .to(".k-pb", { opacity: 0, duration: 0.12 }, 0.6)
       // The light inside the vault grows until it is the next, pale section.
-      .fromTo(".k-flood", { scale: 0 }, { scale: 1, duration: 0.14, ease: "power2.in" }, 0.86);
+      .fromTo(".k-flood", { scale: 0 }, { scale: 1, duration: 0.13, ease: "power2.in" }, 0.79)
+      .to({}, { duration: 0.08 }); // the next section rises into the light here
   });
   return (
     <section className="k-privacy" id="privacy" data-tone="dark" ref={ref} aria-label="Privacy and control">

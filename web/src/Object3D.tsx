@@ -26,7 +26,7 @@ function Vault({ progress, still }: { progress?: MutableRefObject<number>; still
   const all = useRef<THREE.Group>(null), door = useRef<THREE.Group>(null), wheel = useRef<THREE.Group>(null), light = useRef<THREE.MeshBasicMaterial>(null);
   useFrame(({ pointer, viewport }) => {
     const p = still ? 0.62 : progress?.current ?? 0;
-    const open = THREE.MathUtils.smoothstep(p, 0.45, 0.9);
+    const open = THREE.MathUtils.smoothstep(p, 0.42, 0.82);
     if (wheel.current) wheel.current.rotation.z = -p * Math.PI * 5;
     if (door.current) door.current.rotation.y = -open * 1.9;
     if (light.current) light.current.color.lerpColors(DEEP, PALE, open);
@@ -92,7 +92,7 @@ function Seal({ still }: { still: boolean }) {
 
 export default function Object3D({ kind, progress, active, still }: Props) {
   return (
-    <Canvas camera={{ position: [0, 0, 6.4], fov: 38 }} dpr={[1, 1.6]} gl={{ antialias: true, alpha: true }} frameloop={still ? "demand" : active ? "always" : "never"}>
+    <Canvas resize={{ offsetSize: true, scroll: false }} camera={{ position: [0, 0, 6.4], fov: 38 }} dpr={[1, 1.6]} gl={{ antialias: true, alpha: true }} frameloop={still ? "demand" : active ? "always" : "never"}>
       <Studio />
       <directionalLight position={[3, 4, 5]} intensity={2.2} color="#DCE7FF" />
       <pointLight position={[-3, -2, 3]} intensity={26} color="#2F6BFF" />
