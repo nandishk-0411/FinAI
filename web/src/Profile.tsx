@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, LogOut, ShieldAlert } from "lucide-react";
 import { api, errText, type Enrolment, type Session, type User } from "./api";
 import { ROLE, fmtDate } from "./plain";
+import { PageHead } from "./ds";
 
 export default function Profile({ s, section, onUser, onSignOut }: { s: Session; section: "profile" | "security"; onUser: (u: User) => void; onSignOut: () => void }) {
   const [u, setU] = useState<User>(s.user);
@@ -9,7 +10,8 @@ export default function Profile({ s, section, onUser, onSignOut }: { s: Session;
   useEffect(() => { api.config().then((c) => setGoogleOnly(!!c.google_only)).catch(() => setGoogleOnly(null)); }, []);
   useEffect(() => { api.profile(s).then((x) => { setU(x); onUser(x); }).catch(() => undefined); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [section]);
   const upd = (x: User) => { setU(x); onUser(x); };
-  return section === "profile" ? <Details s={s} u={u} onUser={upd} onSignOut={onSignOut} /> : googleOnly === null ? <p role="status">Loading security settings…</p> : googleOnly ? <section className="card"><h2>Google account security</h2><p>KYCBOT uses Google sign-in. Manage password and two-step verification in your Google account.</p><a href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer">Manage Google security</a></section> : <Security s={s} u={u} onUser={upd} />;
+  const body = section === "profile" ? <Details s={s} u={u} onUser={upd} onSignOut={onSignOut} /> : googleOnly === null ? <p role="status">Loading security settings…</p> : googleOnly ? <section className="card" style={{ maxWidth: 620 }}><h2>Google account security</h2><p>KYCBOT uses Google sign-in. Manage password and two-step verification in your Google account.</p><a href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer">Manage Google security</a></section> : <Security s={s} u={u} onUser={upd} />;
+  return <div className="k-stack"><PageHead title={section === "profile" ? "Your profile" : "Security"} sub={section === "profile" ? "Your account details and how KYCBOT addresses you." : "How you sign in, and how to make it harder for someone else to."} />{body}</div>;
 }
 
 function Details({ s, u, onUser, onSignOut }: { s: Session; u: User; onUser: (u: User) => void; onSignOut: () => void }) {
@@ -20,17 +22,17 @@ function Details({ s, u, onUser, onSignOut }: { s: Session; u: User; onUser: (u:
     try { onUser({ ...u, ...(await api.updateProfile(s, f)) }); setNote("Saved."); } catch (x) { setErr(errText(x)); }
   }
   return (
-    <div className="grid2">
-      <section className="card">
-        <h2>Your account</h2>
+    <div className="acct">
+      <section>
+        <span className="avatar" aria-hidden="true">{u.full_name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("")}</span>
+        <h2>{u.full_name}</h2>
         <dl className="kv">
-          <dt>Name</dt><dd>{u.full_name}</dd><dt>Email</dt><dd>{u.email}</dd>
+          <dt>Email</dt><dd>{u.email}</dd>
           <dt>Role</dt><dd>{ROLE[u.role]}</dd>
           {u.branch && <><dt>Branch</dt><dd>{u.branch}</dd></>}
           <dt>Member since</dt><dd>{fmtDate(u.member_since)}</dd>
           {u.role === "owner" && <><dt>Saved files</dt><dd>{u.files_saved ?? 0}</dd></>}
-          <dt>Account security</dt><dd>Manage in Security settings</dd>
-        </dl>
+                  </dl>
         <button className="btn danger" onClick={onSignOut}><LogOut size={15} aria-hidden="true" /> Sign Out</button>
       </section>
       <form className="card" onSubmit={save}>
@@ -60,8 +62,8 @@ function Security({ s, u, onUser }: { s: Session; u: User; onUser: (u: User) => 
     catch (x) { setTn({ ok: "", err: errText(x) }); }
   }
   return (
-    <div className="grid2">
-      <form className="card" onSubmit={change}>
+    <div className="acct">
+      <form className="card" onSubmit={change} style={{ order: 2 }}>
         <h2>Change password</h2>
         <label htmlFor="cp">Current password</label><input id="cp" className="field" type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} required />
         <label htmlFor="np">New password</label><input id="np" className="field" type="password" autoComplete="new-password" value={nw} onChange={(e) => setNw(e.target.value)} required />

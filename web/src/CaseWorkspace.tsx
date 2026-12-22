@@ -41,7 +41,7 @@ export default function CaseWorkspace({ s, id, offline, onBack }: { s: Session; 
   const tabs: TabItem<Tab>[] = [
     { id: "brief", label: "Case brief", icon: <ClipboardList {...ic} />, group: "Case" },
     { id: "documents", label: "Documents", hint: "The Reader", count: d.documents.length, icon: <ScanText {...ic} />, group: "Investigate" },
-    { id: "evidence", label: "Evidence", hint: "Every extracted value", count: d.evidence_references.length, icon: <ListTree {...ic} />, group: "Investigate" },
+    { id: "evidence", label: "Evidence", hint: "Extracted values", count: d.evidence_references.length, icon: <ListTree {...ic} />, group: "Investigate" },
     { id: "checker", label: "Smart Checker", hint: "Exact rules, not AI", count: bad || undefined, icon: <Calculator {...ic} />, group: "Investigate" },
     { id: "investigator", label: "Investigator", hint: "Cited findings", icon: <SearchCheck {...ic} />, group: "Investigate" },
     { id: "partner", label: "Case Partner", hint: "Earlier visits", icon: <History {...ic} />, group: "Investigate" },

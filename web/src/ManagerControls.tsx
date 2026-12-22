@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Check, Copy, KeyRound } from "lucide-react";
 import { api, errText, type OpsOfficer, type OpsOverview, type RoleMigration, type Session } from "./api";
 import { DECISION, ago, fmtDate, titleCase } from "./plain";
-import { Card, Chip, EmptyState, ErrorState, ModeBadge, Skeleton, useLoad } from "./ds";
+import { Card, Chip, EmptyState, ErrorState, ModeBadge, Skeleton, SplitBar, useLoad } from "./ds";
 
 type Props = { s: Session; d: OpsOverview; section: "people" | "cases" | "governance"; offline: boolean; reload: () => void };
 const MIN = 10;
@@ -117,6 +117,7 @@ function Cases({ s, d, offline, reload }: Omit<Props, "section">) {
         </Card>
       </div>
       <Card title="Decision review" sub="Decisions recorded by officers. Identifiers only.">
+        {!!decisions.data?.decisions.length && <div style={{ marginBottom: 16 }}><SplitBar label="Decisions by outcome" parts={Object.entries(decisions.data.decisions.reduce<Record<string, number>>((n, x) => ({ ...n, [x.decision]: (n[x.decision] ?? 0) + 1 }), {})).map(([k, v]) => ({ name: DECISION[k] ?? k, value: v, tone: k === "APPROVE" ? "ok" : k === "REQUEST_RESCAN" ? "warn" : "danger" }))} /></div>}
         {decisions.error ? <ErrorState message={decisions.error} onRetry={() => void decisions.reload()} /> : !decisions.data ? <Skeleton lines={3} label="Loading decisions" /> : decisions.data.decisions.length === 0 ? <EmptyState title="No decisions yet" /> : (
           <div className="tscroll"><table className="tbl"><caption className="sr-only">Decisions</caption><thead><tr><th>Application</th><th>Decision</th><th>Decided by</th><th>Assigned officer</th><th>Reason</th><th>When</th></tr></thead>
             <tbody>{decisions.data.decisions.map((x) => (
@@ -124,7 +125,7 @@ function Cases({ s, d, offline, reload }: Omit<Props, "section">) {
                 <td>{x.decided_by}{!x.decided_by_assigned_officer && <> <Chip tone="warn">Not the assigned officer</Chip></>}</td><td>{x.assigned_officer ?? "n/a"}</td><td>{x.reason}</td><td>{fmtDate(x.recorded_at)}</td></tr>))}</tbody></table></div>
         )}
       </Card>
-      <Card title="Assignment policy"><dl className="kv">{Object.entries(d.assignment_policy).map(([k, v]) => <><dt key={`k${k}`}>{titleCase(k)}</dt><dd key={`v${k}`}>{pol(v)}</dd></>)}</dl>
+      <Card title="Assignment policy"><dl className="kv">{Object.entries(d.assignment_policy).map(([k, v]) => <Fragment key={k}><dt>{titleCase(k)}</dt><dd>{pol(v)}</dd></Fragment>)}</dl>
         <p className="fine">Assignment recorded by: <ModeBadge mode={Object.entries(d.assignments.auto_by_mode).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null} /></p></Card>
     </div>
   );

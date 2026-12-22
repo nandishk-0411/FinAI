@@ -107,7 +107,7 @@ export default function Layout({ s, view, onView, onSignOut, onOpenCase, offline
   const title = view === "home" ? home.label : view === "profile" ? "Profile" : "Security";
 
   return (
-    <div className={`k-shell ${user.role === "owner" ? "" : "desk"} ${user.role === "officer" ? "wide-main" : ""} ${focus ? "rail" : ""}`}>
+    <div className={`k-shell ${user.role === "owner" ? "" : "desk"} ${user.role === "officer" ? "wide-main" : ""} ${focus ? "k-rail" : ""}`}>
       <a className="skip" href="#main">Skip to content</a>
       <aside className="sidebar" aria-label="Workspace">
         <div className="sb-brand"><span className="mark" aria-hidden="true">K</span><div><b>KYCBOT</b><small>{ROLE[user.role]} portal</small></div></div>

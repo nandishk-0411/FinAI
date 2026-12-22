@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, FileText, History, RefreshCw, UploadCloud } from "lucide-react";
+import { Eye, FileText, History, Printer, RefreshCw, UploadCloud } from "lucide-react";
 import { api, errText, type OwnerDoc, type OwnerOverview, type Session } from "./api";
 import { checkTone, fmtDate, fmtSize, fmtTime, stageTone } from "./plain";
-import { Card, Chip, CopyId, EmptyState, ErrorState, ModeBadge, PageHead, Skeleton, StageTrack, Timeline, useLoad, type TimelineItem } from "./ds";
+import { Card, Chip, CopyId, Dialog, EmptyState, ErrorState, ModeBadge, PageHead, Skeleton, StageTrack, Timeline, useLoad, type TimelineItem } from "./ds";
 import OwnerChat from "./OwnerChat";
+import { OwnerReportDialog } from "./Report";
 
 type Busy = { name: string; pct: number; error?: string };
 const OK_EXT = /\.(pdf|png|jpe?g|txt)$/i;
@@ -17,6 +18,8 @@ export default function OwnerCase({ s, id, offline, onBack }: { s: Session; id: 
   const [err, setErr] = useState("");
   const [over, setOver] = useState(false);
   const pick = useRef<HTMLInputElement>(null);
+  const [look, setLook] = useState<OwnerDoc | null>(null);
+  const [report, setReport] = useState(false);
   const d = ov.data;
   const decided = d?.stage_slug === "completed";
   const patch = (k: string, p: Partial<Busy>) => setUploads((u) => ({ ...u, [k]: { ...(u[k] ?? { name: "", pct: 0 }), ...p } }));
@@ -72,68 +75,105 @@ export default function OwnerCase({ s, id, offline, onBack }: { s: Session; id: 
   }));
   const newUploads = Object.entries(uploads).filter(([k]) => k.startsWith("new:"));
 
+  const needs = d.outstanding.filter((o) => o.blocking);
+  const working = ACTIVE.has(d.stage_slug);
+  const now = decided || d.final_summary.available && needs.length === 0 ? { cls: "done", h: d.final_summary.outcome === "APPROVE" ? "Your application was approved" : "A decision has been recorded", p: d.final_summary.outcome === "APPROVE" ? "A KYC officer reviewed your documents. There is nothing more to send." : "Read what the officer wrote under Decision, and what to do next." }
+    : needs.length > 0 ? { cls: "", h: needs.length === 1 ? "One thing is needed from you" : `${needs.length} things are needed from you`, p: "Send these and we will carry on from where we stopped." }
+    : d.documents_detail.length === 0 ? { cls: "", h: "Add your first document", p: "We start reading as soon as it arrives. You can add the rest later." }
+    : working ? { cls: "calm", h: "We are working on your documents", p: "There is nothing you need to do. This page updates by itself." }
+    : { cls: "calm", h: "Your papers are with a KYC officer", p: "There is nothing you need to do. We will notify you when the officer replies or decides." };
+
   return (
     <div className="k-stack">
       <PageHead
         title={d.business_name} back={{ label: "All applications", onClick: onBack }}
         sub={<>Application ID <CopyId value={d.application_id} label="Copy application ID" /></>}
         chips={<><Chip tone={stageTone(d.stage_slug)}>{d.stage}</Chip><Chip tone={d.assigned_officer ? "info" : "neutral"}>{d.assigned_officer ?? "Officer being assigned"}</Chip></>}
-        actions={<button className="btn sm" onClick={() => void ov.reload()} disabled={ov.loading}><RefreshCw size={14} aria-hidden="true" />Refresh</button>}
+        actions={<><button className="btn sm" onClick={() => setReport(true)}><Printer size={14} aria-hidden="true" />Download report</button><button className="btn sm" onClick={() => void ov.reload()} disabled={ov.loading}><RefreshCw size={14} aria-hidden="true" />Refresh</button></>}
       />
       {ov.error && <ErrorState message={`Could not refresh: ${ov.error}`} onRetry={() => void ov.reload()} />}
       {notice && <div className="okmsg banner-ok" role="status">{notice}</div>}
       {err && <div className="err" role="alert">{err}</div>}
 
-      <Card title="Where your application is" sub="Each step below is reached only when it actually happens.">
-        <StageTrack stages={d.stages} current={d.stage} message={d.stage_detail?.message} />
-      </Card>
+      <section className={`attn ${now.cls}`} aria-label="What to do now">
+        <div><h2>{now.h}</h2><p>{now.p}</p></div>
+        {!decided && d.documents_detail.length === 0 && <button className="btn primary" disabled={offline} onClick={() => pick.current?.click()}><UploadCloud size={16} aria-hidden="true" />Choose files</button>}
+        {!decided && d.outstanding.length > 0 && <ul aria-label="Outstanding requirements">{d.outstanding.map((o, i) => {
+          const doc = o.document_id ? d.documents_detail.find((x) => x.document_id === o.document_id) : undefined;
+          return (
+            <li key={i}><Chip tone={o.blocking ? "warn" : "neutral"}>{o.blocking ? "Required" : "Recommended"}</Chip>
+              <span>{o.message}{doc ? <> <b>({doc.filename})</b></> : null}</span>
+              {doc ? doc.can_replace && <button className="btn sm primary" disabled={offline} onClick={() => document.getElementById(`rep-${doc.document_id}`)?.click()}>Send a new copy</button>
+                : <button className="btn sm primary" disabled={offline} onClick={() => pick.current?.click()}>Add this document</button>}</li>);
+        })}</ul>}
+      </section>
 
-      <div className="grid-2">
-        <Card title="Decision" sub="Separate from document checks">
-          <FinalBlock d={d} />
-        </Card>
-        <Card title="What we still need from you">
-          {d.outstanding.length === 0
-            ? <p className="ok-line"><CheckCircle2 size={16} aria-hidden="true" /> Nothing else is needed from you right now.</p>
-            : <ul className="need-list" aria-label="Outstanding requirements">{d.outstanding.map((o, i) => (
-              <li key={i}><Chip tone={o.blocking ? "warn" : "neutral"}>{o.blocking ? "Required" : "Recommended"}</Chip>
-                <span>{o.message}{o.document_id && names.get(o.document_id) ? <> <b>({names.get(o.document_id)})</b></> : null}</span></li>))}</ul>}
-        </Card>
+      <div className="k-split">
+        <div>
+          <Card title="Your documents" sub="Each file shows what the document check found. This is not a KYC decision." id="documents"
+            actions={!decided && <><button className="btn sm primary" disabled={offline} onClick={() => pick.current?.click()}><UploadCloud size={14} aria-hidden="true" />Add documents</button>
+              <input ref={pick} type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.txt" aria-label="Choose documents to upload" onChange={(e) => { if (e.target.files?.length) void uploadNew(e.target.files); e.target.value = ""; }} /></>}>
+            {!decided && (
+              <div className={`dropzone2 ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) void uploadNew(e.dataTransfer.files); }}>
+                <UploadCloud size={20} aria-hidden="true" /> Drag files here, or use Add documents. PDF, PNG, JPG or text, up to 10 MB each.
+              </div>
+            )}
+            {newUploads.length > 0 && <ul className="send-list" aria-label="Files being sent">{newUploads.map(([k, u]) => <UploadLine key={k} u={u} onDismiss={() => drop(k)} />)}</ul>}
+            {d.documents_detail.length === 0
+              ? <EmptyState title="No documents yet">Add your business documents above. We will start reading as soon as they arrive.</EmptyState>
+              : <ul className="doc-list" aria-label="Your documents">{d.documents_detail.map((doc) => <DocRow key={doc.document_id} doc={doc} up={uploads[doc.document_id]} offline={offline || decided} onReplace={(f) => void replace(doc, f)} onDismiss={() => drop(doc.document_id)} onLook={() => setLook(doc)} />)}</ul>}
+            <p className="fine">{d.documents_detail[0]?.final_decision ?? "Document checks are not part of the decision. Only a KYC officer decides."}</p>
+            {d.replacement_history.length > 0 && <p className="fine">A new copy is read again on its own. The case summary updates after that, once the checks have run on all your current files.</p>}
+          </Card>
+          <section className="sec"><header className="card-h"><div><h2>Progress summary</h2></div><ModeBadge mode={d.progress_summary.mode} /></header>
+            <p>{d.progress_summary.text}</p>
+            {d.progress_summary.note && <p className="muted">{d.progress_summary.note}</p>}
+            <p className="fine">{d.progress_summary.mode === "deterministic" ? "This summary is written from fixed rules, not by an AI model." : d.progress_summary.mode === "unavailable" ? "The AI model could not be reached; this automated summary is shown instead." : d.progress_summary.mode === "sample" ? "Sample mode: no AI model was asked." : "Written by an AI model and checked against your case record."}</p>
+          </section>
+          <section className="sec"><h2>Activity</h2>
+            {items.length === 0 ? <EmptyState title="Nothing yet">Activity appears as soon as you add a document.</EmptyState> : <div style={{ marginTop: 12 }}><Timeline items={items} label="Case activity" /></div>}
+          </section>
+          {d.replacement_history.length > 0 && <section className="sec"><h2>Replaced files</h2><p className="muted">Earlier versions are kept for the record.</p>
+            <ul className="plain-list">{d.replacement_history.map((r) => <li key={r.replacement_document_id}><History size={14} aria-hidden="true" /> <b>{r.filename}</b> was replaced {fmtTime(r.replaced_at)} by {names.get(r.replacement_document_id) ?? "a new version"}.</li>)}</ul></section>}
+        </div>
+        <aside>
+          <Card title="Decision" sub="Separate from document checks"><FinalBlock d={d} /></Card>
+          <Card title="Where it is now"><div className="track-v"><StageTrack stages={d.stages} current={d.stage} message={d.stage_detail?.message} /></div></Card>
+          <OwnerChat s={s} id={id} offline={offline} />
+        </aside>
       </div>
-
-      <Card title="Your documents" sub="Each file shows what the document check found. This is not a KYC decision." id="documents"
-        actions={!decided && <><button className="btn sm primary" disabled={offline} onClick={() => pick.current?.click()}><UploadCloud size={14} aria-hidden="true" />Add documents</button>
-          <input ref={pick} type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.txt" aria-label="Choose documents to upload" onChange={(e) => { if (e.target.files?.length) void uploadNew(e.target.files); e.target.value = ""; }} /></>}>
-        {!decided && (
-          <div className={`dropzone2 ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) void uploadNew(e.dataTransfer.files); }}>
-            <UploadCloud size={20} aria-hidden="true" /> Drag files here, or use Add documents. PDF, PNG, JPG or text, up to 10 MB each.
-          </div>
-        )}
-        {newUploads.length > 0 && <ul className="send-list" aria-label="Files being sent">{newUploads.map(([k, u]) => <UploadLine key={k} u={u} onDismiss={() => drop(k)} />)}</ul>}
-        {d.documents_detail.length === 0
-          ? <EmptyState title="No documents yet">Add your business documents above. We will start reading as soon as they arrive.</EmptyState>
-          : <ul className="doc-list" aria-label="Your documents">{d.documents_detail.map((doc) => <DocRow key={doc.document_id} doc={doc} up={uploads[doc.document_id]} offline={offline || decided} onReplace={(f) => void replace(doc, f)} onDismiss={() => drop(doc.document_id)} />)}</ul>}
-        <p className="fine">{d.documents_detail[0]?.final_decision ?? "Document checks are not part of the decision. Only a KYC officer decides."}</p>
-      </Card>
-
-      <Card title="Progress summary" actions={<ModeBadge mode={d.progress_summary.mode} />}>
-        <p>{d.progress_summary.text}</p>
-        {d.progress_summary.note && <p className="muted">{d.progress_summary.note}</p>}
-        <p className="fine">{d.progress_summary.mode === "deterministic" ? "This summary is written from fixed rules, not by an AI model." : d.progress_summary.mode === "unavailable" ? "The AI model could not be reached; this automated summary is shown instead." : d.progress_summary.mode === "sample" ? "Sample mode: no AI model was asked." : "Written by an AI model and checked against your case record."}</p>
-      </Card>
-
-      <div className="grid-2">
-        <Card title="Activity" sub="What happened, newest first">
-          {items.length === 0 ? <EmptyState title="Nothing yet">Activity appears as soon as you add a document.</EmptyState> : <Timeline items={items} label="Case activity" />}
-        </Card>
-        <Card title="Replaced files" sub="Earlier versions are kept for the record.">
-          {d.replacement_history.length === 0 ? <p className="muted">No file has been replaced.</p>
-            : <ul className="plain-list">{d.replacement_history.map((r) => <li key={r.replacement_document_id}><History size={14} aria-hidden="true" /> <b>{r.filename}</b> was replaced {fmtTime(r.replaced_at)} by {names.get(r.replacement_document_id) ?? "a new version"}.</li>)}</ul>}
-        </Card>
-      </div>
-
-      <OwnerChat s={s} id={id} offline={offline} />
+      {look && <FilePreview s={s} id={id} doc={look} onClose={() => setLook(null)} />}
+      {report && <OwnerReportDialog s={s} id={id} onClose={() => setReport(false)} />}
     </div>
+  );
+}
+
+const STEPS = ["Received", "Read", "Checked", "Result"];
+/** Where one file really is, from the status the server reports for it. */
+function Life({ code }: { code: string }) {
+  const at = code === "waiting" ? 0 : code === "reading" ? 1 : code === "comparing" ? 2 : 3;
+  const last = code === "readable_consistent" ? "past" : code === "clearer_copy" || code === "replace_required" ? "stop" : "live";
+  const word = ["Received, waiting to be read", "Being read now", "Being checked now", last === "past" ? "Finished" : last === "stop" ? "Needs another copy" : "With our team"][at];
+  return <div className="life" role="img" aria-label={`Progress of this file: ${word}`}>{STEPS.map((s, i) => <span key={s} className={i < at ? "past" : i === at ? (at === 3 ? last : "live") : ""}>{i === 3 && at === 3 ? word : s}</span>)}</div>;
+}
+
+/** The owner's own file, exactly as uploaded. Officers never get this view; they see a masked copy. */
+function FilePreview({ s, id, doc, onClose }: { s: Session; id: string; doc: OwnerDoc; onClose: () => void }) {
+  const [v, setV] = useState<{ url: string; type: string; text?: string } | null>(null); const [err, setErr] = useState("");
+  useEffect(() => {
+    let live = true, url = "";
+    api.ownerFile(s, id, doc.document_id).then(async (b) => { const text = b.type.startsWith("text/") ? await b.text() : undefined; if (!live) return; url = URL.createObjectURL(b); setV({ url, type: b.type, text }); }).catch((x) => { if (live) setErr(errText(x)); });
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [s, id, doc.document_id]);
+  return (
+    <Dialog title={doc.filename} onClose={onClose} wide>
+      {err ? <ErrorState message={err} /> : !v ? <Skeleton lines={5} label="Opening your file" />
+        : v.text !== undefined ? <pre className="viewer-text">{v.text}</pre>
+        : v.type.startsWith("image/") ? <img className="preview" src={v.url} alt={`Your file ${doc.filename}`} />
+        : <iframe className="preview" src={v.url} title={`Your file ${doc.filename}`} />}
+      <p className="fine">Only you see your file like this. KYC officers work from a copy with personal details covered.</p>
+      {v && <div className="row-gap end"><a className="btn" href={v.url} download={doc.filename}>Save a copy</a></div>}
+    </Dialog>
   );
 }
 
@@ -166,7 +206,7 @@ function UploadLine({ u, onDismiss }: { u: Busy; onDismiss?: () => void }) {
   );
 }
 
-function DocRow({ doc, up, offline, onReplace, onDismiss }: { doc: OwnerDoc; up?: Busy; offline: boolean; onReplace: (f: File) => void; onDismiss: () => void }) {
+function DocRow({ doc, up, offline, onReplace, onDismiss, onLook }: { doc: OwnerDoc; up?: Busy; offline: boolean; onReplace: (f: File) => void; onDismiss: () => void; onLook: () => void }) {
   const pick = useRef<HTMLInputElement>(null);
   const why = doc.failure_reason ?? (doc.status.code === "readable_consistent" ? null : doc.status.detail);
   const sending = up && !up.error;
@@ -182,15 +222,17 @@ function DocRow({ doc, up, offline, onReplace, onDismiss }: { doc: OwnerDoc; up?
           <Chip tone={checkTone(doc.status.code)} title="Result of the document check. This is not a KYC decision.">{doc.status.label}</Chip>
         </div>
       </div>
+      <Life code={doc.needs_replacement ? "replace_required" : doc.status.code} />
       {why && <p className={`doc-why ${doc.needs_replacement ? "need" : ""}`}>{why}</p>}
       <p className="fine">Document check: {doc.verification}</p>
       <div className="doc-actions">
+        <button className="btn sm" onClick={onLook} aria-label={`View your file ${doc.filename}`}><Eye size={14} aria-hidden="true" />View</button>
         {doc.can_replace && (
           <>
             <button className={`btn sm ${doc.needs_replacement ? "primary" : ""}`} disabled={offline || !!sending} onClick={() => pick.current?.click()} aria-label={`Replace this file: ${doc.filename}`}>
               <UploadCloud size={14} aria-hidden="true" />Replace this file
             </button>
-            <input ref={pick} type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.txt" aria-label={`Choose a replacement for ${doc.filename}`} data-doc={doc.document_id} onChange={(e) => { const f = e.target.files?.[0]; if (f) onReplace(f); e.target.value = ""; }} />
+            <input ref={pick} id={`rep-${doc.document_id}`} type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.txt" aria-label={`Choose a replacement for ${doc.filename}`} data-doc={doc.document_id} onChange={(e) => { const f = e.target.files?.[0]; if (f) onReplace(f); e.target.value = ""; }} />
           </>
         )}
         {doc.history.length > 1 && (

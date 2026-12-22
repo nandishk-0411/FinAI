@@ -64,13 +64,12 @@ export default function CaseDocs({ d, s, view, onView, onLine, onClose, onEviden
                   <div className="doc-status"><Chip tone={checkTone(x.check_outcome.code)}>{x.check_outcome.label}</Chip></div>
                 </div>
                 <dl className="facts">
-                  <div><dt>Reading</dt><dd>{x.reading.status ? titleCase(x.reading.status) : "Not completed"}</dd></div>
+                  <div><dt>Reading</dt><dd>{x.reading.status === "ok" ? "Complete" : x.reading.status ? titleCase(x.reading.status) : "Not completed"}</dd></div>
                   <div><dt>Method</dt><dd>{[...new Set(x.reading.pages.map((p) => how(p.method)))].join(", ") || "Not read yet"}</dd></div>
                   <div><dt>Pages</dt><dd>{x.reading.pages.length || "None"}</dd></div>
                   <div><dt>Confidence</dt><dd>{conf.length ? `${Math.round((conf.reduce((n, p) => n + p.mean_confidence!, 0) / conf.length) * 100)}%` : "Not reported"}</dd></div>
-                  <div><dt>Official check</dt><dd>{x.verification}</dd></div>
                 </dl>
-                <p className="muted">{x.check_outcome.detail}</p>
+                <p className="muted">{x.check_outcome.detail} {x.verification}</p>
                 {[...x.reading.reasons, ...x.reading.warnings].map((r, i) => <p key={i} className="doc-why need">{r}</p>)}
                 {x.findings.length > 0 && <ul className="check-list">{x.findings.map((f, i) => <CheckRow key={i} c={{ ...f, evidence_ids: f.evidence }} docs={d.documents} onEvidence={onEvidence} />)}</ul>}
                 <div className="doc-actions">

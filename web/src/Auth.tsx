@@ -8,6 +8,12 @@ const strength = (p: string) => {
   return { ok, label: !p ? "" : ok ? (p.length >= 14 && n === 4 ? "Strong" : "Good") : "Too weak", pct: !p ? 0 : Math.min(100, p.length * 5 + n * 12) };
 };
 
+const SAY: Record<Role, { who: string; h: string; pts: string[] }> = {
+  owner: { who: "Business Owner portal", h: "Know what is needed. Know where it stands.", pts: ["Replace only the file that needs another copy.", "See each step when it really happens.", "Officers work from a copy with personal details covered."] },
+  officer: { who: "KYC Officer portal", h: "Every finding, beside the line it came from.", pts: ["Exact checks and AI reasoning, kept apart.", "Evidence you can open with one click.", "The decision and its reason are yours."] },
+  manager: { who: "Manager portal", h: "See what ran, what failed and who decided.", pts: ["Every figure comes from stored records.", "Balance officer workload and review overrides.", "An audit history that shows if it was changed."] },
+};
+
 type Props = { mode: "in" | "up"; role: Role; onIn: (r: Extract<AuthStep, { step: "ok" }>) => void; onBack: () => void; offline: boolean };
 
 export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Props) {
@@ -53,13 +59,9 @@ export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Prop
   return (
     <div className="auth">
       <section className="auth-brand" aria-label="About KYCBOT">
-        <div className="brand" style={{ padding: 0 }}><span className="mark" aria-hidden="true" /><span>KYCBOT<small>Fair reviews for real paper</small></span></div>
-        <h1>Every small business has a story.</h1>
-        <ul>
-          <li><FileCheck2 size={18} aria-hidden="true" />Every note points back to the paper it came from.</li>
-          <li><Landmark size={18} aria-hidden="true" />Made for business owners and KYC officers.</li>
-          <li><Lock size={18} aria-hidden="true" />Personal details are hidden before anyone else reads them.</li>
-        </ul>
+        <div className="brand" style={{ padding: 0 }}><span className="mark" aria-hidden="true" /><span>KYCBOT<small>{SAY[r0].who}</small></span></div>
+        <h1>{SAY[r0].h}</h1>
+        <ul>{SAY[r0].pts.map((t, i) => { const Icon = [FileCheck2, Landmark, Lock][i]; return <li key={t}><Icon size={18} aria-hidden="true" />{t}</li>; })}</ul>
         <p className="t3">{cfg?.banner ?? "Demo only: please use made-up documents."}</p>
       </section>
       <section className="auth-form">

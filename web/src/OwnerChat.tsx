@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { Bot, Send, UserRound } from "lucide-react";
 import { api, errText, type Msg, type Session } from "./api";
 import { fmtTime } from "./plain";
 import { Card, EmptyState, ErrorState, Skeleton, useLoad } from "./ds";
 
 const QUICK = ["What documents are still missing?", "Where is my application right now?", "What happens next?"];
-const who = (m: Msg) => (m.sender_role === "owner" ? "You" : m.sender_role === "officer" ? "Your KYC officer" : "KYCBOT assistant");
+const who = (m: Msg) => (m.sender_role === "owner" ? "You" : m.sender_role === "officer" ? "Your KYC officer" : "Reply Assistant");
 
 /** Persistent help chat: the full history is loaded from the server every time the page opens. */
 export default function OwnerChat({ s, id, offline }: { s: Session; id: string; offline: boolean }) {
@@ -25,14 +25,14 @@ export default function OwnerChat({ s, id, offline }: { s: Session; id: string; 
     catch (x) { setErr(errText(x)); } finally { setBusy(false); }
   }
   return (
-    <Card title="Help chat" sub="Answers come from your own application. The assistant never makes the decision." id="chat">
+    <Card title="Ask for help" sub="The Reply Assistant answers from your own application. It never makes the decision." id="chat">
       <div className="chat2" role="log" aria-live="polite" aria-label="Chat history" tabIndex={0}>
         {log.data === null && !log.error ? <Skeleton lines={3} label="Loading chat" />
           : log.error && !log.data ? <ErrorState message={log.error} onRetry={() => void log.reload()} />
           : msgs.length === 0 ? <EmptyState title="No messages yet">Ask a question below. Your conversation is saved with this application.</EmptyState>
           : msgs.map((m) => (
-            <div key={m.id} className={`bubble2 ${m.sender_role === "owner" ? "me" : ""}`}>
-              <small>{who(m)} · {fmtTime(m.created_at)}</small>
+            <div key={m.id} className={`bubble2 ${m.sender_role === "owner" ? "me" : m.sender_role === "assistant" ? "ai" : ""}`}>
+              <small>{m.sender_role === "assistant" ? <Bot size={12} aria-hidden="true" /> : <UserRound size={12} aria-hidden="true" />}{who(m)} · {fmtTime(m.created_at)}</small>
               <p>{m.body}</p>
             </div>))}
         <div ref={end} />
