@@ -22,20 +22,20 @@ function Scene({ still }: { still: boolean }) {
           <group key={i} position={[i * 0.04 - 0.08, i * 0.03, -0.3 + i * 0.16]} rotation={[0, 0, (i - 2) * 0.035]}>
             <mesh>
               <boxGeometry args={[1.5, 2, 0.015]} />
-              <meshStandardMaterial color="#FFFFFF" emissive="#FFFFFF" emissiveIntensity={0.55} transparent opacity={0.55 + i * 0.1} roughness={0.35} metalness={0.05} />
-              <Edges color="#6C85F0" />
+              <meshStandardMaterial color="#0B1626" emissive="#0A6C8C" emissiveIntensity={0.35 + i * 0.12} transparent opacity={0.5 + i * 0.1} roughness={0.25} metalness={0.4} />
+              <Edges color="#00D5FF" />
             </mesh>
             {[0.6, 0.3, 0, -0.3, -0.6].map((y, k) => (
               <mesh key={k} position={[-0.1 + (k === 4 ? -0.2 : 0), y, 0.012]}>
                 <boxGeometry args={[k === 4 ? 0.7 : 1.05, 0.06, 0.004]} />
-                <meshBasicMaterial color={k === 1 ? "#2563EB" : "#C7D2FE"} transparent opacity={0.8} />
+                <meshBasicMaterial color={k === 1 ? "#00D5FF" : "#5E86B8"} transparent opacity={k === 1 ? 1 : 0.55} />
               </mesh>
             ))}
           </group>
         ))}
         <mesh geometry={shield} position={[0, 0.1, 0.45]} scale={1.15}>
-          <meshStandardMaterial color="#7C9BFF" transparent opacity={0.14} />
-          <Edges color="#4F6BED" />
+          <meshStandardMaterial color="#168BFF" transparent opacity={0.12} />
+          <Edges color="#168BFF" />
         </mesh>
       </group>
     </PresentationControls>
@@ -44,10 +44,10 @@ function Scene({ still }: { still: boolean }) {
 
 export default function Hero3D({ still }: { still: boolean }) {
   return (
-    <Canvas camera={{ position: [0, 0, 8.4], fov: 38 }} dpr={[1, 1.6]} gl={{ antialias: true, alpha: true }} frameloop={still ? "demand" : "always"}>
-      <ambientLight intensity={1.1} />
-      <directionalLight position={[3, 4, 5]} intensity={1.6} color="#FFFFFF" />
-      <pointLight position={[-3, -2, 3]} intensity={6} color="#2563EB" />
+    <Canvas camera={{ position: [0, 0, 10.4], fov: 38 }} dpr={[1, 1.6]} gl={{ antialias: true, alpha: true }} frameloop={still ? "demand" : "always"}>
+      <ambientLight intensity={0.5} />
+      <directionalLight position={[3, 4, 5]} intensity={1.2} color="#CFEFFF" />
+      <pointLight position={[-3, -2, 3]} intensity={14} color="#00D5FF" />
       <Scene still={still} />
     </Canvas>
   );

@@ -133,7 +133,7 @@ function PaperReview({ s, d, unread, onDone, onOpen }: { s: Session; d: OfficerA
   return (
     <div className="stack">
       {injected.length > 0 && (
-        <section className="card" style={{ borderColor: "#F5C26B", background: "#FFFAEB" }} role="alert">
+        <section className="card" style={{ borderColor: "rgba(251,191,36,.45)", background: "var(--look-bg)" }} role="alert">
           <h2><ShieldAlert size={18} aria-hidden="true" /> An unusual note was ignored</h2>
           {injected.map((i, k) => <p key={k}>“{i.f.value}” in <b>{i.doc}</b>{i.f.line ? `, line ${i.f.line}` : ""} looked like an instruction to the software. It was kept as written, not followed, and does not affect any check.</p>)}
         </section>
@@ -234,13 +234,13 @@ function Numbers({ s, d, tech }: { s: Session; d: OfficerApp; tech: boolean }) {
           <p className="t2">{fc.note}</p>
           <div style={{ height: 300 }} role="img" aria-label="Monthly sales with the expected range shaded">
             <ResponsiveContainer><ComposedChart data={data} margin={{ left: 8, right: 12, top: 8 }}>
-              <CartesianGrid stroke="#E3EAF2" /><XAxis dataKey="month" tick={{ fontSize: 12 }} /><YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `${Math.round(v / 1000)}k`} width={44} />
+              <CartesianGrid stroke="rgba(160,190,230,.12)" /><XAxis dataKey="month" tick={{ fontSize: 12 }} /><YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `${Math.round(v / 1000)}k`} width={44} />
               <Tooltip formatter={(v: unknown) => (Array.isArray(v) ? `${money(Math.round(Number(v[0])))} to ${money(Math.round(Number(v[1])))}` : money(Math.round(Number(v))))} />
               <Legend />
-              <Area dataKey="range" name="Expected range" stroke="none" fill="#93C5FD" fillOpacity={0.45} isAnimationActive={false} />
-              <Line dataKey="expected" name="Expected" stroke="#64748B" strokeDasharray="5 4" dot={false} isAnimationActive={false} />
-              <Line dataKey="actual" name="Reported" stroke="#2563EB" strokeWidth={2.5} isAnimationActive={false}
-                dot={(p: { cx?: number; cy?: number; payload?: { flag: string | null }; index?: number }) => <circle key={p.index} cx={p.cx} cy={p.cy} r={p.payload?.flag ? 6 : 3} fill={p.payload?.flag ? "#E11D48" : "#2563EB"} stroke="#fff" strokeWidth={1.5} />} />
+              <Area dataKey="range" name="Expected range" stroke="none" fill="#168BFF" fillOpacity={0.22} isAnimationActive={false} />
+              <Line dataKey="expected" name="Expected" stroke="#929BAA" strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+              <Line dataKey="actual" name="Reported" stroke="#00D5FF" strokeWidth={2.5} isAnimationActive={false}
+                dot={(p: { cx?: number; cy?: number; payload?: { flag: string | null }; index?: number }) => <circle key={p.index} cx={p.cx} cy={p.cy} r={p.payload?.flag ? 6 : 3} fill={p.payload?.flag ? "#FF8FA3" : "#00D5FF"} stroke="#050609" strokeWidth={1.5} />} />
             </ComposedChart></ResponsiveContainer>
           </div>
           <p className="hint">{fc.flagged_months.length ? `Outside the usual range: ${fc.flagged_months.join(", ")}. A worth-a-look, not a verdict.` : "Every month sits inside the usual range."}{tech ? ` Method: ${fc.method_label}.` : ""}</p>

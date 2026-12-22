@@ -97,21 +97,27 @@ function Hero({ go }: { go: Go }) {
   const fallback = <CssStack still={still} />;
   return (
     <section className="slide hero" id="s1" aria-label="Welcome">
-      <div data-reveal>
-        <p className="kicker">KYCBOT</p>
-        <h1>Every small business has a story. Paper shouldn&apos;t hide it.</h1>
+      <div className="aurora" aria-hidden="true"><i /><i /><i /></div>
+      <div className="hero-stage" role="img" aria-label="A slowly turning stack of business pages inside a privacy shield">
+        {gl && show ? (
+          <Guard fallback={fallback}><Suspense fallback={fallback}><Hero3D still={still} /></Suspense></Guard>
+        ) : fallback}
+      </div>
+      <div className="hero-copy" data-reveal>
+        <p className="kicker">KYCBOT · by FinAI</p>
+        <h1>Every small business has a story. <em>Paper shouldn&apos;t hide it.</em></h1>
         <p className="lead">A calm desk where handwritten bills, licences and agreements are read fairly, checked with plain arithmetic, and explained to real people.</p>
         <div className="cta-row">
           <button className="btn primary" onClick={() => go("up", "owner")}>Get Started <ArrowRight size={16} aria-hidden="true" /></button>
           <button className="btn" onClick={() => document.getElementById("s2")?.scrollIntoView({ behavior: still ? "auto" : "smooth" })}>See How It Works</button>
         </div>
       </div>
-      <div className="hero-stage" role="img" aria-label="A slowly turning stack of business pages inside a privacy shield">
-        <div className="hero-glow" />
-        {gl && show ? (
-          <Guard fallback={fallback}><Suspense fallback={fallback}><Hero3D still={still} /></Suspense></Guard>
-        ) : fallback}
-      </div>
+      <aside className="trace" aria-hidden="true">
+        <b>Check · Invoice arithmetic <span>Flag</span></b>
+        <p><code>40 &times; 1,250</code> = 50,000</p>
+        <p>Written total reads <code>51,000</code></p>
+        <small>Source · INV-113 · A question, not a verdict</small>
+      </aside>
       <span className="scroll-hint">Scroll to see how it works</span>
     </section>
   );
@@ -221,7 +227,7 @@ function Investigator() {
             </div>
           ))}
         </div>
-        <div className="proof-card"><b>The proof that settles it</b><p style={{ margin: "4px 0 0", color: "#2B3A67" }}>A printed tax invoice, or the supplier&apos;s account statement, for this invoice number.</p></div>
+        <div className="proof-card"><b>The proof that settles it</b><p style={{ margin: "4px 0 0" }}>A printed tax invoice, or the supplier&apos;s account statement, for this invoice number.</p></div>
       </div>
     </section>
   );
@@ -311,6 +317,12 @@ export default function FrontDoor({ go }: { go: Go }) {
 
   useLayoutEffect(() => {
     if (reduced()) return;
+    let raf = 0;
+    const glow = (e: PointerEvent) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { root.current?.style.setProperty("--mx", `${e.clientX}px`); root.current?.style.setProperty("--my", `${e.clientY}px`); });
+    };
+    window.addEventListener("pointermove", glow, { passive: true });
     const lenis = new Lenis({ lerp: 0.09 });
     lenis.on("scroll", ScrollTrigger.update);
     const tick = (t: number) => lenis.raf(t * 1000);
@@ -327,7 +339,7 @@ export default function FrontDoor({ go }: { go: Go }) {
         ScrollTrigger.create({ trigger: s, start: "top 55%", end: "bottom 55%", onToggle: (st) => st.isActive && setActive(i) });
       });
     }, root);
-    return () => { ctx.revert(); gsap.ticker.remove(tick); lenis.destroy(); };
+    return () => { window.removeEventListener("pointermove", glow); cancelAnimationFrame(raf); ctx.revert(); gsap.ticker.remove(tick); lenis.destroy(); };
   }, []);
 
   return (
