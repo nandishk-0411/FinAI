@@ -111,14 +111,14 @@ def test_job_ids_never_look_like_phone_numbers_to_the_output_gate(world, monkeyp
     import types
     import uuid as real_uuid
 
-    from finai.ai import jobs as jobs_mod
+    from finai import ids as ids_mod
     from finai.gates import output_gate
 
     n = iter(range(100))
     fake = types.SimpleNamespace(
         uuid4=lambda: real_uuid.UUID(hex=f"a9876543210a98{next(n):02d}" + "3210987654321098")
     )
-    monkeypatch.setattr(jobs_mod, "uuid", fake)
+    monkeypatch.setattr(ids_mod, "uuid", fake)
     aid, _, _ = uploaded_case(world)
     ids = [j["id"] for j in world.queue.for_application(aid)]
     assert len(ids) == 2
