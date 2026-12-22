@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": { "deploymentEnabled": { "team/**": false, "ui/**": false } },
   "functions": {
     "main.py": {
       "maxDuration": 60,

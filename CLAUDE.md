@@ -1,3 +1,7 @@
+## UI redesign
+
+Read `docs/ui-dev-setup.md` before changing `web/`. Run the site with `python scripts/dev_ui.py` (mock AI, synthetic data, no keys). Work on `ui/<name>/<topic>` branches and open pull requests into `team/ui-baseline`, never `main`. The repository is public: commit no secrets and no real data.
+
 ## Agent skills
 
 ### Issue tracker

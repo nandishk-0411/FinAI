@@ -21,3 +21,4 @@ web/test-results/
 web/playwright-report/
 worker/worker.env
 build/
+data/ui-dev/

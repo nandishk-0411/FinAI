@@ -2,6 +2,10 @@
 
 > **KYCBOT** is the product name (a short-lived "PannaDesk" rename was reversed, ADR-0018). The Python package stays `finai`.
 
+## Working on the UI
+
+Teammates: start with [docs/ui-dev-setup.md](docs/ui-dev-setup.md) (one command, synthetic data, no keys).
+
 ## KYCBOT at a glance
 
 A fair paper-review desk for small-business onboarding and loan pre-checks. Business owners upload papers; bank officers review them with a plain-Python **Smart Checker** (no AI) and four AI helpers (**Reader**, **Investigator**, **Case Partner**, **Reply Assistant**) that reach data only through a live FastMCP gateway with Gate 1 / Gate 2 checkpoints. A branch manager issues officer login codes and controls access. Humans decide; software never approves.
