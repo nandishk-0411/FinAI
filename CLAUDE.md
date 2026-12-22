@@ -15,3 +15,13 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Expo development instructions
+
+For the Expo project, read Documents/EXPO_MASTER_PLAN.md, Documents/EXPO_PROGRESS.md and Documents/EXPO_ACCEPTANCE_TESTS.md in full. Treat them as the working requirements and review pending owner decisions. Update progress after validated milestones. Do not mark proposals as implemented.
+
+Preserve the rehearsed presentation environment. Use the separately designated functional worktree and isolated test resources. Never rebuild the presentation frontend, reset its data or stop unrelated workers. Keep the public repository free of secrets and actual personal/business document data; report security incident details privately.
+
+Finish the baseline status report before architecture changes. Follow acceptance gates and verify real worker/model modes. Do not bypass tests, role checks or privacy controls. Ask the project owner before major scope changes, spending, destructive actions, migrations to production, merging main or promoting the live release. Keep the UI team's branch and API contract rules above intact.
+
+If bringing these docs into another worktree, import only the planning files and reconcile existing CLAUDE.md instructions; do not merge this document branch wholesale.
