@@ -37,7 +37,9 @@ SYSTEM = (
     "labels; keep them as is. Tokens such as [PAN], [GSTIN], [AADHAAR], [PHONE] or [NUMBER] are "
     "privacy masks over real values that the rule checks have already read and checked: never "
     "report them as missing, placeholders, unreadable or invalid. A field is unreadable only when "
-    "a check says so. Reply with one JSON object: "
+    "a check says so. [HIDDEN] and '[x masked]' values cannot be compared: never call them "
+    "duplicated, equal or missing. A check with status not_verified has not passed. "
+    "Reply with one JSON object: "
     '{"summary": str, "findings": [{"statement": str, "evidence": [str], "verification": str, '
     '"severity": "low|medium|high"}], "discrepancies": [{"description": str, "evidence": [str]}], '
     '"missing_information": [str], "recommended_next_action": '

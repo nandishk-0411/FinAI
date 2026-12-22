@@ -39,6 +39,13 @@ TYPE_LABEL = {
     "gst_certificate": "GST certificate",
     "bank_statement": "bank statement",
     "partnership_deed": "partnership deed",
+    "tax_invoice": "tax invoice",
+    "shop_act_licence": "Shop Act licence",
+    "balance_sheet": "balance sheet",
+    "profit_and_loss": "profit and loss statement",
+    "itr": "income tax return",
+    "aadhaar": "Aadhaar",
+    "udyam_registration": "Udyam registration",
     "incorporation_certificate": "certificate of incorporation",
     "unknown": "document",
 }

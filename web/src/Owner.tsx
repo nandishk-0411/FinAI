@@ -14,11 +14,12 @@ export default function Owner({ s, offline, id, open }: { s: Session; offline: b
 function OwnerHome({ s, offline, open }: { s: Session; offline: boolean; open: (id: string) => void }) {
   const list = useLoad((signal) => api.ownerList(s, signal), [s], (d) => (d?.some((a) => ["queued", "reading", "checking", "investigation"].includes(a.stage_slug)) ? 4000 : null));
   const [name, setName] = useState(s.user.organization);
+  const [entity, setEntity] = useState("proprietorship");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   async function create(ev: React.FormEvent) {
     ev.preventDefault(); setErr(""); setBusy(true);
-    try { const a = await api.appCreate(s, name.trim()); open(a.id); }
+    try { const a = await api.appCreate(s, name.trim(), entity); open(a.id); }
     catch (x) { setErr(errText(x)); } finally { setBusy(false); }
   }
   const apps = list.data ?? [];
@@ -38,6 +39,10 @@ function OwnerHome({ s, offline, open }: { s: Session; offline: boolean; open: (
       <Card title="Start a new application" sub="Full business onboarding. You can add documents on the next screen.">
         <form className="inline-form" onSubmit={create}>
           <div className="grow"><label htmlFor="bn">Business name</label><input id="bn" className="field" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></div>
+          <div><label htmlFor="et">Business type</label>
+            <select id="et" className="field" value={entity} onChange={(e) => setEntity(e.target.value)}>
+              <option value="proprietorship">Sole proprietorship</option><option value="partnership">Partnership</option><option value="private_limited">Private limited company</option>
+            </select></div>
           <button className="btn primary" disabled={busy || offline || !name.trim()}><FilePlus2 size={16} aria-hidden="true" />{busy ? "Starting…" : "Start application"}</button>
         </form>
         <div className="err" role="alert">{err}</div>

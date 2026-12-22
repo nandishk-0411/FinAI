@@ -17,6 +17,7 @@ from finai.mcp_client import McpBlocked
 class AppIn(BaseModel):
     business_name: str
     journey_type: Literal["full_onboarding"] = "full_onboarding"
+    entity_type: Literal["proprietorship", "partnership", "private_limited"] | None = None
 
 
 class ChatIn(BaseModel):
@@ -123,7 +124,7 @@ def register(
     # ---- applications (owner creates; owner/officer/manager list what they may see) ------
     @app.post("/api/applications")
     def create_app_(b: AppIn, u: User = owner_only):
-        return svc.create(u, b.business_name, b.journey_type)
+        return svc.create(u, b.business_name, b.journey_type, entity_type=b.entity_type)
 
     @app.get("/api/applications")
     def list_apps(u: User = Depends(who)):
@@ -241,6 +242,21 @@ def register(
         with svc.db.tx(f"decision:{app_id}"), svc.db.tx(f"docs:{app_id}"):
             if svc.row(app_id)["status"] == "decided":
                 raise HTTPException(409, "This application has already been decided.")
+            # a second click or a retry of the same request records nothing new
+            last = svc.db.run(
+                "SELECT * FROM decisions WHERE packet_id=? ORDER BY seq DESC LIMIT 1", (app_id,)
+            )
+            if last and (
+                last[0]["decision"],
+                last[0]["reason"],
+                last[0]["officer"],
+            ) == (b.decision, b.reason.strip(), u.full_name):
+                newer = svc.db.run(
+                    "SELECT 1 AS x FROM documents WHERE application_id=? AND created_at>?",
+                    (app_id, last[0]["recorded_at"]),
+                )
+                if not newer:
+                    return {"recorded": b.decision, "duplicate": True}
             exceptions: list[str] = []
             why = None
             if b.decision == "APPROVE":
@@ -286,8 +302,18 @@ def register(
         if why is not None:  # audited outside the transaction, so the refusal is always kept
             audit.append(u.id, u.role, "decision.blocked", app_id, {"why": why[:300]})
             raise HTTPException(409, why)
+        from finai.ai.communication import notify
         from finai.ai.report import refresh_after_change
 
+        notify(
+            svc.db,
+            svc.row(app_id)["owner_user_id"],
+            app_id,
+            "decision",
+            "Your KYC officer asked for clearer or additional documents."
+            if b.decision == "REQUEST_RESCAN"
+            else "A KYC officer recorded a decision on your application.",
+        )
         refresh_after_change(svc, app_id)  # persists the consolidated KYC report; never raises
         return {"recorded": b.decision}
 

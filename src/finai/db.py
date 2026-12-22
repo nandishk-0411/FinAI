@@ -171,6 +171,9 @@ class Database:
             for name, decl in _USER_COLUMNS:
                 if name not in cols:
                     self._c.execute(f"ALTER TABLE users ADD COLUMN {name} {decl}")
+            acols = {r["name"] for r in self._c.execute("PRAGMA table_info(applications)")}
+            if "entity_type" not in acols:
+                self._c.execute("ALTER TABLE applications ADD COLUMN entity_type TEXT")
             dcols = {r["name"] for r in self._c.execute("PRAGMA table_info(documents)")}
             for name, decl in _DOC_COLUMNS:
                 if name not in dcols:

@@ -264,7 +264,7 @@ export const api = {
   totpSetup: (s: T) => req<Enrolment>("/api/auth/2fa/setup", s, { method: "POST" }),
   totpToggle: (s: T, enable: boolean, code: string, password = "") => req<unknown>("/api/auth/2fa/toggle", s, json({ enable, code, password })),
 
-  appCreate: (s: T, business_name: string) => req<App>("/api/applications", s, json({ business_name, journey_type: "full_onboarding" })),
+  appCreate: (s: T, business_name: string, entity_type: string) => req<App>("/api/applications", s, json({ business_name, journey_type: "full_onboarding", entity_type })),
   appList: (s: T, signal?: AbortSignal) => req<App[]>("/api/applications", s, sig(signal)),
   appDeleteDoc: (s: T, docId: string) => req<unknown>(`/api/documents/${docId}`, s, del()),
   /** Refreshes the case-level readiness checks after files change (the same call the owner journey always made). */
@@ -302,6 +302,7 @@ export const api = {
   inbox: (s: T, signal?: AbortSignal) => req<Inbox>("/api/officer/inbox", s, sig(signal)),
   workspace: (s: T, id: string, signal?: AbortSignal) => req<Workspace>(`/api/officer/cases/${id}/workspace`, s, sig(signal)),
   /** Server-generated redacted derivative. The original file is never fetched here. */
+  requestReplacement: (s: T, id: string, docId: string, reason: string) => req<{ duplicate?: boolean }>(`/api/officer/cases/${id}/documents/${docId}/request-replacement`, s, json({ reason })),
   masked: async (s: T, id: string, docId: string, signal?: AbortSignal): Promise<MaskedDoc> => {
     const r = await raw(`/api/officer/cases/${id}/documents/${docId}/masked`, s, sig(signal));
     const w = (r.headers.get("x-withheld-pages") ?? "").split(",").map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n > 0);

@@ -25,7 +25,7 @@ from finai.ai.case_status import officer_display_name
 from finai.ai.llm import transport_from_env
 from finai.ai.views_schema import ensure_schema
 from finai.applications import AppError
-from finai.gates import GateError, business_pans_of, output_gate
+from finai.gates import GateError, business_pans_of, mask_identifiers, output_gate
 from finai.ids import opaque_id
 
 
@@ -126,7 +126,7 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
 
     def safe(payload):
         try:
-            return output_gate(payload, business_pans_of(payload))
+            return mask_identifiers(output_gate(payload, business_pans_of(payload)))
         except GateError:
             raise HTTPException(500, "Response withheld by the output gate.") from None
 

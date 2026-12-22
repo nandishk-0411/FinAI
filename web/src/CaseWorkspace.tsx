@@ -59,7 +59,7 @@ export default function CaseWorkspace({ s, id, offline, onBack }: { s: Session; 
         <div className="case-main">
           <Tabs label="Case sections" items={tabs} value={cur} onChange={setTab} />
           {cur === "brief" && <Panel id="brief"><Brief d={d} onEvidence={openEvidenceId} /></Panel>}
-          {cur === "documents" && <Panel id="documents"><Documents d={d} s={s} view={view} onView={(doc) => setView({ doc, page: null, line: null })} onClose={() => setView(null)} onEvidence={openEvidenceId} /></Panel>}
+          {cur === "documents" && <Panel id="documents"><Documents d={d} s={s} view={view} onView={(doc) => setView({ doc, page: null, line: null })} onClose={() => setView(null)} onEvidence={openEvidenceId} reload={() => void ws.reload()} /></Panel>}
           {cur === "evidence" && <Panel id="evidence"><Evidence d={d} onOpen={(e) => openDoc(e.document_id, e.page, e.line)} /></Panel>}
           {cur === "comms" && <Panel id="comms"><Comms d={d} s={s} id={id} offline={offline} reload={() => void ws.reload()} /></Panel>}
           {cur === "decision" && <Panel id="decision"><Decision d={d} s={s} id={id} offline={offline} reload={() => void ws.reload()} /></Panel>}
@@ -125,7 +125,26 @@ function Brief({ d, onEvidence }: { d: Workspace; onEvidence: (id: string) => vo
   );
 }
 
-function Documents({ d, s, view, onView, onClose, onEvidence }: { d: Workspace; s: Session; view: Open | null; onView: (doc: CaseDoc) => void; onClose: () => void; onEvidence: (id: string) => void }) {
+function RequestCopy({ s, appId, doc, reload }: { s: Session; appId: string; doc: CaseDoc; reload: () => void }) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(""); const [err, setErr] = useState("");
+  async function send() {
+    setBusy(true); setErr(""); setMsg("");
+    try { const r = await api.requestReplacement(s, appId, doc.document_id, reason.trim()); setMsg(r.duplicate ? "You already asked for this." : "Request sent to the owner."); setReason(""); reload(); }
+    catch (x) { setErr(errText(x)); } finally { setBusy(false); }
+  }
+  return (
+    <details className="versions"><summary>Ask the owner to replace this file</summary>
+      <label htmlFor={`why-${doc.document_id}`}>What is wrong and what should they send? The owner sees this.</label>
+      <textarea id={`why-${doc.document_id}`} className="field" rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="err" role="alert">{err}</div>{msg && <div className="okmsg" role="status">{msg}</div>}
+      <button className="btn sm" disabled={busy || reason.trim().length < 10} onClick={() => void send()}>{busy ? "Sending…" : `Request a new ${doc.filename}`}</button>
+    </details>
+  );
+}
+
+function Documents({ d, s, view, onView, onClose, onEvidence, reload }: { d: Workspace; s: Session; view: Open | null; onView: (doc: CaseDoc) => void; onClose: () => void; onEvidence: (id: string) => void; reload: () => void }) {
   return (
     <div className="k-stack">
       <div id="viewer-anchor" />
@@ -147,6 +166,7 @@ function Documents({ d, s, view, onView, onClose, onEvidence }: { d: Workspace; 
                 return <li key={i} className="check-row"><div className="check-h"><b>{titleCase(f.kind)}</b><Chip tone={st.tone}>{st.label}</Chip></div><p>{f.detail}</p><EvLinks ids={f.evidence} onOpen={onEvidence} docs={d.documents} /></li>; })}</ul>}
               <div className="doc-actions">
                 <button className="btn sm primary" onClick={() => onView(x)} aria-label={`View masked copy of ${x.filename}`}><Eye size={14} aria-hidden="true" />View masked copy</button>
+                {d.stage.slug !== "completed" && <RequestCopy s={s} appId={d.application.id} doc={x} reload={reload} />}
                 {x.previous_versions.length > 0 && (
                   <details className="versions"><summary>Previous versions ({x.previous_versions.length})</summary>
                     <ol>{x.previous_versions.map((p) => <li key={p.document_id}><b>Version {p.version}</b> {p.filename} · added {fmtDate(p.uploaded_at)}{p.replaced_at ? ` · replaced ${fmtDate(p.replaced_at)}` : ""}</li>)}</ol>

@@ -158,7 +158,7 @@ def load(svc, queue, app_id: str) -> dict:
         "timeline": svc.timeline(app_id),
         "required": required,
         "missing_types": [t for t in required if t not in types],
-        "entity_type": entity if entity and entity != "not provided" else None,
+        "entity_type": entity if entity and entity != "not provided" else app.get("entity_type"),
     }
 
 

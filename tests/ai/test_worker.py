@@ -379,9 +379,13 @@ def test_officer_correction_keeps_original_and_records_reviewer(world):
     assert ok.status_code == 200
     j2 = world.get(f"/api/officer/applications/{aid}/ai", headers=world.officer).json()
     f2 = next(f for d in j2["documents"] for f in d["fields"] if f["name"] == "pan")
+    # identifiers are never returned in full; both values are still recorded for the checks
+    stored = world.svc.db.run("SELECT original_value,corrected_value FROM field_corrections")[0]
+    assert (stored["original_value"], stored["corrected_value"]) == ("ABCDE123OF", "ABCDE1234F")
+    assert "ABCDE123" not in str(j2)
     assert (
-        f2["observed"] == "ABCDE123OF"
-        and f2["correction"]["value"] == "ABCDE1234F"
+        f2["observed"] == "[PAN]"
+        and f2["correction"]["value"] == "[PAN]"
         and f2["correction"]["reason"]
         and f2["correction"]["reviewer"]
     )

@@ -234,9 +234,9 @@ def document_outcome(
         }
     if not cross_checked:  # "consistent" is a claim about the other documents: not made yet
         return base | {
-            "code": "reading",
-            "label": "Being read and checked",
-            "detail": "This file was read. It has not been compared with your other documents yet.",
+            "code": "comparing",
+            "label": "Read. Comparing with your other documents",
+            "detail": "This file was not read again. It is being compared with your other documents.",
         }
     return base | {
         "code": "readable_consistent",

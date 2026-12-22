@@ -119,6 +119,7 @@ class ApplicationService:
         journey_type: str,
         business_key: str | None = None,
         app_id: str | None = None,
+        entity_type: str | None = None,
     ) -> dict:
         name = (business_name or "").strip()
         if not 2 <= len(name) <= 120:
@@ -132,6 +133,8 @@ class ApplicationService:
             "assigned_branch,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
             (aid, owner.id, bkey, name, journey_type, None, "draft", _now(), _now()),
         )
+        if entity_type:
+            self.db.run("UPDATE applications SET entity_type=? WHERE id=?", (entity_type, aid))
         self.audit.append(
             owner.id, owner.role, "application.create", aid, {"journey": journey_type}
         )

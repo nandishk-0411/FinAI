@@ -17,7 +17,7 @@ from finai.agent1.shield import ShieldError, mask
 from finai.ai import PIPELINE_VERSION
 from finai.ai.jobs import JobQueue, requeue_application
 from finai.ai.llm import transport_from_env
-from finai.gates import GateError, business_pans_of, output_gate
+from finai.gates import GateError, business_pans_of, mask_identifiers, output_gate
 from finai.ids import opaque_id
 
 
@@ -74,7 +74,7 @@ def _field(f: dict, c: dict | None) -> dict:
 def register_ai(app: FastAPI, *, who, role, svc, audit, queue: JobQueue, writer) -> None:
     def safe(payload):
         try:
-            return output_gate(payload, business_pans_of(payload))
+            return mask_identifiers(output_gate(payload, business_pans_of(payload)))
         except GateError:
             raise HTTPException(500, "Response withheld by the output gate.") from None
 

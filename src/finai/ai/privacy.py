@@ -27,6 +27,7 @@ from finai.agent1.redact import AADHAAR, EMAIL, PAN
 from finai.agent1.shield import GSTIN_FULL, LABELED_NAME
 from finai.ai.fields import ExtractedField
 from finai.pii import mask_spans, sensitive_spans
+from finai.redaction import safe_field
 
 PASSPORT = re.compile(r"\b[A-PR-WYa-pr-wy][1-9]\d{6}[1-9]\b|\b[A-Z]\d{7}\b")
 VOTER = re.compile(r"\b[A-Z]{3}\d{7}\b")
@@ -42,8 +43,9 @@ ADDRESS_LABEL = re.compile(
 LONG_B64 = re.compile(r"[A-Za-z0-9+/]{200,}={0,2}")
 
 NAME_FIELDS = re.compile(
-    r"(?:^|_)(name|owner|proprietor|partner|signatory|director|applicant|holder)(?:_|$)"
+    r"(?:^|_)(name|owner|proprietor|partner|signatory|director|applicant|holder|father)(?:_|$)"
 )
+ORG_FIELDS = ("business_name", "legal_name", "trade_name", "firm_name", "supplier", "buyer")
 ADDRESS_FIELDS = re.compile(r"address|premises|location")
 ID_TOKENS = {
     "pan": "[PAN]",
@@ -168,9 +170,9 @@ class PrivacyGate:
                 if NAME_FIELDS.search(f.name)
                 else None
             )
-            if cat and f.name not in ("business_name", "legal_name", "trade_name"):
+            if cat and f.name not in ORG_FIELDS:
                 self.learn(cat, f.observed)
-            elif f.name in ("business_name", "legal_name", "trade_name"):
+            elif f.name in ORG_FIELDS:
                 self.learn("org", f.observed)
 
     # ---- text sanitising ----
@@ -212,22 +214,20 @@ class PrivacyGate:
         for i, f in enumerate(fields, 1):
             alias = f"E{i}"
             aliases[alias] = f.evidence.evidence_id
-            if f.name in ID_TOKENS or f.name in ("pan", "gstin", "aadhaar_reference"):
+            if f.observed.startswith("["):  # masked before storage: two are not "the same"
+                shown = f"[{f.name} masked]"
+            elif f.name in ID_TOKENS or f.name in ("pan", "gstin", "aadhaar_reference"):
                 shown = ID_TOKENS.get(
                     f.name, "[AADHAAR]" if f.name == "aadhaar_reference" else "[ID]"
                 )
             elif ADDRESS_FIELDS.search(f.name):
                 shown = self.pseudonyms.label("address", f.observed)
-            elif NAME_FIELDS.search(f.name) and f.name not in (
-                "business_name",
-                "legal_name",
-                "trade_name",
-            ):
+            elif NAME_FIELDS.search(f.name) and f.name not in ORG_FIELDS:
                 shown = self.pseudonyms.label("person", f.observed)
-            elif f.name in ("business_name", "legal_name", "trade_name"):
+            elif f.name in ORG_FIELDS:
                 shown = self.pseudonyms.label("org", f.observed)
             else:
-                shown = self.sanitize_text(f.observed)
+                shown = self.sanitize_text(safe_field(f.name, f.observed))
             items.append(
                 EvidenceItem(
                     ref=alias,

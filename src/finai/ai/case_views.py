@@ -54,6 +54,13 @@ TYPE_NAMES = {
     "gst_certificate": "GST certificate",
     "bank_statement": "Bank statement",
     "partnership_deed": "Partnership deed",
+    "tax_invoice": "Tax invoice",
+    "shop_act_licence": "Shop Act licence",
+    "balance_sheet": "Balance sheet",
+    "profit_and_loss": "Profit and loss statement",
+    "itr": "Income tax return",
+    "aadhaar": "Aadhaar",
+    "udyam_registration": "Udyam registration",
     "incorporation_certificate": "Certificate of incorporation",
     "unknown": "Document",
 }

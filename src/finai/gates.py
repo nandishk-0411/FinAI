@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from finai.agent1.redact import AADHAAR, EMAIL, GSTIN, PAN, PHONE
+from finai.pii import mask_spans
 
 log = logging.getLogger("finai.gates")
 WITHHELD = "[WITHHELD: possible personal identifier]"
@@ -102,6 +103,17 @@ def numbers_ok(payload: Any) -> Any:
             raise GateError("Impossible negative number in output.")
 
     walk(payload, "")
+    return payload
+
+
+def mask_identifiers(payload: Any) -> Any:
+    """PAN and GSTIN in full never appear in a case response, business ones included."""
+    if isinstance(payload, dict):
+        return {k: mask_identifiers(v) for k, v in payload.items()}
+    if isinstance(payload, list):
+        return [mask_identifiers(v) for v in payload]
+    if isinstance(payload, str) and not _DIGEST.fullmatch(payload):
+        return mask_spans(payload, frozenset({"pan", "gstin"}))
     return payload
 
 

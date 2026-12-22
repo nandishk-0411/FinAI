@@ -435,7 +435,7 @@ class PipelineWorker:
             if d.status not in TERMINAL_BAD:  # an unreadable file keeps saying it is unreadable
                 self.svc._stage(app_id, d.document_id, "checking", "Checking what was read.")
         allfields = [f for _, fs in extracted for f in fs]
-        entity = entity_type_from(allfields)
+        entity = entity_type_from(allfields) or app.get("entity_type")
 
         if not self._cp(job, "smart_checking"):
             return "lease_lost"
