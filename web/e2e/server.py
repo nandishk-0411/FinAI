@@ -18,7 +18,9 @@ os.environ.update(
     FINAI_SEED_PASSWORD=os.environ.get("E2E_PASSWORD", "E2e-Passw0rd!x"),
     FINAI_ORIGINAL_VIEW="1",
     FINAI_AI_PIPELINE="1",
-    FINAI_PARSER=os.environ.get("E2E_PARSER", "legacy"),  # fast text-layer reader; set E2E_PARSER=docling for real OCR
+    FINAI_PARSER=os.environ.get(
+        "E2E_PARSER", "legacy"
+    ),  # fast text-layer reader; set E2E_PARSER=docling for real OCR
     FINAI_JWT_SECRET="e2e-" + "s" * 48,
     FINAI_DB_PATH=str(data / "e2e.db"),
     FINAI_UPLOADS_DIR=str(data / "uploads"),
@@ -51,7 +53,9 @@ def _work() -> None:
 if os.environ["FINAI_PARSER"] == "docling":
     # Docling is heavy: run it in its own process so the API keeps answering, as in production.
     child_env = {**os.environ, "FINAI_SEED_DEMO": "0", "PYTHONPATH": str(ROOT / "src")}
-    worker = subprocess.Popen([sys.executable, str(Path(__file__).with_name("worker.py"))], env=child_env)
+    worker = subprocess.Popen(
+        [sys.executable, str(Path(__file__).with_name("worker.py"))], env=child_env
+    )
     atexit.register(worker.kill)
 else:
     threading.Thread(target=_work, daemon=True).start()

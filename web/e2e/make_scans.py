@@ -23,7 +23,9 @@ def font() -> ImageFont.ImageFont:
 def page(text: str) -> Image.Image:
     img = Image.new("RGB", (1240, 1754), "white")  # A4 at 150 dpi
     draw, f = ImageDraw.Draw(img), font()
-    lines = [w for ln in text.splitlines() for w in textwrap.wrap(ln, 70) or [""]]  # stay on the page
+    lines = [
+        w for ln in text.splitlines() for w in textwrap.wrap(ln, 70) or [""]
+    ]  # stay on the page
     for i, line in enumerate(lines):
         draw.text((90, 110 + i * 70), line, fill="black", font=f)
     return img

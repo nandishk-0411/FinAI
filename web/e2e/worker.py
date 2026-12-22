@@ -6,7 +6,7 @@ from finai.ai.worker import PipelineWorker
 from finai.api.app import default_app
 
 svc = default_app().state.svc
-# Sample AI mode (no model is called); reading is genuine: no engine is injected, so Docling is used.
+# Sample AI mode (no model call); reading is genuine: no engine is injected, so Docling is used.
 w = PipelineWorker(svc, svc.ai_queue, sample_mode=True)
 print("docling worker ready", flush=True)
 while True:
