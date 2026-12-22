@@ -157,3 +157,11 @@ output filters; joining them is a later clean-up.
 
 New: `Documents/EXPO_WORKER_AND_PREVIEW.md`, the worker host comparison and the Vercel preview checklist
 (prepared only; nothing was set up).
+
+### 23 December 2026: full test run on the combined code (`7aa1693`)
+- Python with the real OCR tests: 847 passed, 0 failed, 2 skipped, 1 expected failure. Skipped: both need Ollama,
+  which is not installed. Expected failure: Gujarati through Docling with Tesseract.
+- Browser tests 21 of 21; ruff check and format clean; production build passes.
+- `test_model_egress.py`, which failed once in an earlier run, passed here. The earlier cause is still unproven.
+- Not re-run after the review fixes: the live Gemini tests. The masking changes only hide more text.
+- Still open: worker host, Vercel preview settings and deployment, and whether an officer screen should start the Case Partner.
