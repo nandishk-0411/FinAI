@@ -152,8 +152,8 @@ a:hover > .logo::after, .brand:hover .logo::after { inset: -7px; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 .os-status { display: flex; justify-content: space-between; gap: 12px; padding: 8px 22px 4px; color: var(--mute); font: 400 11px var(--sans); letter-spacing: .06em; }
 .os-live { display: inline-flex; align-items: center; gap: 8px; } .os-live i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok-fg); box-shadow: 0 0 10px var(--ok-fg); }
-.page, .rail, .drawer, .chat, .pre { scrollbar-width: thin; scrollbar-color: #2A3342 transparent; }
-.page::-webkit-scrollbar, .rail::-webkit-scrollbar { width: 8px; } .page::-webkit-scrollbar-thumb { background: #2A3342; border-radius: 8px; }
+.page, .rail, .drawer, .chat, .pre { scrollbar-width: thin; scrollbar-color: #3A2C21 transparent; }
+.page::-webkit-scrollbar, .rail::-webkit-scrollbar { width: 8px; } .page::-webkit-scrollbar-thumb { background: #3A2C21; border-radius: 8px; }
 
 /* ---------- layout bits ---------- */
 .card { position: relative; background: linear-gradient(180deg, rgb(var(--choc2-rgb) / .72), rgb(var(--choc-rgb) / .72)); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 24px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); transition: border-color .3s; }

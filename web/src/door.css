@@ -83,7 +83,7 @@ section.slide:nth-of-type(odd):not(.hero) { background: radial-gradient(800px 48
 
 /* ---------- glass panels ---------- */
 .tilt { transition: transform .2s ease-out; transform-style: preserve-3d; will-change: transform; }
-.panel { position: relative; background: linear-gradient(180deg, rgba(24, 30, 41, .7), rgba(11, 15, 24, .7)); border: 1px solid var(--line); border-radius: 22px; padding: 26px; backdrop-filter: blur(8px); transition: border-color .3s; overflow: hidden; }
+.panel { position: relative; background: linear-gradient(180deg, rgba(38, 28, 21, .7), rgba(19, 14, 11, .7)); border: 1px solid var(--line); border-radius: 22px; padding: 26px; backdrop-filter: blur(8px); transition: border-color .3s; overflow: hidden; }
 .panel::before { content: ""; position: absolute; left: 16%; right: 16%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: 0; transition: opacity .4s; }
 .panel:hover { border-color: var(--accent-b); } .panel:hover::before { opacity: 1; }
 .panel h3 { margin: 0 0 8px; font-size: 18px; font-weight: 500; } .panel p { color: var(--t2); margin: 0; font-size: 15px; }
@@ -130,8 +130,8 @@ section.slide:nth-of-type(odd):not(.hero) { background: radial-gradient(800px 48
 /* 05 fan */
 .fan { position: relative; height: 340px; perspective: 1200px; max-width: 760px; }
 .fan .reason-card { position: absolute; left: 50%; top: 0; width: min(250px, 58%); min-height: 210px; margin-left: -125px; border-radius: 20px; padding: 20px; transform-origin: 50% 120%; transition: transform .7s var(--ease); cursor: pointer; border: 1px solid var(--line-2); backdrop-filter: blur(14px); }
-.reason-card.w { background: linear-gradient(160deg, rgba(240, 210, 122, .22), rgba(17, 21, 29, .95)); border-color: rgba(240, 210, 122, .55); }
-.reason-card.e { background: linear-gradient(160deg, rgba(232, 150, 60, .14), rgba(17, 21, 29, .95)); border-color: var(--accent-b); }
+.reason-card.w { background: linear-gradient(160deg, rgba(240, 210, 122, .22), rgba(28, 21, 16, .95)); border-color: rgba(240, 210, 122, .55); }
+.reason-card.e { background: linear-gradient(160deg, rgba(232, 150, 60, .14), rgba(28, 21, 16, .95)); border-color: var(--accent-b); }
 .reason-card b { display: block; font: 500 10.5px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--look-fg); margin-bottom: 8px; } .reason-card.e b { color: var(--accent); }
 .reason-card p { color: var(--ivory); font-size: 15px; margin: 0; }
 .assure-card { margin-top: 14px; max-width: 560px; border: 1px solid var(--accent-b); border-left-width: 3px; background: linear-gradient(90deg, var(--accent-a), transparent); border-radius: 4px 16px 16px 4px; padding: 14px 20px; }
@@ -191,10 +191,10 @@ section.slide:nth-of-type(odd):not(.hero) { background: radial-gradient(800px 48
 .arm:nth-child(3) .orb, .arm:nth-child(4) .orb { background: var(--accent); box-shadow: 0 0 18px var(--accent); }
 @keyframes orbit { to { rotate: y 360deg; } }
 .prop-ring .prop-in { animation: carousel 30s linear infinite; }
-.rc { width: 76px; height: 104px; left: 92px; top: 78px; border-radius: 8px; background: linear-gradient(160deg, rgba(232, 150, 60, .18), rgba(8, 13, 24, .8)); border: 1px solid var(--accent-b); backface-visibility: visible; }
+.rc { width: 76px; height: 104px; left: 92px; top: 78px; border-radius: 8px; background: linear-gradient(160deg, rgba(232, 150, 60, .18), rgba(16, 11, 8, .8)); border: 1px solid var(--accent-b); backface-visibility: visible; }
 .rc::before { content: ""; position: absolute; inset: 14px 10px auto; height: 40px; background: repeating-linear-gradient(rgba(232, 150, 60, .45) 0 1px, transparent 1px 9px); }
 @keyframes carousel { to { rotate: y 360deg; } }
-.dr { width: 100px; height: 200px; top: 30px; background: linear-gradient(160deg, rgba(169, 118, 66, .25), rgba(8, 13, 24, .9)); border: 1px solid var(--accent-b); }
+.dr { width: 100px; height: 200px; top: 30px; background: linear-gradient(160deg, rgba(169, 118, 66, .25), rgba(16, 11, 8, .9)); border: 1px solid var(--accent-b); }
 .dr.l { left: 30px; transform-origin: left center; animation: swingL 7s ease-in-out infinite; } .dr.r { right: 30px; transform-origin: right center; animation: swingR 7s ease-in-out infinite; }
 .dr-glow { left: 60px; top: 30px; width: 140px; height: 200px; background: radial-gradient(closest-side, rgba(232, 150, 60, .7), transparent); transform: translateZ(-30px); filter: blur(10px); }
 @keyframes swingL { 0%, 100% { transform: rotateY(0); } 50% { transform: rotateY(-62deg); } } @keyframes swingR { 0%, 100% { transform: rotateY(0); } 50% { transform: rotateY(62deg); } }
