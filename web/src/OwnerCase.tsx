@@ -113,7 +113,7 @@ export default function OwnerCase({ s, id, offline, onBack }: { s: Session; id: 
         {d.documents_detail.length === 0
           ? <EmptyState title="No documents yet">Add your business documents above. We will start reading as soon as they arrive.</EmptyState>
           : <ul className="doc-list" aria-label="Your documents">{d.documents_detail.map((doc) => <DocRow key={doc.document_id} doc={doc} up={uploads[doc.document_id]} offline={offline || decided} onReplace={(f) => void replace(doc, f)} onDismiss={() => drop(doc.document_id)} />)}</ul>}
-        <p className="fine">{d.documents_detail[0]?.final_decision ?? "Document checks are not part of the decision. Only a bank officer decides."}</p>
+        <p className="fine">{d.documents_detail[0]?.final_decision ?? "Document checks are not part of the decision. Only a KYC officer decides."}</p>
       </Card>
 
       <Card title="Progress summary" actions={<ModeBadge mode={d.progress_summary.mode} />}>

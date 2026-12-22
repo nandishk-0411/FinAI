@@ -17,19 +17,28 @@ from finai.agent1.redact import AADHAAR, EMAIL, PAN, PHONE
 # "Owner name: Rajesh Kumar", "Proprietor - ...", "Partner 2: ...", "Signatories: A. Rao, V. Shah".
 # A name part is a capitalised or all-capitals word or an initial. The next label on the same line
 # ends the name ("Partner 1: Vikram Shah Partner 2: ..."), or the second person would stay readable.
+# It is a label only when a colon, dash or number follows: "Pan Singh" and "Date Kumar" are people.
 _NEXT_LABEL = (
     r"(?!(?i:partners?|proprietors?|owners?|directors?|signator(?:y|ies)|authori[sz]ed|applicants?|"
-    r"father|holder|name|pan|gstin?|aadhaar|dob|din|address|date|phone|mobile|email)(?!\w))"
+    r"father|holder|name|pan|gstin?|aadhaar|dob|din|address|date|phone|mobile|email)(?:'s)?"
+    r"(?:[ \t]+(?i:name|signator(?:y|ies)|no\.?|number|of[ \t]+birth))?[ \t]*(?:[:\-]|\w*\d))"
 )
-_NAME_PART = _NEXT_LABEL + (
-    r"(?:[A-Z][a-z][A-Za-z.'\-]*|[A-Z][.'][A-Za-z.'\-]*|[A-Z]{2,}(?!\w)|[A-Z](?=[ \t]+[A-Z]))"
+_WORD = r"[A-Z][a-z][A-Za-z.'\-]*|[A-Z][.'][A-Za-z.'\-]*|(?!AND(?!\w))[A-Z]{2,}(?!\w)"
+_FIRST = rf"{_NEXT_LABEL}(?:{_WORD}|[A-Z](?=[ \t]+[A-Z]))"
+_NEXT = rf"{_NEXT_LABEL}(?:{_WORD}|[A-Z](?!\w))"  # a closing initial counts: "Ramesh K"
+_NAME = rf"{_FIRST}(?:[ \t]+{_NEXT}){{0,5}}"
+_ITEM = r"\(?\d{1,2}[.)][ \t]*"  # "1. Asha Rao 2. Vikram Shah"
+_SEP = (
+    r"(?:[ \t]*\([^()\n]{0,20}\))?"  # a share after the name: "Vikram Shah (50%), Asha Rao (50%)"
+    r"(?:[ \t]*(?:,[ \t]*(?:(?i:and)(?!\w)|&)|[,&;/]|\b(?i:and)(?!\w))[ \t]*"
+    rf"(?:{_ITEM})?|[ \t]+{_ITEM})"
 )
-_NAME = rf"{_NAME_PART}(?:[ \t]+{_NAME_PART}){{0,3}}"
+PERSON_LABEL = (
+    r"\b((?:owner|proprietor|partner|director|applicant|(?:authori[sz]ed\s+)?signator(?:y|ie))s?"
+    r"(?:'s)?(?:\s*\d+)?(?:\s+name)?|father(?:'s)?\s+name|holder\s+name)\s*"
+)
 LABELED_NAME = re.compile(
-    r"(?im)\b(owners?(?:'s)?(?:\s+name)?|proprietors?(?:'s)?(?:\s+name)?|partners?(?:\s*\d+)?|"
-    r"signator(?:y|ies)|authori[sz]ed\s+signator(?:y|ies)|directors?|applicants?(?:\s+name)?|"
-    r"father(?:'s)?\s+name|holder\s+name)\s*[:\-]\s*"
-    rf"((?-i:{_NAME}(?:[ \t]*(?:,|&|;|\band\b)[ \t]*{_NAME})*))"
+    rf"(?im){PERSON_LABEL}[:\-]\s*((?-i:(?:{_ITEM})?{_NAME}(?:{_SEP}{_NAME})*))"
 )
 GSTIN_FULL = re.compile(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b")
 TOKENS = {

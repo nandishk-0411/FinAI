@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+from finai.agent1.shield import PERSON_LABEL
 from finai.pii import mask_spans, sensitive_spans
 
 HIDDEN = "[HIDDEN]"
@@ -69,6 +70,18 @@ def safe_field(name: str | None, value: str) -> str:
     if _MASK_TOKEN.fullmatch(named.strip()):  # nothing but an identifier: say which kind it was
         return named.strip()
     return value if name in FIGURE_FIELDS and not sensitive_spans(value) else safe_text(value)
+
+
+_TYPED = r"[^\s\[.?!,;:]+"
+_AFTER_LABEL = re.compile(
+    rf"(?i){PERSON_LABEL}:[ \t]*((?:\[NAME\][ \t]+)?)({_TYPED}(?:[ \t]+{_TYPED}){{0,3}})"
+)
+
+
+def hide_labelled(text: str) -> str:
+    """Typed chat: up to four words after "Owner:" are hidden unless they are everyday words, so a
+    name in small letters does not reach a model either."""
+    return _AFTER_LABEL.sub(lambda m: f"{m[1]}: {m[2]}{safe_text(m[3])}", text)
 
 
 def safe_text(text: str) -> str:

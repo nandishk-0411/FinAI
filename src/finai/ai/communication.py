@@ -23,21 +23,12 @@ from finai.agent1.shield import leaks
 from finai.agent3.gate import client_safe
 from finai.agents.reply_assistant import PROMISE
 from finai.ai.modelcall import ask
+from finai.ai.wording import TYPE_LABEL
 from finai.applications import _opaque_id
 from finai.ids import opaque_id
 
 CREATOR = "agent:communication"
-DOC_LABELS = {
-    "pan_card": "PAN card",
-    "gst_certificate": "GST registration certificate",
-    "bank_statement": "bank statement",
-    "tax_invoice": "tax invoice",
-    "shop_act_licence": "Shops and Establishment licence",
-    "partnership_deed": "partnership deed",
-    "balance_sheet": "balance sheet",
-    "profit_and_loss": "profit and loss statement",
-    "incorporation_certificate": "certificate of incorporation",
-}
+DOC_LABELS = {k: v for k, v in TYPE_LABEL.items() if k != "unknown"}
 # Closed catalogue of owner-safe reasons. Anything else is never auto-sent.
 REASONS = {
     "unreadable": "the file is too faint or blurry for us to read",

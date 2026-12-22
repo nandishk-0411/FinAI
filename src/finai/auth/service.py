@@ -205,7 +205,7 @@ class AuthService:
                     or (row["expires_at"] and row["expires_at"] <= now)
                 ):
                     raise AuthError(
-                        403, "A valid invite code is required for Bank Officer accounts."
+                        403, "A valid invite code is required for KYC Officer accounts."
                     )
                 table_code, level, branch = invite, row["staff_level"], row["branch"]
         # Account creation and single-use invite consumption commit together or not at all, and
@@ -225,7 +225,7 @@ class AuthService:
             except DuplicateEmail:
                 raise AuthError(409, "An account with this email already exists.") from None
             if table_code and not self.users.use_invite(table_code, u.id):
-                raise AuthError(403, "A valid invite code is required for Bank Officer accounts.")
+                raise AuthError(403, "A valid invite code is required for KYC Officer accounts.")
         return self._next(u, ["email_otp"] if self.cfg.email_otp else [])
 
     def login(self, email: str, password: str) -> dict:

@@ -52,9 +52,14 @@ def slug(s: str) -> str:
 
 # "nothing else is needed", "you're all set", "no further documents are required"
 DENIES_NEED = re.compile(
-    r"\bnothing\b|\ball set\b|\ball done\b|\bno (?:more|further|other|additional)\b"
-    r"|\b(?:not|n't|n\u2019t) (?:need|require|have to)\b|\beverything\b[^.]{0,40}\b(?:order|complete|received)\b"
+    r"\bnothing\b(?! wrong)|\ball set\b|\ball done\b|\bno (?:more|further|other|additional)\b"
+    r"|(?:\bnot|n['\u2019]t) (?:need|require|have to)\b|\beverything\b[^.]{0,40}\b(?:order|complete|received)\b"
     r"|\bhave (?:all|everything)\b|\bno (?:documents?|files?|action)\b",
+    re.I,
+)
+# "your GST certificate is not required" names the document but denies the need for it
+DENIES_ITEM = re.compile(
+    r"(?:\bnot|n['\u2019]t|\bno longer)\s+(?:be\s+)?(?:required|needed|necessary|need|require)\b|\boptional\b",
     re.I,
 )
 
@@ -67,7 +72,8 @@ def mentions(answer: str, need: dict, needs: list[dict]) -> bool:
     def norm(s: str) -> str:
         return re.sub(r"[\W_]+", " ", s.lower()).strip()
 
-    text = f" {norm(answer)} "
+    said = [s for s in re.split(r"[.!?;]\s+|\n", answer) if not DENIES_ITEM.search(s)]
+    text = f" {norm('. '.join(said))} "
     if need["file"]:
         stem = norm(need["file"].rsplit(".", 1)[0])
         if f" {norm(need['file'])} " in text or (len(stem) > 5 and f" {stem} " in text):
@@ -1173,7 +1179,7 @@ class ApplicationService:
             needed = "Still needed from you: " + " ".join(r["text"] for r in reqs)
             if out["decider"].startswith("unavailable"):
                 out["text"] = f"{out['text']} From your file: {needed}"
-            elif not DENIES_NEED.search(out["text"]):  # right as far as it goes: add the rest
+            elif not (DENIES_NEED.search(out["text"]) or DENIES_ITEM.search(out["text"])):
                 rest = " ".join(r["text"] for r in missing)
                 out["text"] = f"{out['text']} Still needed from you: {rest}"
                 out["decider"] += " (a reminder was added by rules)"

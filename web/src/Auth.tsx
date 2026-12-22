@@ -57,7 +57,7 @@ export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Prop
         <h1>Every small business has a story.</h1>
         <ul>
           <li><FileCheck2 size={18} aria-hidden="true" />Every note points back to the paper it came from.</li>
-          <li><Landmark size={18} aria-hidden="true" />Made for business owners and bank officers.</li>
+          <li><Landmark size={18} aria-hidden="true" />Made for business owners and KYC officers.</li>
           <li><Lock size={18} aria-hidden="true" />Personal details are hidden before anyone else reads them.</li>
         </ul>
         <p className="t3">{cfg?.banner ?? "Demo only: please use made-up documents."}</p>
@@ -68,7 +68,7 @@ export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Prop
           {!cfg ? <p role="status">{err || "Loading sign-in options…"}</p> : cfg.google_only ? (
             <form onSubmit={(e) => { e.preventDefault(); void google(); }}>
               <h2>Continue with Google</h2>
-              <p className="t2">{r0 === "manager" ? "Manager access requires your authorized Google account." : r0 === "officer" ? "Bank officers need a one-time invitation for their first sign-in." : "Sign in or create your business owner account using Google."}</p>
+              <p className="t2">{r0 === "manager" ? "Manager access requires your authorized Google account." : r0 === "officer" ? "KYC officers need a one-time invitation for their first sign-in." : "Sign in or create your business owner account using Google."}</p>
               {r0 === "owner" && <><label htmlFor="google-org">Business name (required for new accounts)</label><input id="google-org" className="field" value={f.organization} onChange={set("organization")} maxLength={120} /></>}
               {r0 === "officer" && <><label htmlFor="google-invite">Invitation code (first sign-in only)</label><input id="google-invite" className="field" value={f.invite_code} onChange={set("invite_code")} autoComplete="off" maxLength={100} /></>}
               {(err || googleError) && <p className="err" role="alert">{err || googleError}</p>}
@@ -99,7 +99,7 @@ export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Prop
               {mode === "up" && (<>
                 <div className="seg" role="group" aria-label="Account type">
                   <button type="button" aria-pressed={role === "owner"} onClick={() => setRole("owner")}>Business Owner</button>
-                  <button type="button" aria-pressed={role === "officer"} onClick={() => setRole("officer")}>Bank Officer</button>
+                  <button type="button" aria-pressed={role === "officer"} onClick={() => setRole("officer")}>KYC Officer</button>
                 </div>
                 <label htmlFor="fn">Full name</label>
                 <input id="fn" className="field" autoComplete="name" value={f.full_name} onChange={set("full_name")} required />

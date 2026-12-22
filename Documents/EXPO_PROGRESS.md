@@ -139,3 +139,21 @@ This documentation branch is separate from active functional and UI branches. In
   screens scrolling sideways (officer Evidence, manager Officers). Fixed in `ds.css`; the phone test now opens every tab.
 - Checked by screenshot at 1280 px and 390 px: home, sign-in and every tab of the three portals; no sideways
   scroll. The text contrast check found one shortfall, a decorative "/" in the page path.
+
+### 23 December 2026: code review of the combined branch
+Two independent reviews (coding rules, and the plan). Fixed, each with a test where it is code:
+- Masking still missed names after "/", ", and", numbered lists, a share such as "(50%)", "Partner Name:",
+  capital "AND", surnames that are also labels ("Pan"), and names typed in small letters after "Owner:" in chat.
+- The owner chatbot could pass on "your GST certificate is not required" when it was. The rules now answer.
+- A "both partners have the same name" claim about hidden names is also removed from the AI summary.
+- Home page: examples the portals do not have (sales trends, call guide) are marked as illustrations, the
+  Reader is called OCR and not AI, and personal details are no longer said to be hidden "before anything is saved".
+- "Bank Officer" on the sign-up page is now "KYC Officer". Some sentences still say "a bank officer decides".
+- `PRODUCT.md` and ADR-0009 now describe the redesign.
+
+Known limits: names typed without a label ("my partner asha patel"), and labels in Hindi or Gujarati, are not
+recognised in chat. Document text is safer: it shows only known words. The case facts, chat and report routes have separate
+output filters; joining them is a later clean-up.
+
+New: `Documents/EXPO_WORKER_AND_PREVIEW.md`, the worker host comparison and the Vercel preview checklist
+(prepared only; nothing was set up).

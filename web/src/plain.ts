@@ -8,7 +8,7 @@ export const ago = (iso: string | null | undefined) => {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
   return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
 };
-const ACRO = new Set(["pan", "gstin", "gst", "ocr", "kyc", "id", "ai"]);
+const ACRO = new Set(["itr", "pan", "gstin", "gst", "ocr", "kyc", "id", "ai"]);
 export const titleCase = (n: string | null | undefined) => (n ?? "").replace(/_/g, " ").split(" ").map((w, i) => (ACRO.has(w.toLowerCase()) ? w.toUpperCase() : i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(" ");
 
 /** The eight real processing stages, in order. The API derives them from jobs, documents, assignment and decisions. */

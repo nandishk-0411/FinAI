@@ -126,8 +126,8 @@ def validate_report(
 
 
 _SAME_PERSON = re.compile(
-    r"\b(?:same|identical|duplicat\w*|repeated)\b.*\b(?:name|partner|person|signator|director)"
-    r"|\b(?:name|partner|person|signator|director)\w*\b.*\b(?:same|identical|duplicat\w*|repeated)\b",
+    r"\b(?:same|identical|duplicat\w*|repeated)\b.*\b(?:names?|partners?|persons?|people|signator(?:y|ies)|directors?)\b"
+    r"|\b(?:names?|partners?|persons?|people|signator(?:y|ies)|directors?)\b.*\b(?:same|identical|duplicat\w*|repeated)\b",
     re.I | re.S,
 )
 
@@ -142,8 +142,13 @@ def drop_masked_comparisons(
     def about_mask(text: str, refs: list[str]) -> bool:
         return bool(_SAME_PERSON.search(text)) and bool(hidden & set(refs))
 
+    summary = rep.summary
+    if hidden and _SAME_PERSON.search(summary):
+        kept = [s for s in re.split(r"(?<=[.!?])\s+", summary) if not _SAME_PERSON.search(s)]
+        summary = " ".join(kept) or "See the findings and checks below."
     return rep.model_copy(
         update={
+            "summary": summary,
             "findings": [f for f in rep.findings if not about_mask(f.statement, f.evidence)],
             "discrepancies": [
                 d for d in rep.discrepancies if not about_mask(d.description, d.evidence)

@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from finai import egress
 from finai.agent1.shield import leaks, mask
-from finai.redaction import safe_text
+from finai.redaction import hide_labelled, safe_text
 
 
 class Choice(BaseModel):
@@ -379,7 +379,7 @@ def _safe(obj):
     """Strict-mask every string on its way to the model; unmaskable text is withheld."""
     if isinstance(obj, str):
         try:
-            return mask(obj, strict=True).text
+            return hide_labelled(mask(obj, strict=True).text)
         except ValueError:
             return "[WITHHELD]"
     if isinstance(obj, list):

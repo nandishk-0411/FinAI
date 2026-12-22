@@ -3,6 +3,7 @@
 import json
 import re
 
+import pytest
 from tests.agentic.test_backend_gaps import (
     INV_BAD,
     INV_GOOD,
@@ -402,3 +403,36 @@ def test_chatbot_answer_that_says_invoice_covers_the_tax_invoice():
     need = {"ref": "d1", "file": "bill_7.png", "kind": "tax_invoice", "text": "bill_7.png: clearer"}
     assert mentions("We need a clearer copy of your invoice.", need, [need])
     assert not mentions("We need your PAN card.", need, [need])
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Your GST certificate is not required.",
+        "The GST certificate isn't needed. Your PAN card is clear.",
+        "You don't need a GST certificate.",
+        "A GST certificate is optional.",
+    ],
+)
+def test_denying_a_required_document_does_not_count_as_naming_it(answer):
+    from finai.applications import mentions
+
+    need = {"file": "", "kind": "gst_certificate", "text": "Please provide your GST certificate."}
+    assert not mentions(answer, need, [need])
+    assert mentions("Please send your GST certificate.", need, [need])
+
+
+def test_denials_with_short_forms_are_recognised():
+    from finai.applications import DENIES_NEED
+
+    assert DENIES_NEED.search("You don't need to send anything.")
+    assert DENIES_NEED.search("You don\u2019t need to send anything.")
+
+
+def test_only_same_person_claims_about_hidden_names_are_dropped():
+    from finai.ai.investigator import _SAME_PERSON
+
+    assert _SAME_PERSON.search("Both partners have the same name.")
+    assert not _SAME_PERSON.search(
+        "The partnership deed and the GST certificate do not show the same address."
+    )

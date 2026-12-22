@@ -1,6 +1,7 @@
 """Names the older reader left readable: several people on one line, capitals, lists, prose."""
 
 import json
+import time
 
 import pytest
 from tests.agentic.conftest import world  # noqa: F401  (fixture)
@@ -26,6 +27,17 @@ PEOPLE = ("Vikram", "VIKRAM", "Shah", "SHAH", "Asha", "ASHA", "Patel", "PATEL", 
         "Partners: Asha Patel and Ravi Nair",
         "Signatories: Asha Patel, Ravi Nair & V. Shah",
         "Proprietor: A K Shah",
+        "Proprietor: Pan Shah",  # a word that is also a label
+        "Owner name: Date Patel",
+        "Partners: ASHA PATEL AND VIKRAM SHAH AND RAVI NAIR",
+        "Partners: Asha Patel / Vikram Shah",
+        "Partners: Asha Patel, and Vikram Shah",
+        "Partners: 1. Asha Patel 2. Vikram Shah",
+        "Partners: (1) Asha Patel, (2) Vikram Shah",
+        "Partner 1: Vikram Shah Partner 2 name: Asha Patel",
+        "Partner 1: Vikram Shah (50%), Asha Patel (50%)",
+        "Partner Name: Asha Patel",
+        "Owner: Asha Ravi Nair Vikram Shah Patel",
     ],
 )
 def test_every_labelled_name_on_the_line_is_masked(line):
@@ -33,6 +45,21 @@ def test_every_labelled_name_on_the_line_is_masked(line):
     assert not [p for p in PEOPLE if p in out], out
     assert not leaks(out)
     assert not [p for p in PEOPLE if p in PrivacyGate().sanitize_text(line)]
+
+
+def test_a_closing_initial_is_part_of_the_name():
+    assert mask("Owner: Ramesh K").text == "Owner: [NAME]"
+
+
+def test_a_very_long_line_is_masked_quickly():
+    for line in (
+        "Partners: " + "Asha Patel and " * 5000,
+        "Owner: " + "A " * 20000,
+        "Partners: " + "1. " * 20000,
+    ):
+        start = time.perf_counter()
+        mask(line)
+        assert time.perf_counter() - start < 2
 
 
 def test_the_masker_does_not_block_its_own_pseudonyms_or_labels():
@@ -89,3 +116,11 @@ def test_case_facts_returned_to_an_officer_hold_no_names(world):  # noqa: F811
     for r in (first, tool):
         assert r.status_code == 200, r.text
         assert not [p for p in PEOPLE if p in r.text]
+
+
+@pytest.mark.parametrize("typed", ["Owner: asha patel wants help", "partner: Asha patel"])
+def test_a_name_typed_in_small_letters_never_reaches_a_model(typed):
+    from finai.agents.decision import _safe
+
+    out = _safe({"q": typed})["q"].lower()
+    assert "asha" not in out and "patel" not in out
