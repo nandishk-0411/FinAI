@@ -25,3 +25,5 @@ Preserve the rehearsed presentation environment. Use the separately designated f
 Finish the baseline status report before architecture changes. Follow acceptance gates and verify real worker/model modes. Do not bypass tests, role checks or privacy controls. Ask the project owner before major scope changes, spending, destructive actions, migrations to production, merging main or promoting the live release. Keep the UI team's branch and API contract rules above intact.
 
 If bringing these docs into another worktree, import only the planning files and reconcile existing CLAUDE.md instructions; do not merge this document branch wholesale.
+
+UI/UX ownership: the teammates, using their own Claude sessions, own design and frontend implementation (including animation and 3D effects). The functional session owns APIs, agents, security and release integration/testing, not an independent visual redesign. Teammates submit reviewed UI pull requests to team/ui-baseline; coordinate API needs and integrate a reviewed UI revision into the functional candidate only after baseline verification and owner approval.
