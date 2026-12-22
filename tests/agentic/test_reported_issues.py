@@ -384,3 +384,21 @@ def test_officer_can_open_the_masked_copy_of_an_earlier_version(world):
     assert seen and seen[0], "the earlier version's own fields must drive its masking"
     other = world.officer2 if officer_of(world, aid) is world.officer else world.officer
     assert world.get(url, headers=other).status_code == 404
+
+
+def test_visit_memory_never_says_all_passed_when_a_check_found_a_problem(world):
+    aid, _ = case_with_invoice(world, INV_BAD)
+    r = world.post(f"/api/applications/{aid}/analyze", headers=officer_of(world, aid))
+    assert r.status_code == 200, r.text
+    key = world.svc.row(aid)["business_key"]
+    notes = [m["text"] for m in world.svc.memory.all_for(key) if m["source_type"] == "analysis"]
+    assert notes and "All checks passed" not in notes[-1]
+    assert "Quantity x rate" in notes[-1]
+
+
+def test_chatbot_answer_that_says_invoice_covers_the_tax_invoice():
+    from finai.applications import mentions
+
+    need = {"ref": "d1", "file": "bill_7.png", "kind": "tax_invoice", "text": "bill_7.png: clearer"}
+    assert mentions("We need a clearer copy of your invoice.", need, [need])
+    assert not mentions("We need your PAN card.", need, [need])

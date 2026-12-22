@@ -12,6 +12,7 @@ from finai.applications import AppError, ApplicationService
 from finai.auth.repo import User
 from finai.gates import GateError, business_pans_of, check_packet_id, output_gate
 from finai.mcp_client import McpBlocked
+from finai.redaction import safe_field, safe_text
 
 
 class AppIn(BaseModel):
@@ -81,6 +82,19 @@ class SettingsIn(BaseModel):
     chat_enabled: bool | None = None
 
 
+def plain_facts(payload):
+    """What was read from a document, as any screen or tool caller may see it: names stay hidden."""
+    if isinstance(payload, dict):
+        out = {k: plain_facts(v) for k, v in payload.items()}
+        if isinstance(f := out.get("facts"), dict) and "clauses" in f:
+            f["clauses"] = [{**c, "text": safe_text(c["text"])} for c in f["clauses"]]
+            f["fields"] = {
+                n: {**v, "value": safe_field(n, v["value"])} for n, v in f["fields"].items()
+            }
+        return out
+    return [plain_facts(v) for v in payload] if isinstance(payload, list) else payload
+
+
 def register(
     app: FastAPI,
     *,
@@ -103,6 +117,7 @@ def register(
     def safe(payload):
         """Gate 2 for every payload; business ids in values are masked upstream."""
         try:
+            payload = plain_facts(payload)
             return output_gate(payload, business_pans_of(payload))
         except GateError:
             raise HTTPException(500, "Response withheld by the output gate.") from None

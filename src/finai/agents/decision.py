@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from finai import egress
 from finai.agent1.shield import leaks, mask
+from finai.redaction import safe_text
 
 
 class Choice(BaseModel):
@@ -229,13 +230,13 @@ class ClaudeDecisionClient:
                 if retryable and attempt < self.retries:
                     time.sleep(self.backoff * (2**attempt))
                     continue
-                raise DecisionError("claude decision service failed") from None
+                raise DecisionError("the model service failed") from None
             except egress.ExternalBlocked:
                 raise DecisionError("external AI processing is not allowed") from None
             except (ValueError, AttributeError):
-                raise DecisionError("claude decision service failed") from None
+                raise DecisionError("the model service failed") from None
         else:  # pragma: no cover - the loop always breaks or raises
-            raise DecisionError("claude decision service failed") from last
+            raise DecisionError("the model service failed") from last
         usage = data.get("usage") if isinstance(data, dict) else None
         if isinstance(usage, dict):
             self.usage["calls"] += 1
@@ -244,13 +245,13 @@ class ClaudeDecisionClient:
                 self.usage[k] += v if isinstance(v, int) else 0
         m = re.search(r"\{.*\}", raw, re.S)
         if not m:
-            raise DecisionError("claude returned no JSON object")
+            raise DecisionError("the model returned no JSON object")
         try:
             out = json.loads(m.group(0))
         except ValueError:
-            raise DecisionError("claude returned invalid JSON") from None
+            raise DecisionError("the model returned invalid JSON") from None
         if not isinstance(out, dict):
-            raise DecisionError("claude returned an unexpected shape")
+            raise DecisionError("the model returned an unexpected shape")
         return out
 
     # ---- tasks
@@ -264,7 +265,7 @@ class ClaudeDecisionClient:
     def _reply(self, facts: dict) -> dict:
         out = self._ask(self.SYSTEM, facts, 500)
         if not isinstance(out.get("text"), str):
-            raise DecisionError("claude returned an unexpected shape")
+            raise DecisionError("the model returned an unexpected shape")
         cites = out.get("citations")
         out["citations"] = (
             [c for c in cites if isinstance(c, str)] if isinstance(cites, list) else []
@@ -284,8 +285,8 @@ class ClaudeDecisionClient:
         payload = _safe(
             {
                 "checks": [c for c in facts["checks"] if c["id"] in issue_refs],
-                "clauses": [
-                    c
+                "clauses": [  # prose can name people without a label: only plain wording leaves
+                    {"ref": c["ref"], "text": safe_text(c["text"])}
                     for c in facts.get("clauses", [])
                     if c["ref"] in issue_refs and c["ref"] not in injected
                 ],
@@ -302,14 +303,14 @@ class ClaudeDecisionClient:
         merged: dict[str, dict] = {}
         rows = out.get("issues") or []
         if not isinstance(rows, list):
-            raise DecisionError("claude returned an unexpected shape")
+            raise DecisionError("the model returned an unexpected shape")
         for r in rows:
             iid = r.get("issue_id") if isinstance(r, dict) else None
             if iid not in by_id or iid in merged:
-                raise DecisionError("claude explained an issue that does not exist")
+                raise DecisionError("the model explained an issue that does not exist")
             e = r.get("everyday")
             if not isinstance(e, list) or len(e) != 2:
-                raise DecisionError("claude gave the wrong number of everyday explanations")
+                raise DecisionError("the model gave the wrong number of everyday explanations")
             merged[iid] = {
                 **by_id[iid],
                 "worrying": _explanation(r.get("worrying"), valid),
@@ -318,7 +319,7 @@ class ClaudeDecisionClient:
             }
         order = out.get("priority") or []
         if not isinstance(order, list) or any(i not in by_id for i in order):
-            raise DecisionError("claude prioritised an unknown issue")
+            raise DecisionError("the model prioritised an unknown issue")
         ids = list(dict.fromkeys([*order, *by_id]))
         return {
             "flags": base["flags"],
@@ -337,12 +338,12 @@ class ClaudeDecisionClient:
         )
         rows = out.get("officer_questions")
         if not isinstance(rows, list):
-            raise DecisionError("claude returned an unexpected shape")
+            raise DecisionError("the model returned an unexpected shape")
         qs = [
             _text(r.get("question")) for r in rows if isinstance(r, dict) and r.get("ref") in refs
         ]
         if not qs:
-            raise DecisionError("claude asked nothing that the case supports")
+            raise DecisionError("the model asked nothing that the case supports")
         return {**base, "officer_questions": qs[:5], "owner_checklist": []}
 
     def _partner(self, facts: dict) -> dict:
@@ -363,9 +364,9 @@ class ClaudeDecisionClient:
         out = self._ask(self.PARTNER_SYSTEM, payload, 900)
         qs, items = out.get("officer_questions"), out.get("owner_checklist")
         if not isinstance(qs, list) or not 3 <= len(qs) <= 5:
-            raise DecisionError("claude gave the wrong number of officer questions")
+            raise DecisionError("the model gave the wrong number of officer questions")
         if not isinstance(items, list) or len(items) > 8:
-            raise DecisionError("claude gave an invalid checklist")
+            raise DecisionError("the model gave an invalid checklist")
         return {
             **base,
             "officer_questions": [_text(q) for q in qs],
@@ -402,23 +403,23 @@ OUTCOME_LANGUAGE = re.compile(
 def _text(v, limit: int = 400) -> str:
     """Model prose: a non-empty string without outcome language or identifying data."""
     if not isinstance(v, str) or not v.strip():
-        raise DecisionError("claude returned empty or non-text content")
+        raise DecisionError("the model returned empty or non-text content")
     v = v.strip()
     if len(v) > limit or OUTCOME_LANGUAGE.search(v) or leaks(v):
-        raise DecisionError("claude returned text that failed the safety checks")
+        raise DecisionError("the model returned text that failed the safety checks")
     return v
 
 
 def _explanation(v, valid: set[str]) -> dict:
     if not isinstance(v, dict):
-        raise DecisionError("claude returned an invalid explanation")
+        raise DecisionError("the model returned an invalid explanation")
     cites = v.get("citations")
     if (
         not isinstance(cites, list)
         or not cites
         or any(not isinstance(c, str) or c not in valid for c in cites)
     ):
-        raise DecisionError("claude cited something that is not in the facts")
+        raise DecisionError("the model cited something that is not in the facts")
     return {"text": _text(v.get("text")), "citations": list(dict.fromkeys(cites))}
 
 

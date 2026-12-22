@@ -14,12 +14,22 @@ from dataclasses import dataclass, field
 
 from finai.agent1.redact import AADHAAR, EMAIL, PAN, PHONE
 
-# "Owner name: Rajesh Kumar", "Proprietor - ...", "Partner 2: ...", "Signatory: ..."
+# "Owner name: Rajesh Kumar", "Proprietor - ...", "Partner 2: ...", "Signatories: A. Rao, V. Shah".
+# A name part is a capitalised or all-capitals word or an initial. The next label on the same line
+# ends the name ("Partner 1: Vikram Shah Partner 2: ..."), or the second person would stay readable.
+_NEXT_LABEL = (
+    r"(?!(?i:partners?|proprietors?|owners?|directors?|signator(?:y|ies)|authori[sz]ed|applicants?|"
+    r"father|holder|name|pan|gstin?|aadhaar|dob|din|address|date|phone|mobile|email)(?!\w))"
+)
+_NAME_PART = _NEXT_LABEL + (
+    r"(?:[A-Z][a-z][A-Za-z.'\-]*|[A-Z][.'][A-Za-z.'\-]*|[A-Z]{2,}(?!\w)|[A-Z](?=[ \t]+[A-Z]))"
+)
+_NAME = rf"{_NAME_PART}(?:[ \t]+{_NAME_PART}){{0,3}}"
 LABELED_NAME = re.compile(
-    r"(?im)\b(owner(?:'s)?(?:\s+name)?|proprietor(?:'s)?(?:\s+name)?|partner(?:\s*\d+)?|"
-    r"signator(?:y|ies)|authori[sz]ed\s+signatory|director|applicant(?:\s+name)?|"
+    r"(?im)\b(owners?(?:'s)?(?:\s+name)?|proprietors?(?:'s)?(?:\s+name)?|partners?(?:\s*\d+)?|"
+    r"signator(?:y|ies)|authori[sz]ed\s+signator(?:y|ies)|directors?|applicants?(?:\s+name)?|"
     r"father(?:'s)?\s+name|holder\s+name)\s*[:\-]\s*"
-    r"((?-i:(?:[A-Z][a-z.'\-]+|[A-Z]\.)(?:[ \t]+(?:[A-Z][a-z.'\-]+|[A-Z]\.)){0,3}))"
+    rf"((?-i:{_NAME}(?:[ \t]*(?:,|&|;|\band\b)[ \t]*{_NAME})*))"
 )
 GSTIN_FULL = re.compile(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b")
 TOKENS = {

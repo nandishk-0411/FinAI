@@ -73,7 +73,9 @@ def mentions(answer: str, need: dict, needs: list[dict]) -> bool:
         if f" {norm(need['file'])} " in text or (len(stem) > 5 and f" {stem} " in text):
             return True
     if need["kind"] != "unknown" and sum(n["kind"] == need["kind"] for n in needs) == 1:
-        return f" {norm(label(need['kind']))} " in text
+        name = norm(label(need["kind"]))
+        # people say "your invoice", not "your tax invoice"
+        return f" {name} " in text or (name.endswith(" invoice") and " invoice " in text)
     return norm(need["text"]) in text
 
 
@@ -688,6 +690,25 @@ class ApplicationService:
         self._save_run(app_id, reader=reader, smart=smart, overrides=overrides)
         return True
 
+    def _findings_summary(self, app_id: str, smart: dict) -> str:
+        """What case memory keeps of this visit. The worker's checks count when they exist: the
+        older reader can miss every figure of a scan and would then report nothing wrong."""
+        if self.cfg.ai_pipeline:
+            from finai.ai import case_facts
+
+            ai = case_facts.load(self, self.ai_queue, app_id)["ai"]
+            if checks := json.loads((ai or {}).get("checks_json") or "[]"):
+                bad = [
+                    c["detail"]
+                    for c in checks
+                    if c["status"] in ("discrepancy_found", "unable_to_read")
+                ]
+                return "; ".join(bad) or "No discrepancy found by the document checks."
+        if not smart["checks"]:
+            return "No checks could be made on these documents."
+        bad = [c["detail"] for c in smart["checks"] if c["status"] != "PASS"]
+        return "; ".join(bad) or "All checks passed."
+
     def _analyze(self, actor: User, app: dict, docs: list[dict]) -> dict:
         app_id = app["id"]
         # With the pipeline on, only the background worker writes document and case stages.
@@ -721,10 +742,7 @@ class ApplicationService:
             "business_key=? AND source_type='analysis'",
             (app["business_key"],),
         )[0]["n"]
-        summary = (
-            "; ".join(c["detail"] for c in smart["checks"] if c["status"] != "PASS")
-            or "All checks passed."
-        )
+        summary = self._findings_summary(app_id, smart)
         try:
             self.memory.add(
                 app["business_key"],

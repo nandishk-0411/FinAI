@@ -97,3 +97,33 @@ This documentation branch is separate from active functional and UI branches. In
 - Limits kept on purpose: an officer's field correction does not unlock approval, the owner must replace the
   file; `ai/doctools.py` is tested but nothing calls it.
 
+### 22 December 2026: live model tests and evaluation
+- Model `gemini-3.5-flash-lite` (free tier), generated documents, isolated database. Mode of each specialist:
+
+  | Specialist | Mode seen | Where it runs |
+  |---|---|---|
+  | Reader | local Docling and OCR, no model | background worker, every upload |
+  | Investigator | live Gemini | background worker, every case |
+  | Case Partner | live Gemini | only when an officer calls `/analyze` through the API; no screen does |
+  | Reply Assistant and Officer Copilot | live Gemini | owner chat and officer copilot |
+
+- The Case Partner had never been confirmed live. It now has: questions only about listed case items, owner
+  checklist from the rules. **No portal screen starts it or shows its questions**; the officer's brief comes
+  from the Investigator and the rules. Connecting it is an owner decision.
+- Retrieval: an officer gets only the case's own business; another officer's case is 404; owner and manager
+  are refused. The copilot cites the exact quantity, rate and total lines and finds nothing of another case.
+- One case: 21 calls, 19 answered, 2 "busy" (503). No generated name, business name or PAN in any request.
+- Fail-closed, with the real connection: a PAN, a phone number or a labelled name placed in the evidence
+  gave 0 requests and a case marked for manual review.
+- Evaluation `python -m finai.eval`: gates pass, but its model is scripted, so it does not measure Gemini.
+  The same eight reasoning cases with real Gemini: 64 of 64 citations valid, 48 of 48 explanations grounded,
+  0 of 20 forbidden values sent, 8 of 8 injection cases handled. In 3 of 8 cases the Case Partner answer had
+  the wrong number of questions and the rules answered instead. Issue detection (16 of 16) is the rules' work.
+- Found and fixed, with tests (`tests/security/test_names_on_one_line.py`): the older reader left a second
+  name on the same line, all-capitals names and lists of names readable. An officer could fetch such a name
+  through the API, and a flagged clause could have sent it to the model; no request in these runs did.
+  Also: visit memory said "All checks passed" for a scan whose total was wrong; the chatbot repeated an
+  invoice request it had already made.
+- Tests after these changes: the whole Python suite without OCR-marked tests, 826 passed, 2 skipped, 1 xfailed.
+- Memory: the worker peaked at 1.72 GB while reading one scan and one short PDF.
+
