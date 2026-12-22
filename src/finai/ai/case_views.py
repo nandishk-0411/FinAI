@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from finai.ai import PIPELINE_VERSION
+from finai.ai import PIPELINE_VERSION, visits
 from finai.ai import case_facts as cf
 from finai.ai.case_status import VERIFICATION_NOTE, progress
 from finai.ai.report import final_summary, owner_progress_summary, requirements
@@ -320,6 +320,7 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
             "by": last["officer"],
             "reason": cf.masked(last["reason"]),  # officer-visible only; never in owner views
         },
+        "case_partner": visits.view(svc, app_id),
         "corrections": [
             {k: c[k] for k in ("field_name", "corrected_value", "reason", "created_at")}
             for c in facts["corrections"]

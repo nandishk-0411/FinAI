@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 
 from finai.agent1.reader import CANNOT_READ
 from finai.agent1.shield import ShieldError, mask
-from finai.ai import PIPELINE_VERSION, masked_view
+from finai.ai import PIPELINE_VERSION, masked_view, visits
 from finai.ai import corrections as fixes
 from finai.ai.briefing import build_briefing
 from finai.ai.checks import CheckResult, overall
@@ -560,6 +560,11 @@ class PipelineWorker:
                 "Sanitising for the AI step was uncertain, so a person will review this case.",
                 False,
             )
+        if self.q.heartbeat(job["id"], self.worker_id):
+            try:  # questions for the officer: helpful, never a reason to fail the case
+                visits.prepare_partner(svc, app_id)
+            except Exception:  # noqa: BLE001
+                log.warning("case partner could not run for %s", app_id)
         return None
 
     def _save_case(

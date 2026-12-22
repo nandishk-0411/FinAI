@@ -25,6 +25,7 @@ from finai.agent1.shield import ShieldError, leaks, mask
 from finai.agent3.gate import APPROVAL, client_safe
 from finai.agents.decision import OUTCOME_LANGUAGE
 from finai.ai import case_facts as cf
+from finai.ai import visits
 from finai.ai.fields import ExtractedField
 from finai.ai.llm import LlmError, Transport, extract_json
 from finai.ai.privacy import PrivacyBlocked, PrivacyGate
@@ -46,6 +47,7 @@ TOOL_ARGS: dict[str, tuple[str, ...]] = {
     "explain_missing_requirements": (),
     "get_case_history": (),
     "explain_investigator_recommendation": (),
+    "list_earlier_visits": (),
     "draft_customer_request": ("note",),
 }
 TOOL_HELP = {
@@ -56,6 +58,7 @@ TOOL_HELP = {
     "explain_missing_requirements": "missing document types and files needing a clearer copy",
     "get_case_history": "stage timeline, decisions, replacements and message counts",
     "explain_investigator_recommendation": "the stored investigator outcome with its evidence",
+    "list_earlier_visits": "decided earlier applications of this same business: outcome and findings, history only",
     "draft_customer_request": "creates an UNSENT draft asking the customer for outstanding items; args: note (optional)",
 }
 SYSTEM = (
@@ -334,6 +337,26 @@ class CopilotTools:
             "note": "A recommendation to a human. It is not a decision.",
         }
 
+    def list_earlier_visits(self) -> dict:
+        self.records.add("case_memory_chunks")
+        seen = visits.comparison(self.svc, self.app_id)
+        return {
+            "earlier_visits": [
+                {
+                    "visit": v["visit"],
+                    "at": v["at"],
+                    "outcome": v["outcome"],
+                    "findings": [self._safe_text(f["detail"]) for f in v["findings"]],
+                }
+                for v in seen["earlier_visits"][-5:]
+            ],
+            "seen_again_now": [
+                {"kind": a["kind"], "visit": a["visit"], "before": a["before"], "now": a["now"]}
+                for a in seen["again"][:10]
+            ],
+            "note": "History of earlier applications. It is not evidence about the current documents.",
+        }
+
     def draft_customer_request(self, note: str = "") -> dict:
         reqs = requirements(self.facts)
         if not reqs:
@@ -440,6 +463,16 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
                 if r["needs_clearer_copy"]
                 else ""
             )
+        )
+    if re.search(r"earlier|previous (?:visit|application|case)|last (?:time|visit)|before", q):
+        r = tools.run("list_earlier_visits", {})
+        parts.append(
+            "\n".join(
+                f"{v['visit']} ({v['at'][:10]}): {v['outcome']}. "
+                + ("; ".join(v["findings"]) or "No open findings.")
+                for v in r["earlier_visits"]
+            )
+            or "This business has no earlier decided application."
         )
     if re.search(r"histor|timeline|what happened|stage|when", q):
         r = tools.run("get_case_history", {})

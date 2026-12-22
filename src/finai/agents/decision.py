@@ -272,7 +272,7 @@ class ClaudeDecisionClient:
         payload = _safe(
             {
                 **ours,
-                "question": typed_text(facts["question"], files),
+                "question": typed_text(facts.get("question", ""), files),
                 "memory": [  # notes typed at earlier visits
                     {k: typed_text(v, files) if k == "text" else v for k, v in m.items()}
                     for m in facts.get("memory", [])
