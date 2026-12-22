@@ -110,8 +110,24 @@ def test_fresh_install_and_reapply_are_clean_and_every_table_is_locked_down(empt
     )
 
 
+def test_browser_roles_hold_no_table_grants(empty):
+    apply(empty, every())
+    held = rows(
+        empty,
+        "select table_name from information_schema.role_table_grants "
+        "where table_schema='public' and grantee in ('anon','authenticated')",
+    )
+    assert held == []
+    db = PgDatabase(empty.get_uri())
+    db.run("set role anon")
+    with pytest.raises(Exception, match="permission denied"):
+        db.run("select count(*) as n from users")
+
+
 def test_browser_roles_can_read_and_write_nothing_even_with_table_grants(empty):
     apply(empty, every())
+    # hand the grants back: row security alone must still hide everything
+    empty.psql("grant all on all tables in schema public to anon, authenticated;")
     for table in ("users", "applications", "documents", "supervisor_runs", "copilot_messages"):
         empty.psql(f"set role anon; select count(*) from public.{table}; reset role;")
     db = PgDatabase(empty.get_uri())

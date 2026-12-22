@@ -62,3 +62,21 @@ This documentation branch is separate from active functional and UI branches. In
   to `main` in PR 70 (three conflicting files).
 - Next action and required approvals: owner reviews the status report, then approves the preview
   database, the worker host and the integration order.
+
+### 22 December 2026: preview database and first push
+- Branch / owner: `fix/privacy-release`, functional session. Pushed for independent review; not merged.
+- Scan before the push: no secret patterns in the unpublished commits or in everything the branch adds
+  to `main`; the local model key is not in the unpublished commits. Identifiers are test values, mail
+  domains are reserved or test ones. The added screenshots were already public on other branches; they
+  were looked at after the push and show made-up businesses and demo accounts only.
+- Vercel: automatic builds are off for `fix/**` and `integration/**` (`vercel.json`). GitHub shows no
+  Vercel status for the pushed commit.
+- Preview database: separate free Supabase project `kycbot-expo-preview` (Mumbai), empty. Schema: four
+  base migrations, the five new ones, and one that removes every table grant from the browser roles.
+  Checked: 38 tables, all with row security and no policies, no browser grants, pgvector 0.8.2, one
+  private bucket with a 10 MB limit. No production data or keys were copied. The production project
+  still has only its original four migrations.
+- Not done: application sign-in and roles against this database, the worker, and any deployment.
+- Next: portal fixes, live Case Partner and RAG tests, evaluation, integration of PR 70, full run,
+  worker host comparison.
+
