@@ -32,13 +32,24 @@ class PartnerOut(BaseModel):
     owner_checklist: list[str]
 
 
-def partner(base: dict, investigator: dict, memory: list[dict], decider: DecisionClient) -> dict:
+def partner(
+    base: dict,
+    investigator: dict,
+    memory: list[dict],
+    decider: DecisionClient,
+    supported: list[dict] | None = None,
+) -> dict:
+    """`supported` (pipeline cases) is the complete list of things that may be asked for."""
     facts = {**base, "issues": investigator["issues"], "memory": memory}
+    if supported is not None:
+        facts["supported"] = supported
     note = None
     try:
         raw = decider.complete("partner", facts)
     except DecisionError as e:
         raw, note = SampleDecisionClient().complete("partner", facts), f"fallback: {e}"
+    if raw.get("no_model_call") and decider.name != "sample":
+        note = "no model call was needed"
     try:
         out = PartnerOut.model_validate(raw)
     except ValidationError:
@@ -59,6 +70,8 @@ def partner(base: dict, investigator: dict, memory: list[dict], decider: Decisio
         else GENERIC_ITEM
         for t in out.owner_checklist
     ]
+    if supported is not None:
+        checklist = [s["text"] for s in supported if s["required"]]
     return {
         **out.model_dump(),
         "officer_questions": qs,

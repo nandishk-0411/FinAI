@@ -48,6 +48,8 @@ def investigate(facts: dict, decider: DecisionClient) -> dict:
         raw = decider.complete("investigate", facts)
     except DecisionError as e:
         raw, note = SampleDecisionClient().complete("investigate", facts), f"fallback: {e}"
+    if raw.get("no_model_call") and decider.name != "sample":
+        note = "no model call was needed"
     valid = set(facts["refs"])
     try:
         flags = _FLAGS.validate_python(raw.get("flags", []))
