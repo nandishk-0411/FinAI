@@ -7,7 +7,7 @@ import { Card, Chip, EmptyState, ErrorState, Skeleton, useLoad } from "./ds";
 const OwnerCase = lazy(() => import("./OwnerCase"));
 
 export default function Owner({ s, offline, id, open }: { s: Session; offline: boolean; id: string | null; open: (id: string | null) => void }) {
-  if (id) return <Suspense fallback={<Skeleton lines={6} label="Opening application" />}><OwnerCase s={s} id={id} offline={offline} onBack={() => open(null)} /></Suspense>;
+  if (id) return <Suspense fallback={<Skeleton lines={6} label="Opening application" />}><OwnerCase key={id} s={s} id={id} offline={offline} onBack={() => open(null)} /></Suspense>;
   return <OwnerHome s={s} offline={offline} open={open} />;
 }
 

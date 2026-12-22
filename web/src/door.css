@@ -199,9 +199,11 @@
   .moving .k-doc { top: 51%; line-height: 2; margin-top: calc(-3 * 2em - 16px); } .k-raw, .k-read { padding: 16px; } .k-raw div, .k-read div { min-height: 2em; } .k-reads span { font-size: 14.5px; }
   .k-agent .k-panel { padding-top: 74px; } .moving .a-copy { top: 98px; } .a-verb { font-size: 40px; } .a-say { height: 84px; margin-top: 2px; } .a-say p { font-size: 14px; line-height: 1.42; } .moving .a-fig { top: 222px; height: calc(100% - 222px - 92px); } .a-rail { bottom: 36px; }
   .k-reader .k-panel, .k-inv .k-panel { padding-top: 78px; } .k-inv-head h2 { font-size: min(7.2vw, 28px); } .k-inv-head p { margin-top: 6px; font-size: 13px; }
-  .moving .k-wheel { top: 206px; } .k-wheel li { font-size: 21px; } .moving .k-reasons { top: 268px; bottom: 18px; height: auto; } .k-ev div:is(:nth-child(2), :nth-child(3), :nth-child(7)), .moving .k-inv-note { display: none; }
-  .moving .k-privacy h2 { font-size: 11vw; } .moving .k-pb { bottom: 194px; } .moving .k-trust div:nth-child(odd) { bottom: 100px; } .k-trust dt { font-size: 17px; margin-bottom: 2px; } .k-trust dd { font-size: 13.5px; line-height: 1.4; }
+  .moving .k-wheel { top: 206px; } .k-wheel li { font-size: 21px; } .moving .k-reasons { top: 268px; bottom: 18px; height: auto; } .k-ev div:is(:nth-child(2), :nth-child(3), :nth-child(4)), .moving .k-inv-note { display: none; }
+  .moving .k-privacy h2 { font-size: 11vw; } .moving .k-pb { bottom: 212px; } .moving .k-trust div:nth-child(odd) { bottom: 114px; } .k-trust dt { font-size: 17px; margin-bottom: 2px; } .k-trust dd { font-size: 13.5px; line-height: 1.4; }
 }
 
 @media (max-width: 899px) { .k-ptabs { justify-content: space-between; gap: 4px 12px; } .k-ptabs button { font-size: clamp(15px, 4.5vw, 24px); } }
 @media (max-width: 899px) and (min-height: 761px) { .moving .k-trust div:nth-child(odd) { bottom: 126px; } .moving .k-pb { bottom: 232px; } }
+.k-hero p { text-wrap: balance; }
+@media (max-width: 899px) { .front .k-agent h2 { white-space: nowrap; font-size: min(5.4vw, 26px); } }

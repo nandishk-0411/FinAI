@@ -8,7 +8,7 @@ const CaseWorkspace = lazy(() => import("./CaseWorkspace"));
 type Tab = "pending" | "exceptions" | "all";
 
 export default function Officer({ s, offline, id, open }: { s: Session; offline: boolean; id: string | null; open: (id: string | null) => void }) {
-  if (id) return <Suspense fallback={<Skeleton lines={6} label="Opening case" />}><CaseWorkspace s={s} id={id} offline={offline} onBack={() => open(null)} /></Suspense>;
+  if (id) return <Suspense fallback={<Skeleton lines={6} label="Opening case" />}><CaseWorkspace key={id} s={s} id={id} offline={offline} onBack={() => open(null)} /></Suspense>;
   return <Inbox s={s} offline={offline} open={open} />;
 }
 

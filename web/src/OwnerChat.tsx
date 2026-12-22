@@ -5,7 +5,7 @@ import { fmtTime } from "./plain";
 import { Card, EmptyState, ErrorState, Skeleton, useLoad } from "./ds";
 
 const QUICK = ["What documents are still missing?", "Where is my application right now?", "What happens next?"];
-const who = (m: Msg) => (m.sender_role === "owner" ? "You" : m.sender_role === "officer" ? "Your KYC officer" : "Reply Assistant");
+const who = (m: Msg) => (m.sender_role === "owner" ? "You" : m.sender_role === "officer" ? "Your KYC officer" : "KYCBOT");
 
 /** Persistent help chat: the full history is loaded from the server every time the page opens. */
 export default function OwnerChat({ s, id, offline }: { s: Session; id: string; offline: boolean }) {

@@ -45,7 +45,7 @@ export default function CaseDocs({ d, s, view, onView, onLine, onClose, onEviden
             {fields.length === 0 ? <p className="muted">No values were extracted from this version.</p> : (
               <ul>{fields.map((e) => (
                 <li key={e.evidence_id}><button type="button" aria-pressed={view.line !== null && view.line === e.line} onClick={() => onLine(e.document_id, e.page, e.line)}>
-                  <span>{titleCase(e.field)}</span><b className="mono">{e.value}</b><small>{e.line ? `Line ${e.line}` : `Page ${e.page}`}{e.reading_uncertainty > 0 ? ` · ${Math.round(e.reading_uncertainty * 100)}% uncertain` : ""}{e.suspected_injection ? " · instruction-like text ignored" : ""}</small>
+                  <span>{titleCase(e.field)}</span><b className="mono">{e.value}</b><small>{e.line ? `Line ${e.line}` : `Page ${e.page}`}{e.reading_uncertainty >= 1 ? " · could not be read" : e.reading_uncertainty > 0 ? ` · ${Math.round(e.reading_uncertainty * 100)}% uncertain` : ""}{e.suspected_injection ? " · instruction-like text ignored" : ""}</small>
                 </button></li>))}</ul>
             )}
             <p className="fine">Pick a value to find it on the page. Values are masked.</p>
