@@ -156,11 +156,8 @@ tr.sel td, tbody tr:hover td { background: var(--choc-2); }
 .viewer-text { max-height: 60vh; overflow: auto; }
 
 /* ---------- auth screen ---------- */
-.auth { min-height: 100vh; display: grid; grid-template-columns: 1.15fr 1fr; background: var(--espresso); color: var(--t1);
-  /* Sign-in shares the landing page's midnight blue; accents stay amber. */
-  --espresso: #03060F; --choc: #091334; --choc-2: #10204F; --t1: #FBF6EE; --t2: #AFBBD6; --t3: #8C9CC4; --line: rgba(160, 190, 255, .16); --line-2: rgba(160, 190, 255, .32); --idle-bg: #16244F;
-}
-.auth-brand { padding: 56px; display: flex; flex-direction: column; gap: 26px; justify-content: center; background: radial-gradient(110% 80% at 0% 100%, #1746D8, transparent 72%), var(--espresso); border-right: 1px solid var(--line); }
+.auth { min-height: 100vh; display: grid; grid-template-columns: 1.15fr 1fr; background: var(--espresso); }
+.auth-brand { padding: 56px; display: flex; flex-direction: column; gap: 26px; justify-content: center; background: radial-gradient(90% 70% at 0% 100%, rgba(232, 143, 54, .34), transparent 70%), var(--choc); border-right: 1px solid var(--line); }
 .auth-brand h1 { font-size: clamp(30px, 3.8vw, 52px); font-weight: 600; letter-spacing: -.04em; max-width: 14ch; }
 .auth-brand ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; color: var(--t2); } .auth-brand li { display: flex; gap: 10px; align-items: center; }
 .auth-brand li svg { color: var(--amber); }

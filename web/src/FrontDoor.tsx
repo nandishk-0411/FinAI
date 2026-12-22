@@ -12,6 +12,7 @@ import shopkeeper from "./assets/shopkeeper.jpg";
 import salon from "./assets/salon.jpg";
 
 const Object3D = lazy(() => import("./Object3D"));
+const Hero3D = lazy(() => import("./Hero3D"));
 
 export type Go = (mode: "in" | "up", role: Role) => void;
 
@@ -33,7 +34,7 @@ class Guard extends Component<{ children: ReactNode }, { bad: boolean }> {
   render() { return this.state.bad ? null : this.props.children; }
 }
 /** Loads the 3D chunk only when its scene is close, and stops drawing when it is off screen. */
-function Stage3D({ kind, progress }: { kind: "vault" | "seal"; progress?: MutableRefObject<number> }) {
+function Stage3D({ kind, progress }: { kind: "globe" | "vault" | "seal"; progress?: MutableRefObject<number> }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [active, setActive] = useState(false);
@@ -45,7 +46,7 @@ function Stage3D({ kind, progress }: { kind: "vault" | "seal"; progress?: Mutabl
     a.observe(el); b.observe(el);
     return () => { a.disconnect(); b.disconnect(); };
   }, []);
-  return <div className={`k-3d ${kind}`} ref={ref} aria-hidden="true">{near && <Guard><Suspense fallback={null}><Object3D kind={kind} progress={progress} active={active} still={isStill()} /></Suspense></Guard>}</div>;
+  return <div className={`k-3d ${kind}`} ref={ref} aria-hidden="true">{near && <Guard><Suspense fallback={null}>{kind === "globe" ? <Hero3D active={active} still={isStill()} /> : <Object3D kind={kind} progress={progress} active={active} still={isStill()} />}</Suspense></Guard>}</div>;
 }
 
 const PORTALS = [
@@ -83,7 +84,7 @@ function Nav({ go }: { go: Go }) {
       <button type="button" className="k-logo" onClick={() => to("top")} aria-label="KYCBOT home"><i aria-hidden="true" />KYCBOT</button>
       <nav className="k-links" aria-label="Page sections">{links}</nav>
       <button type="button" className="k-menu" aria-expanded={open === "menu"} aria-controls="k-menu" onClick={() => setOpen(open === "menu" ? "" : "menu")}>Menu</button>
-      <button type="button" className="k-login" aria-expanded={open === "portals"} aria-controls="k-portals" onClick={() => setOpen(open === "portals" ? "" : "portals")}>Login</button>
+      <div className="k-side"><button type="button" className="k-login" aria-expanded={open === "portals"} aria-controls="k-portals" onClick={() => setOpen(open === "portals" ? "" : "portals")}>Login</button><button type="button" className="k-btn" onClick={() => go("up", "owner")}>Get Started</button></div>
       {open === "menu" && <nav className="k-pop" id="k-menu" aria-label="Menu">{links}</nav>}
       {open === "portals" && (
         <nav className="k-pop" id="k-portals" aria-label="Sign in to a portal">
@@ -100,19 +101,21 @@ function Hero({ go }: { go: Go }) {
   const ref = useScene((el) => {
     gsap.from(".k-ln > span", { yPercent: 115, rotate: 4, duration: 1.2, ease: "power4.out", stagger: 0.1 });
     gsap.from(".k-hero-foot > *", { opacity: 0, y: 26, duration: 0.9, delay: 0.5, stagger: 0.1, ease: "power3.out" });
-    gsap.to(".k-hero-copy", { scale: 0.72, skewX: -5, y: () => window.innerHeight * 0.2, opacity: 0, ease: "none", scrollTrigger: { trigger: el, start: "top top", end: "65% top", scrub: 0.4 } });
+    gsap.from(".globe", { scale: 0.7, opacity: 0, duration: 1.6, ease: "power3.out" });
+    // The globe sinks slower than the page and swells as the headline leaves.
+    gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: el, start: "top top", end: "bottom top", scrub: 0.4 } })
+      .to(".globe canvas", { y: () => window.innerHeight * 0.3, scale: 1.3, duration: 1 }, 0).to(".k-hero-copy", { scale: 0.8, opacity: 0, duration: 0.7 }, 0);
   });
   return (
     <section className="k-hero" id="top" data-tone="dark" ref={ref} aria-label="Welcome">
-      <div className="k-panel k-hero-panel">
-        <div className="k-hero-copy">
-          <h1>{["Every small", "business has a story.", "Paper shouldn’t", "hide it."].map((l, i) => <span className={`k-ln ${i > 1 ? "k-grad" : ""}`} key={l}><span>{l} </span></span>)}</h1>
-          <div className="k-hero-foot">
-            <p>A calm desk where handwritten bills, licences and agreements are read fairly, checked with plain arithmetic, and explained to real people.</p>
-            <div className="k-cta">
-              <button type="button" className="k-btn" onClick={() => go("up", "owner")}>Get Started <ArrowRight size={17} aria-hidden="true" /></button>
-              <button type="button" className="k-btn ghost" onClick={() => to("workflow")}>See how it works</button>
-            </div>
+      <Stage3D kind="globe" />
+      <div className="k-hero-copy">
+        <h1>{["Every small business has a story.", "Paper shouldn’t hide it."].map((l, i) => <span className={`k-ln ${i ? "k-grad" : ""}`} key={l}><span>{l} </span></span>)}</h1>
+        <div className="k-hero-foot">
+          <p>A calm desk where handwritten bills, licences and agreements are read fairly, checked with plain arithmetic, and explained to real people.</p>
+          <div className="k-cta">
+            <button type="button" className="k-btn" onClick={() => go("up", "owner")}>Get Started <ArrowRight size={17} aria-hidden="true" /></button>
+            <button type="button" className="k-btn ghost" onClick={() => to("workflow")}>See how it works</button>
           </div>
         </div>
       </div>
@@ -129,20 +132,15 @@ const DESK = [
 ];
 const TURN = 360 / DESK.length;
 
-/** The hero's card is this ring's front card: it rides down out of the hero and the ring forms around it. */
+/** The front card rises as the hero leaves, then the ring forms around it. */
 function Desk() {
   const [on, setOn] = useState(0);
   const ref = useScene((el) => {
     const hero = document.getElementById("top")!, vh = () => window.innerHeight;
     const radius = small() ? 250 : 430;
-    // On phones the card waits just below the hero buttons, however tall the copy is.
-    const foot = hero.querySelector<HTMLElement>(".k-hero-foot")!, below = () => foot.offsetTop + foot.offsetHeight + 185 - vh() * 0.37;
     gsap.set(".k-ring", { z: -radius });
-    gsap.from(".k-tilt", { rotationY: -50, y: 120, opacity: 0, duration: 1.4, delay: 0.25, ease: "power3.out" });
     const down = gsap.timeline({ scrollTrigger: { trigger: hero, start: "top top", endTrigger: el, end: "top top", scrub: true, invalidateOnRefresh: true } });
-    down.fromTo(".k-ring-pos",
-      { x: () => (small() ? 0 : window.innerWidth * 0.255), y: () => -hero.offsetHeight + (small() ? Math.max(vh() * 0.52, below()) : 0), scale: () => (small() ? 0.92 : 1.08), rotate: 5 },
-      { x: 0, y: 0, scale: 1, rotate: 0, ease: "none", duration: 1 }, 0)
+    down.fromTo(".k-ring-pos", { y: () => vh() * 0.6, scale: 0.8, rotate: -10 }, { y: 0, scale: 1, rotate: 0, ease: "none", duration: 1 }, 0)
       .fromTo(".k-card:not(:first-child)", { opacity: 0 }, { opacity: 1, ease: "none", duration: 0.3 }, 0.7);
     gsap.to(".k-ring", { rotationY: -TURN * (DESK.length - 1), ease: "none", scrollTrigger: held(el, { onUpdate: (s) => setOn(Math.round(s.progress * (DESK.length - 1))) }) });
     gsap.fromTo(".k-giant", { x: () => window.innerWidth * 0.3 }, { x: () => -(el.querySelector<HTMLElement>(".k-giant")!.offsetWidth - window.innerWidth * 0.8), ease: "none", scrollTrigger: held(el, { start: "top 60%" }) });
@@ -367,7 +365,7 @@ function Privacy() {
   const progress = useRef(0);
   const [pair, setPair] = useState(0);
   const ref = useScene((el) => {
-    const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: held(el, { onUpdate: (s) => { progress.current = s.progress; setPair(Math.min(2, Math.floor(s.progress / 0.28))); } }) });
+    const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: held(el, { onUpdate: (s) => { progress.current = s.progress; el.dataset.tone = s.progress > 0.9 ? "light" : "dark"; setPair(Math.min(2, Math.floor(s.progress / 0.28))); } }) });
     tl.fromTo(".k-pa", { x: 0 }, { x: () => -window.innerWidth * 0.03, opacity: 0.35, duration: 0.8 }, 0)
       .fromTo(".k-pb", { x: 0 }, { x: () => window.innerWidth * 0.02, duration: 0.8 }, 0)
       .to(".k-pb", { opacity: 0, duration: 0.12 }, 0.6)

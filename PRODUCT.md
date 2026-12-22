@@ -25,7 +25,7 @@ Branch desks working through document packets: PAN, GST, Udyam, Shop Act, Partne
 Out of scope for v1: video KYC, AML/sanctions screening, core-banking integration, CKYCR upload, autonomous approval. Open decision: the README frames the product as a KYB checker and `decision.md` as a hand-run MSME review; recorded here as the KYCBOT copilot, with an ADR still to confirm. Per-institution rules for NBFCs and co-op banks are not yet defined.
 
 ## Brand Commitments
-Product name KYCBOT (company: FinAI). The shipped UI in `web/` is the incumbent visual world: midnight blue lit by amber on the landing page and sign-in, espresso-black and amber portals, Plus Jakarta Sans headings over Inter body text, semantic colour reserved for the four verdicts (tokens in `web/src/index.css`). `Documents/design/` (navy/emerald wireframes) is earlier planning and is superseded where it disagrees with `web/`.
+Product name KYCBOT (company: FinAI). The shipped UI in `web/` is the incumbent visual world: espresso-black canvas, amber glow, Plus Jakarta Sans headings over Inter body text, semantic colour reserved for the four verdicts (tokens in `web/src/index.css`). `Documents/design/` (navy/emerald wireframes) is earlier planning and is superseded where it disagrees with `web/`.
 
 ## Evidence on Hand
 Research report and notes in `reports/`, `research/` and `research_notes/`. No pilot data, officer interviews, or customer testimonials yet; do not fabricate any.
