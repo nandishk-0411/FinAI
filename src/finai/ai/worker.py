@@ -389,7 +389,9 @@ class PipelineWorker:
             extracted = self._extractions(app_id)
             ready = current <= {x.document_id for x, _ in extracted}
             if ready:
-                result = self._case_stages(job, app, extracted)
+                # an unreadable file's job must end as unreadable: it is never retried for the
+                # sake of the AI step, which resumes on its own later
+                result = self._case_stages(job, app, extracted, may_retry=not bad)
                 if result:
                     return result
         for other, other_fields in extracted if ready else []:  # case finished: settle every file
@@ -421,12 +423,15 @@ class PipelineWorker:
             )
         return res
 
-    def _case_stages(self, job: dict, app: dict, extracted) -> str | None:
+    def _case_stages(
+        self, job: dict, app: dict, extracted, *, may_retry: bool = True
+    ) -> str | None:
         """Privacy -> checks -> investigation -> briefing. Returns a job result to stop early."""
         app_id = job["application_id"]
         svc = self.svc
         for d, _ in extracted:
-            self.svc._stage(app_id, d.document_id, "checking", "Checking what was read.")
+            if d.status not in TERMINAL_BAD:  # an unreadable file keeps saying it is unreadable
+                self.svc._stage(app_id, d.document_id, "checking", "Checking what was read.")
         allfields = [f for _, fs in extracted for f in fs]
         entity = entity_type_from(allfields)
 
@@ -475,7 +480,8 @@ class PipelineWorker:
             )
             blocked = outcome.status == "privacy_blocked"
         if (
-            outcome.status in ("model_unavailable", "invalid_output")
+            may_retry
+            and outcome.status in ("model_unavailable", "invalid_output")
             and outcome.error_code in TRANSIENT_MODEL_ERRORS
         ):
             self._save_case(app_id, checks, outcome, None, blocked)
