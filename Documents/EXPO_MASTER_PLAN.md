@@ -1,5 +1,5 @@
 # KYCBOT — Expo master development plan
-Version 0.1 | Working specification | 22 December 2026
+Version 0.2 | Working specification | 22 December 2026
 
 This document consolidates agreed project goals and proposed expo improvements. It is not evidence that a feature has shipped. The project owner approves design choices, new scope, infrastructure spending, destructive operations and production promotion. The expo date, professor feedback and teammate design proposals still need confirmation.
 
@@ -9,7 +9,7 @@ KYCBOT is an academic small-business onboarding and document-review prototype fo
 ## Non-negotiables
 - Keep the rehearsed presentation environment isolated and unchanged. Develop on the designated functional fix branch/worktree; do not run commands against the presentation build or database.
 - Preserve existing data, versions, APIs and audit history. Use synthetic fixtures only; never commit secrets, uploaded files, account data, database dumps or sensitive security incident details.
-- Use one accountable functional developer. UI contributors work on independent branches following docs/ui-dev-setup.md; review API contracts before changes.
+- Use one accountable functional developer for backend, AI, security, workflow corrections, cloud deployment and release integration. Teammates own UI/UX design AND implementation, including 3D/animation effects, using their own Claude sessions. They work on independent branches following docs/ui-dev-setup.md; review API contracts before changes. The main functional session must not independently redesign their screens.
 - Do not silently replace working services, introduce paid services, run destructive migrations or merge/promote without owner approval.
 - Every metric, agent trace and mode indicator must come from actual execution or be labeled synthetic/sample. No claim of official KYC verification without an authorized source.
 
@@ -37,14 +37,14 @@ MCP: verify actual fastmcp.Client tool integration, Gate 1 schema/identity/role/
 - Profile/security: Google sign-in on public release as approved; local synthetic credentials are not public production credentials. Validate session refresh/logout, manager-approved officer invite, manager role restriction and configured 2FA. Argon2/JWT/OTP/TOTP components must be accurately described where used; do not create an unintended password bypass.
 
 ## Expo UX and design (review before implementation)
-Create a shared design system covering color, typography, spacing, status semantics, focus states, component variants and accessible contrast. Review teammates' proposals before integrating. Separate visual redesign from API changes, reuse common primitives, support long filenames and findings, avoid excessive filler. Use responsive layouts, document viewer navigation, evidence drawer, actual progress/agent cards, safety trace visualization, accessible touch targets, loading/empty/error states and reduced motion. Explain risk/uncertainty without misleading green approvals.
+The UI/UX teammates own the design system and frontend implementation, including visual effects. Create a shared design system covering color, typography, spacing, status semantics, focus states, component variants and accessible contrast. Review teammates' proposals before integrating. Separate visual redesign from API changes, reuse common primitives, support long filenames and findings, avoid excessive filler. Use responsive layouts, document viewer navigation, evidence drawer, actual progress/agent cards, safety trace visualization, accessible touch targets, loading/empty/error states and reduced motion. Explain risk/uncertainty without misleading green approvals.
 Deliver an interactive HTML blueprint at Documents/design/wireframes/kycbot-blueprint.html and a whole-workflow infographic at Documents/design/exports/kycbot-architecture-flow.png. Show inputs, handoffs, each specialist's output, non-AI checks, decision/feedback loop, privacy and manager oversight. Inspect exports for private data; no fake statistics. Update README, Documents/README.md, Documents/01-products.md through 06-decisions.md, design system and concise ADRs for architecture decisions. Verify existing files rather than overwriting without review.
 
 ## Delivery phases and gates
 A. Baseline: record branch/commit, changes, full pytest outcomes incl. skips/xfail, lint/format, browser suite, Vite build, current deployment and blockers. Reproduce failures individually; rerun full regression after fixes. No new architecture before baseline report.
 B. Functional/security: isolate development environments; pass privacy, identity/role, storage, versioning, evidence and accurate status gates in EXPO_ACCEPTANCE_TESTS.md. Resolve root causes, not just presentation symptoms.
 C. Intelligence/cloud: verify four actual specialist paths (or clearly report deterministic/sample paths), MCP, RAG, durable worker, quotas, bounded timeouts. Run synthetic end-to-end tests and evaluation; record modes. Review migrations in staging, back up and document rollback.
-D. UX/design: owner approves scope/design system, then integrate reviewed teammate changes in sequence; test browser/mobile/accessibility, do not sacrifice backend guarantees.
+D. UX/design: teammates can work in parallel in isolated UI branches. Owner reviews scope/design system, teammates implement and submit pull requests into team/ui-baseline. After functional baseline verification, coordinate integration of the approved UI revision into the functional release candidate, review resulting diffs/API contracts, then test browser/mobile/accessibility and full real workflows. No direct production deployment or weakening backend guarantees.
 E. Release: separate preview with actual frontend/API/DB/private storage/worker; public HTTPS usable without platform-account barriers, application auth still enforced. Verify Google OAuth and concurrency. No production promotion before owner approves acceptance report. If needed, offer explicitly labeled, isolated synthetic-only visitor mode with server-side approved fixture restrictions; never claim it is the full live product.
 F. Expo: QR code to verified public URL, self-contained workflow demo, synthetic examples, before/after evidence and real measured performance, limitations, backup local demo, runbook and rollback.
 
