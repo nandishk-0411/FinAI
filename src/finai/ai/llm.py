@@ -135,7 +135,7 @@ class OpenAiCompatTransport:
             raise LlmError("http_error") from None
 
 
-GEMINI_MODEL = "gemini-3.8-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"  # free tier; answered reliably where flash was busy
 
 
 @dataclass

@@ -352,12 +352,12 @@ class PipelineWorker:
                     True,
                 )
             self._store_extraction(job, read, fields)
-        if read.status in TERMINAL_BAD:
-            code, why = TERMINAL_BAD[read.status]
-            self._doc_stage(job, "read_failed", why)
-            return self._fail(job, code, why, False)
+        bad = TERMINAL_BAD.get(read.status)
+        if bad:
+            self._doc_stage(job, "read_failed", bad[1])
 
-        # case-level stages run once every current document has an extraction
+        # case-level stages run once every current document has an extraction. An unreadable file
+        # counts: if it is the last one read, the rest of the case must still be checked.
         if not self.q.heartbeat(job["id"], wid):
             return "lease_lost"
         with svc.db.tx(f"ai-case:{app_id}"):
@@ -375,10 +375,12 @@ class PipelineWorker:
                 if result:
                     return result
         for other, other_fields in extracted if ready else []:  # case finished: settle every file
-            if other.document_id != doc_id:
+            if other.document_id != doc_id and other.status not in TERMINAL_BAD:
                 self._finish_doc(
                     {**job, "document_id": other.document_id}, other, None, other_fields
                 )
+        if bad:
+            return self._fail(job, bad[0], bad[1], False)
         self._finish_doc(job, read, d, dict((r.document_id, f) for r, f in extracted).get(doc_id))
         self.q.succeed(job["id"], wid)
         return "succeeded"

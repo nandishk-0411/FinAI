@@ -35,7 +35,7 @@ def test_request_shape_keeps_the_key_in_a_header_and_reads_only_answer_parts():
     assert mocked(handle).complete("system", "user") == '{"ok": true}'
     r = seen[0]
     assert r.url.host == "generativelanguage.googleapis.com"
-    assert r.url.path.endswith("/gemini-3.8-flash:generateContent")
+    assert r.url.path.endswith("/gemini-3.5-flash-lite:generateContent")
     assert r.headers["x-goog-api-key"] == "test-key" and "key" not in str(r.url)
     body = json.loads(r.content)
     assert body["generationConfig"]["responseMimeType"] == "application/json"
