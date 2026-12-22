@@ -560,6 +560,36 @@ class ApplicationService:
         out["overrides_applied"] = len(overrides)
         return out
 
+    def _case_requirements(self, app_id: str) -> tuple[dict, list[dict]]:
+        """What the stored pipeline records say the owner still has to do, naming each file."""
+        from finai.ai import case_facts, report
+
+        facts = case_facts.load(self, self.ai_queue, app_id)
+        names = {e["doc"]["id"]: e["doc"]["original_filename"] for e in facts["entries"]}
+        out = []
+        for r in report.requirements(facts):
+            name = names.get(r["document_id"])
+            out.append(
+                {
+                    "ref": r["document_id"] or r.get("document_type") or r["kind"],
+                    "file": name,
+                    "text": f"{name}: {r['message']}" if name else r["message"],
+                }
+            )
+        return facts, out
+
+    def _supported_items(self, app_id: str) -> list[dict]:
+        """The only things the Case Partner may ask about: requirements and failed checks."""
+        facts, reqs = self._case_requirements(app_id)
+        items = [{"ref": r["ref"], "text": r["text"], "required": True} for r in reqs]
+        checks = json.loads((facts["ai"] or {}).get("checks_json") or "[]")
+        items += [
+            {"ref": c["id"], "text": c["detail"], "required": False}
+            for c in checks
+            if c["status"] in ("discrepancy_found", "unable_to_read")
+        ]
+        return items
+
     def _agents(self, app_id: str, caller: str) -> None:
         """Agents 2 and 3. Their inputs come through the MCP gateway; the run is traced there."""
         ctx = self.gateway.call(
@@ -571,7 +601,8 @@ class ApplicationService:
             caller,
         )
         inv = inv_mod.investigate(ctx["facts"], self.decider)
-        cp = partner(ctx["facts"], inv, mem["chunks"], self.decider)
+        supported = self._supported_items(app_id) if self.cfg.ai_pipeline else None
+        cp = partner(ctx["facts"], inv, mem["chunks"], self.decider, supported)
         self._save_run(app_id, investigator=inv, case_partner=cp)
 
     def analyze(self, actor: User, app_id: str) -> dict:
@@ -581,6 +612,8 @@ class ApplicationService:
             raise AppError(400, "Upload at least one document first.")
         if app["status"] == "decided":
             raise AppError(409, "This application has been decided.")
+        if self.cfg.ai_pipeline:
+            return self._analyze(actor, app, docs)
         self._stage(app_id, None, "queued", "Checks requested.")
         for d in docs:
             self._stage(app_id, d["id"], "queued", "Waiting to be read.")
@@ -622,14 +655,16 @@ class ApplicationService:
 
     def _analyze(self, actor: User, app: dict, docs: list[dict]) -> dict:
         app_id = app["id"]
+        # With the pipeline on, only the background worker writes document and case stages.
+        stage = (lambda *_: None) if self.cfg.ai_pipeline else self._stage
         files = {}
         for d in docs:
-            self._stage(app_id, d["id"], "reading", "Reading this file.")
+            stage(app_id, d["id"], "reading", "Reading this file.")
             row = self.doc_row(d["id"])
             try:
                 files[f"{d['original_filename']}"] = self.file_bytes(row)
             except StorageError:
-                self._stage(app_id, d["id"], "read_failed", "The stored file could not be opened.")
+                stage(app_id, d["id"], "read_failed", "The stored file could not be opened.")
                 raise AppError(
                     503, "A stored document could not be opened. Please retry."
                 ) from None
@@ -637,10 +672,10 @@ class ApplicationService:
             reader = read_files(files, presidio=self.cfg.presidio, ocr=self.ocr).model_dump()
         except (ShieldError, ReaderError):
             for d in docs:
-                self._stage(app_id, d["id"], "read_failed", "This file was withheld for privacy.")
+                stage(app_id, d["id"], "read_failed", "This file was withheld for privacy.")
             raise AppError(422, "A document was withheld by the privacy shield.") from None
         for d in docs:
-            self._stage(app_id, d["id"], "checking", "Checking what was read.")
+            stage(app_id, d["id"], "checking", "Checking what was read.")
         old = self.run_row(app_id) or {}
         overrides = old.get("overrides", [])
         smart = self._smart(reader, app, overrides)
@@ -665,8 +700,9 @@ class ApplicationService:
             )
         except ShieldError:
             pass  # a summary that cannot be masked is simply not remembered
-        self._finish_stages(app_id, reader)
-        self._touch(app_id, "in_review")
+        if not self.cfg.ai_pipeline:
+            self._finish_stages(app_id, reader)
+            self._touch(app_id, "in_review")
         self.audit.append(
             actor.id,
             actor.role,
@@ -1073,7 +1109,20 @@ class ApplicationService:
             )["chunks"]
         else:  # the owner context carries only the checklist
             full["case_partner"] = {"owner_checklist": ctx.get("checklist", [])}
+        reqs = []
+        if audience == "owner" and self.cfg.ai_pipeline:
+            facts, reqs = self._case_requirements(app_id)
+            full["status_text"] = facts["stage"].message
+            full["case_partner"] = {"owner_checklist": [r["text"] for r in reqs]}
         out = reply(audience, text, full, self.decider)
+        missing = [r for r in reqs if (r["file"] or r["text"]) not in out["text"]]
+        if missing:  # never let an answer leave out, or deny, something the owner must do
+            needed = "Still needed from you: " + " ".join(r["text"] for r in reqs)
+            if out["decider"].startswith("unavailable"):
+                out["text"] = f"{out['text']} From your file: {needed}"
+            else:
+                out["text"] = f"{full['status_text']} {needed}"
+                out["decider"] = "rules only, not AI-written (the model omitted a requirement)"
         if audience == "officer":
             r2 = reply
             owner_ctx = {**full, "memory": []}

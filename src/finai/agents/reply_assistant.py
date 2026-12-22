@@ -43,7 +43,8 @@ def reply(audience: str, question: str, ctx: dict, decider: DecisionClient) -> d
         "issues": issues if audience == "officer" else [],  # the owner side never sees internals
         "memory": ctx.get("memory", []) if audience == "officer" else [],
         "refs": [c["id"] for c in (ctx.get("smart") or {}).get("checks", [])],
-        "status_text": STATUS_TEXT.get(ctx.get("status", ""), "with the branch team"),
+        "status_text": ctx.get("status_text")
+        or STATUS_TEXT.get(ctx.get("status", ""), "with the branch team"),
     }
     try:
         raw = decider.complete("reply", facts)

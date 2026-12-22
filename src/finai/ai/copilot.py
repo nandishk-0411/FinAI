@@ -67,7 +67,7 @@ SYSTEM = (
     + ". Each turn reply with ONE JSON object: either "
     '{"action":"tool","tool":"<name>","args":{...}} or '
     '{"action":"final","answer":"<plain text>","citations":["<evidence_id>",...],'
-    '"insufficient_evidence":false}. Cite only evidence_id values that appeared in tool results. '
+    '"insufficient_evidence":false}. Cite only evidence_id values that appeared in tool results. A citation is a line id ending in :l<number>, never a document id. '
     "If the tools do not give enough evidence, say so and set insufficient_evidence true."
 )
 
@@ -113,6 +113,26 @@ class CopilotTools:
 
     def _entry(self, document_id: str | None):
         return next((x for x in self.facts["entries"] if x["doc"]["id"] == document_id), None)
+
+    def resolve(self, cites: list[str]) -> list[str]:
+        """A cited document of this case stands for its lines: those a check points at, else its
+        first three. Every other unknown id stays as written, and is then rejected."""
+        flagged = {
+            e
+            for c in cf.loads((self.facts["ai"] or {}).get("checks_json")) or []
+            if c["status"] in ("discrepancy_found", "unable_to_read")
+            for e in c["evidence_ids"]
+        }
+        out: list[str] = []
+        for c in cites:
+            lines = [i for i in self.index if i.split(":")[0] == c]
+            out += ([i for i in lines if i in flagged] or lines[:3]) if lines else [c]
+        return list(dict.fromkeys(out))
+
+    def name_documents(self, answer: str) -> str:
+        for e in self.facts["entries"]:
+            answer = answer.replace(e["doc"]["id"], e["doc"]["original_filename"])
+        return answer
 
     # -- tools --------------------------------------------------------------------------
     def search_case_evidence(self, query: str = "", k: int = 5) -> dict:
@@ -583,6 +603,7 @@ def ask(
     if transport is not None:
         try:
             answer, cites, insufficient = _model_loop(transport, message, past, tools)
+            answer, cites = tools.name_documents(answer), tools.resolve(cites)
             if any(c not in tools.index for c in cites):
                 # one invented citation makes the whole answer untrustworthy, not just that line
                 tools.flags.add("fabricated_citation_dropped")
@@ -605,6 +626,7 @@ def ask(
             )
             tools.flags.add("model_unavailable")
     if transport is None:
+        prov, model = "", ""  # no model wrote what is shown
         tools.used.clear()
         answer, cites = _deterministic(message, tools)
         insufficient = not answer

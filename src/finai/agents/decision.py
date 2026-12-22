@@ -154,6 +154,12 @@ class ClaudeDecisionClient:
         "application is approved, cleared, accepted or rejected: a bank officer decides. Reply "
         "with a single JSON object and nothing else. "
     )
+    GROUNDED_SYSTEM = _RULES + (
+        "Task: you help a bank officer prepare a call. `supported` is the complete list of open "
+        "items in this case. Write 1 to 5 specific questions, each about one item, and give that "
+        "item's `ref`. Never ask for a document or fact that no item mentions. Shape: "
+        '{"officer_questions": [{"ref": string, "question": string}]}'
+    )
     INVESTIGATE_SYSTEM = _RULES + (
         "Task: for each issue in `issues`, write ONE short sentence on why it is worrying and TWO "
         "short everyday (innocent) explanations, plus the one document that would settle it. Each "
@@ -268,7 +274,7 @@ class ClaudeDecisionClient:
     def _investigate(self, facts: dict) -> dict:
         base = self.sample.complete("investigate", facts)  # rule-based skeleton: authoritative
         if not base["issues"]:
-            return base  # nothing to explain, nothing to send
+            return {**base, "no_model_call": True}  # nothing to explain, nothing to send
         issue_refs = {c for i in base["issues"] for c in i["citations"]}
         injected = {
             f["source_file"] + ":" + str(f["line"])
@@ -319,8 +325,30 @@ class ClaudeDecisionClient:
             "issues": [merged.get(i, by_id[i]) for i in ids],
         }
 
+    def _grounded_partner(self, base: dict, supported: list[dict]) -> dict:
+        """Questions only about listed case items; the model never writes a requirement."""
+        if not supported:
+            return {**base, "owner_checklist": [], "no_model_call": True}
+        refs = {s["ref"] for s in supported}
+        out = self._ask(
+            self.GROUNDED_SYSTEM,
+            _safe({"supported": [{"ref": s["ref"], "text": s["text"]} for s in supported]}),
+            900,
+        )
+        rows = out.get("officer_questions")
+        if not isinstance(rows, list):
+            raise DecisionError("claude returned an unexpected shape")
+        qs = [
+            _text(r.get("question")) for r in rows if isinstance(r, dict) and r.get("ref") in refs
+        ]
+        if not qs:
+            raise DecisionError("claude asked nothing that the case supports")
+        return {**base, "officer_questions": qs[:5], "owner_checklist": []}
+
     def _partner(self, facts: dict) -> dict:
         base = self.sample.complete("partner", facts)
+        if "supported" in facts:
+            return self._grounded_partner(base, facts["supported"])
         payload = _safe(
             {
                 "issues": [
@@ -341,7 +369,8 @@ class ClaudeDecisionClient:
         return {
             **base,
             "officer_questions": [_text(q) for q in qs],
-            "owner_checklist": list(dict.fromkeys(_text(i) for i in items)),
+            # what the owner is asked to bring comes from the rules, never from the model
+            "owner_checklist": base["owner_checklist"],
         }
 
 
