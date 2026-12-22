@@ -20,7 +20,7 @@ from finai import uploads
 from finai.ai import case_facts as cf
 from finai.ai import case_views as views
 from finai.ai import copilot as cp
-from finai.ai import hooks, masked_view, report
+from finai.ai import decision_gate, hooks, masked_view, report
 from finai.ai.case_status import officer_display_name
 from finai.ai.llm import transport_from_env
 from finai.ai.views_schema import ensure_schema
@@ -238,7 +238,10 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
     @app.get("/api/officer/cases/{app_id}/workspace")
     def officer_workspace(app_id: str, u=officer_only):
         assigned(u, app_id)
-        return safe(views.workspace(cf.load(svc, queue, app_id), svc, app_id))
+        return safe(
+            views.workspace(cf.load(svc, queue, app_id), svc, app_id)
+            | {"approval": decision_gate.review(svc, queue, app_id).dump()}
+        )
 
     @app.get("/api/officer/cases/{app_id}/documents/{doc_id}/masked")
     def masked_doc(app_id: str, doc_id: str, u=officer_only):

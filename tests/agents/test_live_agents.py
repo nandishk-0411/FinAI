@@ -20,6 +20,8 @@ from finai.agents.investigator import investigate
 from finai.config import Settings
 from finai.smart_checker import run_smart_checks
 
+pytestmark = pytest.mark.usefixtures("external_ai_allowed")
+
 APP = Path(__file__).parents[2] / "data" / "synthetic_apps" / "packet_07_messy_invoice"
 
 

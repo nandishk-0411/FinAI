@@ -176,6 +176,7 @@ export type AiBrief = {
 export type Workspace = {
   application: { id: string; business_name: string; journey_type: string; status: string; submitted_at: string; updated_at: string; assigned_officer: string | null };
   stage: StageInfo; flags: { exceptions: number; needs_replacement: number; failed_jobs: number };
+  approval: { evidence_version: string; can_approve: boolean; needs_justification: boolean; blockers: { code: string; severity: "hard" | "exception"; text: string }[] };
   documents: CaseDoc[]; ai_brief: AiBrief | null; ai_status: { status: string; mode: string; provider: string; model: string } | null;
   checks: CaseCheck[]; exceptions: CaseCheck[]; missing_document_types: string[]; evidence_references: EvidenceRef[];
   replacement_requests: { document_id?: string; message?: string; created_at?: string }[];
@@ -281,7 +282,7 @@ export const api = {
   },
   draftEdit: (s: T, id: string, mid: string, body: string) => req<Msg>(`/api/applications/${id}/chat/${mid}`, s, send("PUT", { body })),
   draftSend: (s: T, id: string, mid: string) => req<Msg>(`/api/applications/${id}/chat/${mid}/send`, s, { method: "POST" }),
-  decide: (s: T, id: string, decision: "APPROVE" | "REQUEST_RESCAN" | "ESCALATE_HARD_FAIL", reason: string) => req<{ recorded: string }>(`/api/officer/applications/${id}/decision`, s, json({ decision, reason })),
+  decide: (s: T, id: string, decision: "APPROVE" | "REQUEST_RESCAN" | "ESCALATE_HARD_FAIL", reason: string, review?: { evidence_version: string; acknowledged: string[] }) => req<{ recorded: string }>(`/api/officer/applications/${id}/decision`, s, json({ decision, reason, ...review })),
   agentic: (s: T, id: string, signal?: AbortSignal) => req<CaseAgentic>(`/api/applications/${id}/agentic`, s, sig(signal)),
 
   // owner

@@ -14,6 +14,7 @@ import re
 
 import httpx
 
+from finai import egress
 from finai.agents.decision import DecisionError
 
 _LOCAL = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)")
@@ -58,7 +59,7 @@ class OllamaDecisionClient:
             raise DecisionError("Ollama must be on localhost unless FINAI_OLLAMA_ALLOW_REMOTE=1.")
         self.url, self.model = url.rstrip("/"), model
         self.external = not _LOCAL.match(url)
-        self.http = client or httpx.Client(timeout=timeout)
+        self.http = client or egress.client(url, timeout)
 
     @classmethod
     def from_env(cls, env=os.environ) -> OllamaDecisionClient:
@@ -70,8 +71,10 @@ class OllamaDecisionClient:
 
     def reachable(self) -> bool:
         try:
-            return self.http.get(self.url + "/api/tags", timeout=5).status_code == 200
-        except httpx.HTTPError:
+            return (
+                egress.send(self.http, "GET", self.url + "/api/tags", timeout=5).status_code == 200
+            )
+        except (httpx.HTTPError, egress.ExternalBlocked):
             return False
 
     def complete(self, task: str, facts: dict) -> dict:
@@ -79,7 +82,9 @@ class OllamaDecisionClient:
         if system is None:
             raise DecisionError(f"ollama does not handle task {task!r}")
         try:
-            r = self.http.post(
+            r = egress.send(
+                self.http,
+                "POST",
                 self.url + "/api/chat",
                 json={
                     "model": self.model,
@@ -94,7 +99,7 @@ class OllamaDecisionClient:
             )
             r.raise_for_status()
             raw = r.json()["message"]["content"]
-        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, egress.ExternalBlocked):
             raise DecisionError("ollama decision service failed") from None
         m = re.search(r"\{.*\}", raw or "", re.S)
         if not m:

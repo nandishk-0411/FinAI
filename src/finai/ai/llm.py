@@ -15,11 +15,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from dataclasses import dataclass
 from typing import Protocol, TypeVar
 
 import httpx
 from pydantic import BaseModel, ValidationError
+
+from finai import egress
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -40,7 +43,7 @@ class Transport(Protocol):
 
 
 def _is_local(url: str) -> bool:
-    return bool(re.match(r"https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", url))
+    return egress.is_local(url)
 
 
 @dataclass
@@ -56,9 +59,11 @@ class AnthropicTransport:
     def complete(self, system: str, user: str, max_tokens: int = 1500) -> str:
         if not self.key:
             raise LlmError("not_configured")
-        http = self.client or httpx.Client(timeout=40)
+        http = self.client or egress.client(self.URL, 40)
         try:
-            r = http.post(
+            r = egress.send(
+                http,
+                "POST",
                 self.URL,
                 headers={
                     "x-api-key": self.key,
@@ -76,6 +81,8 @@ class AnthropicTransport:
             return "".join(
                 b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text"
             )
+        except egress.ExternalBlocked:
+            raise LlmError("external_processing_disabled") from None
         except httpx.TimeoutException:
             raise LlmError("timeout") from None
         except (httpx.HTTPError, ValueError, AttributeError):
@@ -99,10 +106,12 @@ class OpenAiCompatTransport:
         return "local" if _is_local(self.base_url) else "live"
 
     def complete(self, system: str, user: str, max_tokens: int = 1500) -> str:
-        http = self.client or httpx.Client(timeout=120)  # local models are slow on CPU
+        http = self.client or egress.client(self.base_url, 120)  # local models are slow on CPU
         headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
         try:
-            r = http.post(
+            r = egress.send(
+                http,
+                "POST",
                 self.base_url.rstrip("/") + "/chat/completions",
                 headers=headers,
                 json={
@@ -118,10 +127,67 @@ class OpenAiCompatTransport:
             )
             r.raise_for_status()
             return r.json()["choices"][0]["message"]["content"] or ""
+        except egress.ExternalBlocked:
+            raise LlmError("external_processing_disabled") from None
         except httpx.TimeoutException:
             raise LlmError("timeout") from None
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
             raise LlmError("http_error") from None
+
+
+GEMINI_MODEL = "gemini-3.8-flash"
+
+
+@dataclass
+class GeminiTransport:
+    """Google Gemini `generateContent`. A hosted model: blocked unless external AI is allowed."""
+
+    key: str
+    model: str = GEMINI_MODEL
+    client: httpx.Client | None = None
+    name: str = "gemini"
+    mode: str = "live"
+    external: bool = True
+    backoff: float = 2.0  # one retry on a rate limit or server error; free tiers are small
+    BASE = "https://generativelanguage.googleapis.com/v1beta/models/"
+
+    def complete(self, system: str, user: str, max_tokens: int = 1500) -> str:
+        if not self.key:
+            raise LlmError("not_configured")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.\-]*", self.model):
+            raise LlmError("not_configured")  # the model id becomes part of the URL
+        url = f"{self.BASE}{self.model}:generateContent"
+        http = self.client or egress.client(url, 60)
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": {
+                "temperature": 0,
+                "responseMimeType": "application/json",
+                # thinking tokens count against the output budget, so leave room and think little
+                "maxOutputTokens": max(max_tokens, 4096),
+                "thinkingConfig": {"thinkingLevel": "low"},
+            },
+        }
+        try:
+            for attempt in (0, 1):
+                r = egress.send(http, "POST", url, headers={"x-goog-api-key": self.key}, json=body)
+                if (r.status_code == 429 or r.status_code >= 500) and attempt == 0:
+                    time.sleep(self.backoff)
+                    continue
+                break
+            if r.status_code == 429:
+                raise LlmError("rate_limited")
+            r.raise_for_status()
+            parts = r.json()["candidates"][0]["content"]["parts"]
+            text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+        except egress.ExternalBlocked:
+            raise LlmError("external_processing_disabled") from None
+        except httpx.TimeoutException:
+            raise LlmError("timeout") from None
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+            raise LlmError("http_error") from None
+        return text
 
 
 def transport_from_env(env=os.environ) -> Transport | None:
@@ -131,6 +197,11 @@ def transport_from_env(env=os.environ) -> Transport | None:
         return AnthropicTransport(
             env["ANTHROPIC_API_KEY"], env.get("FINAI_CLAUDE_MODEL", "claude-sonnet-5-5")
         )
+    if p == "gemini":
+        key = env.get("FINAI_LLM_KEY") or env.get("GEMINI_API_KEY") or ""
+        if key:
+            return GeminiTransport(key, env.get("FINAI_LLM_MODEL") or GEMINI_MODEL)
+        return None
     if p in ("openai_compat", "ollama"):
         url = env.get("FINAI_LLM_BASE_URL") or (
             "http://localhost:11434/v1" if p == "ollama" else ""

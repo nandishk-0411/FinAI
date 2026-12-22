@@ -231,9 +231,15 @@ function Decision({ d, s, id, offline, reload }: { d: Workspace; s: Session; id:
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(""); const [ok, setOk] = useState("");
+  const [ack, setAck] = useState<string[]>([]);
+  const hard = d.approval.blockers.filter((b) => b.severity === "hard");
+  const open_ = d.approval.blockers.filter((b) => b.severity === "exception");
+  // ticks only count for findings that are still there
+  const acknowledged = ack.filter((c) => open_.some((b) => b.code === c));
+  const blocked = choice === "APPROVE" && (hard.length > 0 || acknowledged.length < open_.length || (open_.length > 0 && reason.trim().length < 20));
   async function record() {
     setBusy(true); setErr("");
-    try { await api.decide(s, id, choice, reason.trim()); setOk("Decision recorded and written to the permanent history."); setConfirm(false); setReason(""); reload(); }
+    try { await api.decide(s, id, choice, reason.trim(), { evidence_version: d.approval.evidence_version, acknowledged }); setAck([]); setOk("Decision recorded and written to the permanent history."); setConfirm(false); setReason(""); reload(); }
     catch (x) { setErr(errText(x)); setConfirm(false); } finally { setBusy(false); }
   }
   const dec = d.decision;
@@ -252,8 +258,13 @@ function Decision({ d, s, id, offline, reload }: { d: Workspace; s: Session; id:
         <label htmlFor="reason">Your reason</label>
         <textarea id="reason" className="field" rows={3} value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} placeholder="Explain your reasoning in at least 10 characters. It is stored with the decision." />
         <div className="err" role="alert">{err}</div>{ok && <div className="okmsg" role="status"><CheckCircle2 size={14} aria-hidden="true" /> {ok}</div>}
-        {d.flags.exceptions > 0 && choice === "APPROVE" && <Callout tone="warn" title="Open exceptions"><AlertTriangle size={14} aria-hidden="true" /> This case still has {d.flags.exceptions} exception{d.flags.exceptions > 1 ? "s" : ""}. Review them before approving.</Callout>}
-        <button className="btn primary" disabled={offline || busy || !open || reason.trim().length < 10} onClick={() => setConfirm(true)}>Record decision</button>
+        {choice === "APPROVE" && open && hard.length > 0 && <Callout tone="warn" title="This case cannot be approved yet"><ul className="plain-list">{hard.map((b) => <li key={b.code}><AlertTriangle size={14} aria-hidden="true" /> {b.text}</li>)}</ul></Callout>}
+        {choice === "APPROVE" && open && hard.length === 0 && open_.length > 0 && (
+          <fieldset className="choices">
+            <legend>Approving over open findings: tick each one you have reviewed and justify it (20+ characters)</legend>
+            {open_.map((b) => <label key={b.code} className="choice"><input type="checkbox" checked={acknowledged.includes(b.code)} onChange={(e) => setAck(e.target.checked ? [...acknowledged, b.code] : acknowledged.filter((x) => x !== b.code))} /><span>{b.text}</span></label>)}
+          </fieldset>)}
+        <button className="btn primary" disabled={offline || busy || !open || blocked || reason.trim().length < 10} onClick={() => setConfirm(true)}>Record decision</button>
       </Card>
       {confirm && (
         <Dialog title="Confirm your decision" onClose={() => setConfirm(false)}>

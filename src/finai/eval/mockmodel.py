@@ -107,4 +107,6 @@ def scripted_model(mode: str = "good") -> httpx.Client:
             },
         )
 
-    return httpx.Client(transport=httpx.MockTransport(handler))
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    client.offline_mock = True  # type: ignore[attr-defined]  # see finai.egress.send
+    return client

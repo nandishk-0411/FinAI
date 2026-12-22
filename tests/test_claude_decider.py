@@ -12,6 +12,8 @@ from finai.agents.decision import (
 from finai.agents.reply_assistant import OWNER_FALLBACK, reply
 from finai.config import Settings
 
+pytestmark = pytest.mark.usefixtures("external_ai_allowed")
+
 CTX = {
     "status": "in_review",
     "investigator": {"issues": []},

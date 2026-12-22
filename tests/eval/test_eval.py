@@ -13,6 +13,8 @@ from finai.eval.metrics import Cost, Prf, outcome_language, pii_leaks
 from finai.eval.mockmodel import MODES
 from finai.eval.reasoning import run_reasoning
 
+pytestmark = pytest.mark.usefixtures("external_ai_allowed")
+
 
 def test_prf_math():
     p = Prf(tp=8, fp=2, fn=4)

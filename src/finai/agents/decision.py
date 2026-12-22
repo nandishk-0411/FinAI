@@ -17,6 +17,7 @@ from typing import Annotated, Literal, Protocol
 import httpx
 from pydantic import BaseModel, Field
 
+from finai import egress
 from finai.agent1.shield import leaks, mask
 
 
@@ -67,11 +68,14 @@ class HttpDecisionClient:
     def __init__(self, url: str, key: str = "", client: httpx.Client | None = None):
         if not url:
             raise DecisionError("Decision backend URL is not configured.")
-        self.url, self.key, self.http = url, key, client or httpx.Client(timeout=30)
+        self.url, self.key, self.http = url, key, client or egress.client(url, 30)
+        self.external = not egress.is_local(url)
 
     def _request(self, task: str, facts: dict) -> httpx.Response:
         headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
-        return self.http.post(
+        return egress.send(
+            self.http,
+            "POST",
             self.url,
             json={"task": task, "facts": facts, "schema_hint": "typed-json"},
             headers=headers,
@@ -82,7 +86,7 @@ class HttpDecisionClient:
             r = self._request(task, facts)
             r.raise_for_status()
             body = r.json()
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError, egress.ExternalBlocked):
             raise DecisionError(f"{self.name} decision service failed") from None
         if not isinstance(body, dict):
             raise DecisionError(f"{self.name} returned a non-object")
@@ -179,7 +183,7 @@ class ClaudeDecisionClient:
     ):
         if not key:
             raise DecisionError("ANTHROPIC_API_KEY is not configured.")
-        self.key, self.model, self.http = key, model, client or httpx.Client(timeout=25)
+        self.key, self.model, self.http = key, model, client or egress.client(self.URL, 25)
         self.retries, self.backoff = retries, backoff
         if live_tasks is not None:
             self.live_tasks = frozenset(live_tasks) & self.ALL_TASKS
@@ -203,7 +207,7 @@ class ClaudeDecisionClient:
         last: Exception | None = None
         for attempt in range(self.retries + 1):
             try:
-                r = self.http.post(self.URL, headers=headers, json=body)
+                r = egress.send(self.http, "POST", self.URL, headers=headers, json=body)
                 if r.status_code == 429 or r.status_code >= 500:
                     raise httpx.HTTPStatusError("retryable", request=r.request, response=r)
                 r.raise_for_status()
@@ -220,6 +224,8 @@ class ClaudeDecisionClient:
                     time.sleep(self.backoff * (2**attempt))
                     continue
                 raise DecisionError("claude decision service failed") from None
+            except egress.ExternalBlocked:
+                raise DecisionError("external AI processing is not allowed") from None
             except (ValueError, AttributeError):
                 raise DecisionError("claude decision service failed") from None
         else:  # pragma: no cover - the loop always breaks or raises
@@ -618,14 +624,51 @@ class SampleDecisionClient:
         }
 
 
+class TransportDecisionClient(ClaudeDecisionClient):
+    """The one configured model provider (FINAI_LLM_PROVIDER) answering the decision tasks too.
+
+    Reuses the typed prompts and output validation of the Claude client for reply, investigate and
+    partner, and the orchestration prompts for the Supervisor, assignment and message wording."""
+
+    def __init__(self, transport):
+        self.transport = transport
+        self.name, self.model = transport.name, transport.model
+        self.external = transport.external
+        self.live_tasks = self.ALL_TASKS
+        self.sample = SampleDecisionClient()
+        self.usage = {"calls": 0, "input_tokens": 0, "output_tokens": 0}
+
+    def _ask(self, system: str, payload: dict, max_tokens: int) -> dict:
+        from finai.ai.llm import LlmError, extract_json
+
+        try:
+            out = extract_json(
+                self.transport.complete(system, json.dumps(payload, ensure_ascii=False), max_tokens)
+            )
+        except LlmError as e:
+            raise DecisionError(f"{self.name} failed: {e.code}") from None
+        self.usage["calls"] += 1
+        return out
+
+    def complete(self, task: str, facts: dict) -> dict:
+        if task in self.ALL_TASKS:
+            return super().complete(task, facts)
+        from finai.agents.ollama_client import SYSTEMS
+
+        if task not in SYSTEMS:
+            raise DecisionError(f"{self.name} does not handle task {task!r}")
+        return self._ask(SYSTEMS[task], facts, 700)
+
+
 def make_decider(cfg) -> DecisionClient:
     import os
 
-    b = (
-        cfg.decision_backend
-        or os.environ.get("FINAI_DECISION_PROVIDER", "")
-        or ("claude" if cfg.anthropic_key else "sample")
-    ).lower()
+    from finai.ai.llm import transport_from_env
+
+    explicit = cfg.decision_backend or os.environ.get("FINAI_DECISION_PROVIDER", "")
+    if not explicit and (transport := transport_from_env()) is not None:
+        return TransportDecisionClient(transport)  # one setting drives every agent
+    b = (explicit or ("claude" if cfg.anthropic_key else "sample")).lower()
     if b == "ollama":
         from finai.agents.ollama_client import OllamaDecisionClient
 

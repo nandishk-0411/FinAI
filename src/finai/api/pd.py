@@ -50,6 +50,8 @@ class OverrideIn(BaseModel):
 class DecisionIn(BaseModel):
     decision: Literal["APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL"]
     reason: str
+    evidence_version: str | None = None
+    acknowledged: list[str] = Field(default_factory=list, max_length=50)
 
 
 class InvokeIn(BaseModel):
@@ -202,35 +204,64 @@ def register(
         try:
             from finai.mcp_server import gate1
 
-            gate1(tools, "request_officer_decision", {"packet_id": app_id, **b.model_dump()})
+            gate1(
+                tools,
+                "request_officer_decision",
+                {"packet_id": app_id, "decision": b.decision, "reason": b.reason},
+            )
         except GateError as e:
             audit.append(u.id, u.role, "decision.blocked", app_id, {"why": str(e)})
             raise HTTPException(409 if "HARD_FAIL" in str(e) else 422, str(e)) from None
-        with svc.db.tx(f"decision:{app_id}"):  # seq allocation + status + audit commit together
-            svc.db.run(
-                "INSERT INTO decisions(packet_id,seq,decision,reason,officer,recorded_at) "
-                "SELECT ?, COALESCE(MAX(seq),0)+1, ?, ?, ?, ? FROM decisions WHERE packet_id=?",
-                (
+        # one critical section with uploads and replacements: the evidence checked is the evidence
+        # decided on
+        with svc.db.tx(f"decision:{app_id}"), svc.db.tx(f"docs:{app_id}"):
+            if svc.row(app_id)["status"] == "decided":
+                raise HTTPException(409, "This application has already been decided.")
+            exceptions: list[str] = []
+            why = None
+            if b.decision == "APPROVE":
+                from finai.ai import decision_gate
+
+                found = decision_gate.review(svc, svc.ai_queue, app_id)
+                why = decision_gate.refusal(found, b.evidence_version, b.acknowledged, b.reason)
+                exceptions = [x.code for x in found.exceptions]
+            if why is None:
+                svc.db.run(
+                    "INSERT INTO decisions(packet_id,seq,decision,reason,officer,recorded_at) "
+                    "SELECT ?, COALESCE(MAX(seq),0)+1, ?, ?, ?, ? FROM decisions WHERE packet_id=?",
+                    (
+                        app_id,
+                        b.decision,
+                        b.reason.strip(),
+                        u.full_name,
+                        datetime.now(UTC).isoformat(),
+                        app_id,
+                    ),
+                )
+                # A rescan request must leave the file open, or the owner cannot send what was asked.
+                rescan = b.decision == "REQUEST_RESCAN"
+                svc._touch(app_id, "draft" if rescan else "decided")
+                svc._stage(
                     app_id,
-                    b.decision,
-                    b.reason.strip(),
-                    u.full_name,
-                    datetime.now(UTC).isoformat(),
-                    app_id,
-                ),
-            )
-            # A rescan request must leave the file open, or the owner cannot send what was asked.
-            rescan = b.decision == "REQUEST_RESCAN"
-            svc._touch(app_id, "draft" if rescan else "decided")
-            svc._stage(
-                app_id,
-                None,
-                "rescan_requested" if rescan else "decided",
-                "A reviewer asked for clearer or additional documents."
-                if rescan
-                else "A reviewer recorded a decision.",
-            )
-            audit.append(u.id, u.role, "decision.recorded", app_id, {"decision": b.decision})
+                    None,
+                    "rescan_requested" if rescan else "decided",
+                    "A reviewer asked for clearer or additional documents."
+                    if rescan
+                    else "A reviewer recorded a decision.",
+                )
+                audit.append(u.id, u.role, "decision.recorded", app_id, {"decision": b.decision})
+                if exceptions:
+                    audit.append(
+                        u.id,
+                        u.role,
+                        "decision.exception",
+                        app_id,
+                        {"findings": exceptions, "justification": b.reason.strip()[:500]},
+                    )
+
+        if why is not None:  # audited outside the transaction, so the refusal is always kept
+            audit.append(u.id, u.role, "decision.blocked", app_id, {"why": why[:300]})
+            raise HTTPException(409, why)
         from finai.ai.report import refresh_after_change
 
         refresh_after_change(svc, app_id)  # persists the consolidated KYC report; never raises

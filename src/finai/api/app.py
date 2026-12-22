@@ -250,7 +250,10 @@ def create_app(
             return None
 
     # -- KYCBOT (applications, agents, chat, manager console) ---------------------------
+    from finai import egress
     from finai.agents.decision import make_decider
+
+    egress.bind_policy(lambda: cfg.ai_external)
     from finai.api import pd
     from finai.applications import ApplicationService
     from finai.audit import AuditLog

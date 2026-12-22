@@ -199,6 +199,7 @@ def test_validate_report_unit():
     assert validate_report(rep, {"E1"}, set())
 
 
+@pytest.mark.usefixtures("external_ai_allowed")
 def test_anthropic_transport_http_contract_and_errors():
     seen = {}
 
