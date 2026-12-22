@@ -1,15 +1,14 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import "@fontsource/inter/400.css";
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/600.css";
-import "@fontsource/plus-jakarta-sans/600.css";
-import "@fontsource/plus-jakarta-sans/700.css";
-import "@fontsource/plus-jakarta-sans/800.css";
+import "@fontsource/inter-tight/latin-400.css";
+import "@fontsource/inter-tight/latin-500.css";
 import "./index.css";
 import "./door.css";
 import "./ds.css";
 import App from "./App";
+import { applyTheme } from "./theme";
+
+applyTheme();
 
 // A tab left open across a deployment asks for chunks that no longer exist: reload once for the new build.
 window.addEventListener("vite:preloadError", (e) => {
