@@ -46,6 +46,30 @@ async function assignCaseToOfficer(browser: Browser, caseId: string, officerEmai
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
+test("landing page leads to every portal and to sign-up", async ({ browser }) => {
+  const { ctx, page } = await fresh(browser);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Every small business has a story/);
+  await page.getByRole("navigation", { name: "Page sections" }).getByRole("button", { name: "Investigator" }).click();
+  await expect.poll(() => page.locator("#investigator").evaluate((e) => Math.abs(Math.round(e.getBoundingClientRect().top)))).toBeLessThan(3);
+  await noSideScroll(page);
+  // The workflow rail jumps to a stage and the figure follows.
+  await page.getByRole("button", { name: /^Execute\./ }).click();
+  await expect(page.getByRole("button", { name: /^Execute\./ })).toHaveAttribute("aria-current", "step");
+  await expect(page.locator(".a-stage").nth(4)).toHaveCSS("opacity", "1");
+  await expect(page.locator(".a-stage").nth(1)).toBeHidden();
+  for (const [name, role] of [["Business Owner", "owner"], ["KYC Officer", "officer"], ["Manager", "manager"]]) {
+    await page.goto("/#/");
+    await page.getByRole("button", { name: "Login", exact: true }).click();
+    await page.getByRole("button", { name: `${name} portal sign in` }).click();
+    await expect(page).toHaveURL(new RegExp(`#/signin/${role}`));
+  }
+  await page.goto("/#/");
+  await page.getByRole("button", { name: /Get Started/ }).first().click();
+  await expect(page).toHaveURL(/#\/signup\/owner/);
+  await ctx.close();
+});
+
 test.describe.serial("persistent KYCBOT workflow", () => {
   test("wrong credentials are refused and do not sign in", async ({ browser }) => {
     const { ctx, page } = await fresh(browser);

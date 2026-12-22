@@ -71,9 +71,9 @@ function Scene({ still }: { still: boolean }) {
   );
 }
 
-export default function Hero3D({ still }: { still: boolean }) {
+export default function Hero3D({ active, still }: { active: boolean; still: boolean }) {
   return (
-    <Canvas camera={{ position: [0, 0, 7.4], fov: 40 }} dpr={[1, 1.6]} gl={{ antialias: true, alpha: true }} frameloop={still ? "demand" : "always"}>
+    <Canvas resize={{ offsetSize: true, scroll: false }} camera={{ position: [0, 0, 7.4], fov: 40 }} dpr={[1, 1.6]} gl={{ antialias: true, alpha: true }} frameloop={still ? "demand" : active ? "always" : "never"}>
       <ambientLight intensity={0.5} />
       <directionalLight position={[2, 4, 3]} intensity={3} color="#F2A442" />
       <pointLight position={[-3, -1, 2]} intensity={25} color="#E88F36" />
