@@ -21,7 +21,13 @@ const PORTALS = [
   { role: "manager", label: "Manager", short: "Manager", Icon: UserCog },
 ] as const;
 
+// Weak or data-saving devices get the CSS stack instead of WebGL.
+function weakDevice(): boolean {
+  const n = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+  return (n.hardwareConcurrency ?? 8) <= 4 || (n.deviceMemory ?? 8) <= 4 || !!n.connection?.saveData;
+}
 function webglOk(): boolean {
+  if (weakDevice()) return false;
   try {
     const c = document.createElement("canvas");
     return !!(c.getContext("webgl2") || c.getContext("webgl"));

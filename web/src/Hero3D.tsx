@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Edges, PresentationControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -43,12 +43,22 @@ function Scene({ still }: { still: boolean }) {
 }
 
 export default function Hero3D({ still }: { still: boolean }) {
+  // Stop rendering while the hero is scrolled out of view.
+  const box = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(true);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting));
+    io.observe(el); return () => io.disconnect();
+  }, []);
   return (
-    <Canvas camera={{ position: [0, 0, 10.4], fov: 38 }} dpr={[1, 1.6]} gl={{ antialias: true, alpha: true }} frameloop={still ? "demand" : "always"}>
+    <div ref={box} style={{ width: "100%", height: "100%" }}>
+    <Canvas camera={{ position: [0, 0, 10.4], fov: 38 }} dpr={[1, 1.4]} gl={{ antialias: true, alpha: true, powerPreference: "low-power" }} frameloop={still || !seen ? "demand" : "always"}>
       <ambientLight intensity={0.5} />
       <directionalLight position={[3, 4, 5]} intensity={1.2} color="#CFEFFF" />
       <pointLight position={[-3, -2, 3]} intensity={14} color="#00D5FF" />
       <Scene still={still} />
     </Canvas>
+    </div>
   );
 }

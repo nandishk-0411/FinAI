@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, ChevronDown, FileText, Inbox, KeyRound, LifeBuoy, LogOut, Lock, ShieldCheck, SlidersHorizontal, TestTube2, User as UserIcon, X } from "lucide-react";
+import { BookOpen, ChevronDown, Moon, Sun, FileText, Inbox, KeyRound, LifeBuoy, LogOut, Lock, ShieldCheck, SlidersHorizontal, TestTube2, User as UserIcon, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Role, User } from "./api";
 import { LEVEL, ROLE } from "./plain";
+import { getTheme, setTheme, type Theme } from "./theme";
 
 export type View = "home" | "profile" | "security";
 type Panel = "guide" | "privacy" | "demo" | "help" | null;
@@ -40,6 +41,8 @@ function Rail({ items, side, label }: { items: RailItem[]; side: "left" | "right
 
 export default function Layout({ user, view, onView, onSignOut, offline, children }: Props) {
   const [menu, setMenu] = useState(false);
+  const [theme, setT] = useState<Theme>(getTheme);
+  const flip = () => { const n = theme === "dark" ? "light" : "dark"; setTheme(n); setT(n); };
   const [panel, setPanel] = useState<Panel>(null);
   const box = useRef<HTMLDivElement>(null);
 
@@ -99,6 +102,7 @@ export default function Layout({ user, view, onView, onSignOut, offline, childre
               <div className="menu-h"><b>{user.full_name}</b><small>{user.email}</small></div>
               <button role="menuitem" onClick={() => go("profile")}><UserIcon size={15} aria-hidden="true" />My Profile</button>
               <button role="menuitem" onClick={() => go("security")}><KeyRound size={15} aria-hidden="true" />Security</button>
+              <button role="menuitem" onClick={flip}>{theme === "dark" ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}{theme === "dark" ? "Light theme" : "Dark theme"}</button>
               <button role="menuitem" className="danger" onClick={onSignOut}><LogOut size={15} aria-hidden="true" />Sign Out</button>
             </div>
           )}

@@ -10,6 +10,9 @@ import "@fontsource/jetbrains-mono/latin-500.css";
 import "./index.css";
 import "./door.css";
 import App from "./App";
+import { applyTheme } from "./theme";
+
+applyTheme();
 
 // A tab left open across a deployment asks for chunks that no longer exist: reload once for the new build.
 window.addEventListener("vite:preloadError", (e) => {
