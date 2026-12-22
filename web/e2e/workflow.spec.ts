@@ -176,6 +176,26 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     await ctx.close();
   });
 
+  test("a refused masked copy shows a clear message and is never re-requested on its own", async ({ browser }) => {
+    const { ctx, page } = await fresh(browser);
+    await signIn(page, "officer", OFFICER.email);
+    await page.getByRole("button", { name: /Open case/ }).first().click();
+    await page.getByRole("tab", { name: /Documents/ }).click();
+    let requests = 0;
+    await page.route("**/api/officer/cases/*/documents/*/masked", async (route) => {
+      requests++; // every request reaches the server and is audited there
+      await new Promise((r) => setTimeout(r, 700));
+      await route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ detail: "This case is not assigned to you." }) });
+    });
+    await page.getByRole("button", { name: "View masked copy of deed.txt" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: /not assigned|denied/i })).toBeVisible();
+    await page.waitForTimeout(3000); // no automatic retry, no polling loop
+    expect(requests).toBe(1);
+    await page.getByRole("button", { name: "Try again" }).click(); // an explicit retry is allowed
+    await expect.poll(() => requests).toBe(2);
+    await ctx.close();
+  });
+
   test("owner sees only the sent reply and the decision in plain words", async ({ browser }) => {
     const { ctx, page } = await fresh(browser);
     await signIn(page, "owner", OWNER.email);

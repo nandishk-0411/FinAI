@@ -84,6 +84,10 @@ CREATE TABLE IF NOT EXISTS auth_sessions(
 CREATE INDEX IF NOT EXISTS auth_sessions_user ON auth_sessions(user_id);
 CREATE TABLE IF NOT EXISTS google_identities(
   subject TEXT PRIMARY KEY, user_id TEXT UNIQUE NOT NULL REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS rate_limits(
+  bucket TEXT NOT NULL, key TEXT NOT NULL, window_start INTEGER NOT NULL,
+  hits INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL,
+  PRIMARY KEY (bucket, key, window_start));
 CREATE TABLE IF NOT EXISTS case_events(
   id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT, stage TEXT NOT NULL,
   detail TEXT, created_at TEXT NOT NULL);

@@ -38,11 +38,11 @@ from finai.api.store import (
 )
 from finai.api.views import client_view, officer_summary, officer_view
 from finai.auth import AuthError, AuthService, Mailer, SqliteUserRepository, User, make_mailer
-from finai.auth.security import Throttle
 from finai.config import DEMO_BANNER, Settings
 from finai.db import Database, make_database
 from finai.gates import GateError, business_pans_of, output_gate
 from finai.pipeline import run_pipeline
+from finai.ratelimit import LIMITS, SharedLimiter
 from finai.storage import DocumentStorage, StorageError, make_storage, safe_filename
 
 ALLOWED = {".pdf", ".png", ".jpg", ".jpeg", ".txt", ".json"}
@@ -166,7 +166,8 @@ def create_app(
     def _auth_error(_, e: AuthError):
         from fastapi.responses import JSONResponse
 
-        return JSONResponse({"detail": e.message}, status_code=e.status)
+        headers = {"Retry-After": str(e.retry_after)} if e.retry_after else None
+        return JSONResponse({"detail": e.message}, status_code=e.status, headers=headers)
 
     COOKIE = "kycbot_rt"
 
@@ -217,6 +218,57 @@ def create_app(
             return user
 
         return dep
+
+    limiter = SharedLimiter(db, cfg.jwt_secret)  # counters shared by every instance (ratelimit.py)
+
+    def client_ip(request: Request) -> str:
+        """Real client address. Behind Vercel the socket peer is a proxy, so every visitor would
+        share one bucket; Vercel sets x-vercel-forwarded-for itself and overwrites any client value.
+        Nowhere else is a forwarding header trusted, because anyone could send it."""
+        if os.environ.get("VERCEL"):
+            fwd = request.headers.get("x-vercel-forwarded-for", "").split(",")[0].strip()
+            if fwd:
+                return fwd
+        return request.client.host if request.client else "unknown"
+
+    def enforce(bucket: str, ident: str) -> None:
+        v = limiter.hit(bucket, ident, *LIMITS[bucket])
+        if not v.allowed:
+            raise AuthError(
+                429,
+                "Too many requests. Slow down and try again shortly.",
+                retry_after=v.retry_after,
+            )
+
+    def per_ip(request: Request) -> None:  # sign-up, sign-in, OTP, Google: per client address
+        ip = client_ip(request)
+        enforce("ceiling", ip)
+        enforce("signin", ip)
+
+    def refresh_limit(request: Request) -> None:
+        """Own budgets: page loads and refreshes never starve sign-in. The address budget is the
+        real cap; the per-cookie budget only keeps one session fair, so inventing cookies buys
+        nothing."""
+        ip = client_ip(request)
+        enforce("ceiling", ip)
+        enforce("refresh_ip", ip)
+        raw = request.cookies.get(COOKIE)
+        if raw:
+            enforce("refresh_session", raw)
+
+    def user_limit(bucket: str):
+        """For signed-in users: a budget per account, whatever address they come from."""
+
+        def dep(user: User = Depends(who)) -> None:
+            enforce(bucket, user.id)
+
+        return dep
+
+    def legacy_only() -> None:
+        """The first-release packet routes are not scoped by assignment, so they are off whenever
+        the Google-only application flow is in use. Nothing in the web app calls them."""
+        if cfg.google_only:
+            raise HTTPException(404, "Not found.")
 
     def rec_of(packet_id: str) -> PacketRecord:
         rec = packets.get(packet_id)
@@ -276,7 +328,15 @@ def create_app(
     tools = KycbotTools(packets, apps=svc, traces=traces)
     svc.gateway = McpGateway(tools)
     pd.register(
-        app, who=who, role=role, svc=svc, auth=auth, audit=audit, traces=traces, tools=tools
+        app,
+        who=who,
+        role=role,
+        svc=svc,
+        auth=auth,
+        audit=audit,
+        traces=traces,
+        tools=tools,
+        user_limit=user_limit,
     )
     from finai.api.case_routes import register_cases
 
@@ -327,31 +387,6 @@ def create_app(
     def auth_config():
         return {**auth.config(), "banner": DEMO_BANNER}
 
-    ip_hits = Throttle(30, 60)  # sign-in, sign-up, OTP, Google
-    probe_hits = Throttle(120, 60)  # session probes only (shared offices)
-
-    def client_ip(request: Request) -> str:
-        """Real client address. Behind Vercel the socket peer is a proxy, so every visitor would
-        share one bucket; Vercel sets x-vercel-forwarded-for itself and overwrites any client value.
-        Nowhere else is a forwarding header trusted, because anyone could send it."""
-        if os.environ.get("VERCEL"):
-            fwd = request.headers.get("x-vercel-forwarded-for", "").split(",")[0].strip()
-            if fwd:
-                return fwd
-        return request.client.host if request.client else "unknown"
-
-    def cap(hits: Throttle, request: Request) -> None:
-        key = client_ip(request)
-        if hits.blocked(key):
-            raise AuthError(429, "Too many requests. Slow down and try again shortly.")
-        hits.hit(key)
-
-    def per_ip(request: Request) -> None:  # blunt cap per client
-        cap(ip_hits, request)
-
-    def per_ip_probe(request: Request) -> None:  # own budget: page loads never starve sign-in
-        cap(probe_hits, request)
-
     from finai.auth.google import register_google
 
     register_google(app, cfg, db, auth, finish, per_ip, csrf)
@@ -384,7 +419,7 @@ def create_app(
     def verify_otp(b: VerifyIn, request: Request, response: Response):
         return finish(auth.verify(b.challenge, b.code), request, response)
 
-    @app.post("/api/auth/refresh", dependencies=[Depends(per_ip_probe), Depends(csrf)])
+    @app.post("/api/auth/refresh", dependencies=[Depends(refresh_limit), Depends(csrf)])
     def refresh(request: Request, response: Response):
         try:
             return finish(auth.refresh(request.cookies.get(COOKIE)), request, response)
@@ -478,7 +513,7 @@ def create_app(
         return {"totp_enabled": False}
 
     # -- client ---------------------------------------------------------------------------
-    @app.post("/api/client/packets")
+    @app.post("/api/client/packets", dependencies=[Depends(legacy_only)])
     def upload(
         files: Annotated[list[UploadFile], File()],
         demo_ack: Annotated[bool, Form()],
@@ -542,7 +577,7 @@ def create_app(
         packets.put(rec)
         return out(client_view(rec, [], docs.names(pid)))
 
-    @app.get("/api/client/packets")
+    @app.get("/api/client/packets", dependencies=[Depends(legacy_only)])
     def client_list(user: User = Depends(role("owner"))):
         return out(
             [
@@ -551,12 +586,14 @@ def create_app(
             ]
         )
 
-    @app.get("/api/client/packets/{packet_id}")
+    @app.get("/api/client/packets/{packet_id}", dependencies=[Depends(legacy_only)])
     def client_packet(packet_id: str, user: User = Depends(role("owner"))):
         rec = own(packet_id, user)
         return out(client_view(rec, decisions.list(packet_id), docs.names(packet_id)))
 
-    @app.get("/api/client/packets/{packet_id}/files/{filename}")
+    @app.get(
+        "/api/client/packets/{packet_id}/files/{filename}", dependencies=[Depends(legacy_only)]
+    )
     def client_file(packet_id: str, filename: str, user: User = Depends(role("owner"))):
         """Server-proxied download: the bucket (if any) is never exposed to the browser."""
         own(packet_id, user)
@@ -576,17 +613,17 @@ def create_app(
         )
 
     # -- officer --------------------------------------------------------------------------
-    @app.get("/api/officer/packets")
+    @app.get("/api/officer/packets", dependencies=[Depends(legacy_only)])
     def officer_list(_: User = Depends(role("officer"))):
         return out([officer_summary(r, decisions.list(r.packet_id)) for r in packets.all()])
 
-    @app.get("/api/officer/packets/{packet_id}")
+    @app.get("/api/officer/packets/{packet_id}", dependencies=[Depends(legacy_only)])
     def officer_packet(packet_id: str, _: User = Depends(role("officer"))):
         rec = rec_of(packet_id)
         view = officer_view(rec, decisions.list(packet_id))
         return out(view, view["documents"])
 
-    @app.get("/api/officer/packets/{packet_id}/citation")
+    @app.get("/api/officer/packets/{packet_id}/citation", dependencies=[Depends(legacy_only)])
     def citation(
         packet_id: str,
         source_file: str,
@@ -611,7 +648,7 @@ def create_app(
         """Deprecated: loan/credit forecasting is not part of the KYC product (410 Gone)."""
         raise HTTPException(410, "Forecasting was removed from KYCBOT.")
 
-    @app.post("/api/officer/packets/{packet_id}/decision")
+    @app.post("/api/officer/packets/{packet_id}/decision", dependencies=[Depends(legacy_only)])
     def decide(packet_id: str, body: DecisionIn, user: User = Depends(role("officer"))):
         rec = rec_of(packet_id)
         if not body.reason.strip():

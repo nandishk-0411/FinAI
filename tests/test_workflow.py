@@ -581,3 +581,33 @@ def test_digest_shaped_pii_in_an_uploaded_document_never_reaches_the_officer(cas
     assert c.post(f"/api/applications/{aid}/analyze", headers=owner).status_code == 200
     body = c.get(f"/api/applications/{aid}", headers=officer).text
     assert phone_run not in body and aadhaar_run not in body
+
+
+# ---- audit follow-ups: staff levels on writes, legacy routes off in Google-only mode ----------
+def test_view_only_auditors_cannot_analyze_or_chat_but_writers_can(case):
+    c, _, _, owner, officer, aid, *_ = case
+    auditor, _ = staff(c, "auditor", "viewer@example.com")
+    junior, _ = staff(c, "junior_reviewer", "jr@example.com")
+    assert c.post(f"/api/applications/{aid}/analyze", headers=auditor).status_code == 403
+    assert (
+        c.post(
+            f"/api/applications/{aid}/chat", headers=auditor, json={"message": "Status?"}
+        ).status_code
+        == 403
+    )
+    assert c.post(f"/api/applications/{aid}/analyze", headers=junior).status_code == 200
+    assert c.post(f"/api/applications/{aid}/analyze", headers=officer).status_code == 200
+    assert c.get(f"/api/applications/{aid}", headers=auditor).status_code == 200  # may still view
+
+
+def test_legacy_packet_routes_are_off_in_google_only_mode(case):
+    c, _, cfg, owner, officer, *_ = case
+    assert c.get("/api/officer/packets", headers=officer).status_code == 200  # first-release mode
+    cfg.google_only = True
+    for method, path, h in (
+        ("get", "/api/officer/packets", officer),
+        ("get", "/api/client/packets", owner),
+        ("post", "/api/officer/packets/p1/decision", officer),
+        ("get", "/api/officer/packets/p1", officer),
+    ):
+        assert getattr(c, method)(path, headers=h).status_code == 404, path

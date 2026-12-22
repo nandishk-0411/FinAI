@@ -39,9 +39,9 @@ class Throttle:
 
 
 class AuthError(Exception):
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, retry_after: int | None = None):
         super().__init__(message)
-        self.status, self.message = status, message
+        self.status, self.message, self.retry_after = status, message, retry_after
 
 
 def hash_password(pw: str) -> str:
