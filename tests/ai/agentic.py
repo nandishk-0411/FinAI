@@ -16,11 +16,24 @@ def assign(c, aid, officer_headers):
     )
 
 
+def decision_body(c, aid, headers, decision="APPROVE", reason="Reviewed the documents carefully."):
+    """What the portal sends: the evidence version the officer saw and each open finding ticked."""
+    body = {"decision": decision, "reason": reason}
+    r = c.get(f"/api/officer/cases/{aid}/workspace", headers=headers)
+    if r.status_code == 200:
+        a = r.json()["approval"]
+        body |= {
+            "evidence_version": a["evidence_version"],
+            "acknowledged": [b["code"] for b in a["blockers"]],
+        }
+    return body
+
+
 def decided_case(c, aid, decision="APPROVE"):
     r = c.post(
         f"/api/officer/applications/{aid}/decision",
         headers=c.officer,
-        json={"decision": decision, "reason": "Reviewed the documents carefully."},
+        json=decision_body(c, aid, c.officer, decision),
     )
     assert r.status_code == 200, r.text
 

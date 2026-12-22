@@ -210,9 +210,14 @@ def test_whole_workflow_runs_on_postgres(empty, tmp_path):
         if c.svc.row(aid)["assigned_officer_id"]:
             break
         c.svc.db.run("update supervisor_runs set next_tick_at=now() - interval '1 second'")
-    assert c.svc.row(aid)["assigned_officer_id"], [
-        (a["action"], a["status"], a["error_code"]) for a in c.svc.db.run("select * from agent_actions order by seq")
-    ] + [dict(r)["status"] for r in c.svc.db.run("select * from supervisor_runs")] + [c.app.state.supervisor.inspect(aid)["phase"]]
+    assert c.svc.row(aid)["assigned_officer_id"], (
+        [
+            (a["action"], a["status"], a["error_code"])
+            for a in c.svc.db.run("select * from agent_actions order by seq")
+        ]
+        + [dict(r)["status"] for r in c.svc.db.run("select * from supervisor_runs")]
+        + [c.app.state.supervisor.inspect(aid)["phase"]]
+    )
     ws = c.get(f"/api/officer/cases/{aid}/workspace", headers=officer)
     assert ws.status_code == 200, ws.text
     a = ws.json()["approval"]

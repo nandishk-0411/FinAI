@@ -2,6 +2,7 @@
 replacement, workspace decision reason, reading status, assignment policy."""
 
 from tests.agentic.conftest import make_worker, synth, uid, uploaded_case
+from tests.ai.agentic import decision_body
 from tests.ai.conftest import upload
 
 INV_BAD = ["Tax Invoice", "Quantity: 10", "Rate: 100", "Total: 1500"]
@@ -25,7 +26,7 @@ def decide(c, aid, decision="APPROVE"):
     return c.post(
         f"/api/officer/applications/{aid}/decision",
         headers=officer_of(c, aid),
-        json={"decision": decision, "reason": "Reviewed against the documents."},
+        json=decision_body(c, aid, officer_of(c, aid), decision, "Reviewed against the documents."),
     )
 
 
@@ -81,7 +82,7 @@ def test_workspace_decision_carries_the_recorded_reason_for_officers_only(world)
     r = world.post(
         f"/api/officer/applications/{aid}/decision",
         headers=officer_of(world, aid),
-        json={"decision": "APPROVE", "reason": reason},
+        json=decision_body(world, aid, officer_of(world, aid), "APPROVE", reason),
     )
     assert r.status_code == 200, r.text
     d = workspace(world, aid)["decision"]

@@ -190,6 +190,18 @@ class PipelineWorker:
                     return True
         return False
 
+    def _other_reader(self, engine: OcrEngine | None, parser: str):
+        """(engine, parser) that differ from the first pass: Docling falls back to the direct
+        reader; the direct reader switches OCR engine. Keeps the first choice if nothing else can
+        run here."""
+        if parser in ("auto", "docling"):
+            return engine, "legacy"
+        other = "rapidocr" if getattr(engine, "name", "") == "tesseract" else "tesseract"
+        try:
+            return make_engine(other, self.langs), "legacy"
+        except OcrUnavailable:
+            return engine, parser
+
     def _supervise(self) -> bool:
         ag = getattr(self.svc, "agentic", None)
         if ag is None:
@@ -290,7 +302,10 @@ class PipelineWorker:
             return "failed"
 
         # 1. reading (reuse a durable extraction if a crashed attempt already wrote it)
-        if not self._cp(job, "reading", {"attempt": job["attempts"]}):
+        alternative = bool(json.loads(job.get("checkpoint_json") or "{}").get("alt_extraction"))
+        if not self._cp(
+            job, "reading", {"attempt": job["attempts"], "alt_extraction": alternative}
+        ):
             return "lease_lost"
         self._doc_stage(job, "reading", "Reading this file.")
         saved = svc.db.run(
@@ -317,17 +332,20 @@ class PipelineWorker:
                     "Stored file no longer matches the recorded checksum.",
                 )
                 return "failed"
+            engine, parser = self._engine(), os.environ.get("FINAI_PARSER", "auto")
+            if self._engine_injected:
+                parser = "legacy"
+            elif alternative:  # the supervisor asked for a second opinion: use the other reader
+                engine, parser = self._other_reader(engine, parser)
             read = read_document(
                 d["original_filename"],
                 data,
                 document_id=doc_id,
                 version=job["document_version"],
-                engine=self._engine(),
+                engine=engine,
                 limits=self.limits,
                 langs=self.langs,
-                parser="legacy"
-                if self._engine_injected
-                else os.environ.get("FINAI_PARSER", "auto"),
+                parser=parser,
             )
             try:
                 _mask_stored_text(read)  # identifiers are masked before anything is persisted
