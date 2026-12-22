@@ -165,3 +165,37 @@ New: `Documents/EXPO_WORKER_AND_PREVIEW.md`, the worker host comparison and the 
 - `test_model_egress.py`, which failed once in an earlier run, passed here. The earlier cause is still unproven.
 - Not re-run after the review fixes: the live Gemini tests. The masking changes only hide more text.
 - Still open: worker host, Vercel preview settings and deployment, and whether an officer screen should start the Case Partner.
+
+### 23 December 2026: overnight functional work
+Branch `integration/expo-redesign`, functional session. No screen was changed: the UI team owns the redesign. New API pieces
+for them are in `docs/api-new-for-ui.md`. Nothing deployed, nothing merged into `main`.
+
+- **Privacy.** Chat text for a model is default deny: unknown words are hidden, so a name needs no label, capital letter or
+  known language to stay private. Filenames become `FILE_1`. Tests: `tests/security/test_names_on_one_line.py`.
+- **Case Partner.** The worker now runs it for every case, once per state, in the background. Memory of earlier visits: a
+  decided case is remembered for the same owner's business only, and shown apart from current evidence. The copilot can use it.
+- **Officer corrections.** They now count for the checks, with limits: only for values read by OCR; a corrected sum must still
+  be acknowledged with a justification; a PAN or GSTIN disagreement stays blocked. A crash in the decision step when a case
+  had no older check result is fixed.
+- **Reports** can be downloaded by the owner and the assigned officer (escaped, no scripts, audited).
+- **Acceptance scenario** (35 x 250 = 8750 against 9750), start to finish: `tests/agentic/test_expo_scenario.py`.
+- **Many users:** 8 owners, 24 files, two copies of the app and two workers on a real Postgres: nothing lost, doubled or
+  mixed; the same decision sent to both copies at once was stored once; all still there from a fresh copy
+  (`tests/test_many_users.py`). This is not a speed or capacity measurement.
+- **Preview database** (`kycbot-expo-preview`), checked read-only: 38 tables, all with row security, no browser rights on any
+  table, none of our functions open to browsers, one private bucket, no users, cases or files. Its columns are identical to
+  a fresh install of our migrations. Sign-in, roles and storage **through the app** against it are not tested: that needs
+  the owner's database password and service key.
+- **Worker image** built and tested on GitHub's free runners (no secrets, nothing published): 2.2 GB, not root, base image
+  pinned, ready without network, reads six made-up scans with phone and Aadhaar numbers masked, and refuses to start
+  without its database settings. Peak memory 2.3 GB; with 2 GB it was killed. **The host needs 4 GB.**
+- **Live Gemini** (`gemini-3.5-flash-lite`, free tier, made-up documents, after the privacy tests passed):
+  two visits of one business, 39 calls, 33 answered, 5 busy (503), 1 rate limited (429), all recovered or retried. Brief, Case Partner,
+  copilot and owner chat ran on the model. No name, business name or PAN from the documents or typed in chat was in any request.
+  An empty copilot answer was found and fixed.
+  Evaluation: 64 of 64 citations valid, 48 of 48 explanations grounded, 0 private values sent, 8 of 8 injection cases
+  handled; in 2 of 8 cases the rules replaced the Case Partner's answer (3 of 8 the day before).
+- **CI** now also runs on `integration/**` branches.
+
+Known limits: chat questions with unusual words lose those words for the model; questions typed in Hindi or Gujarati
+reach the model as hidden, so the answer comes from the case's own open items.

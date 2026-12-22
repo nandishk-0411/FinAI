@@ -14,7 +14,7 @@ import json
 from datetime import UTC, datetime
 
 from finai.agent1.shield import ShieldError
-from finai.agents.case_partner import partner
+from finai.agents.case_partner import GENERIC_QS, partner
 from finai.ai.wording import label, sentence
 from finai.redaction import typed_text
 
@@ -110,6 +110,8 @@ def prepare_partner(svc, app_id: str) -> bool:
     if decider.name == "sample" or out["decider"].startswith("rules only"):
         # without a model the questions are the open items themselves, nothing generic
         out["officer_questions"] = [f"Can you help with this: {s['text']}" for s in supported][:5]
+    else:  # only what the model asked: no stock questions under its name
+        out["officer_questions"] = [q for q in out["officer_questions"] if q not in GENERIC_QS]
     svc._save_run(
         app_id,
         case_partner={**out, "input_key": key, "prepared_at": datetime.now(UTC).isoformat()},

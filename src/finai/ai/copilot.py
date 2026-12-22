@@ -541,7 +541,7 @@ def _finish(
         answer = mask(answer, strict=False).text
     except ShieldError:
         answer = "[Answer withheld: it contained personal data.]"
-    if not valid and not tools.records:
+    if not answer or (not valid and not tools.records):  # an empty reply is not an answer
         insufficient = True
         answer = INSUFFICIENT
     # enforced here, not left to the model: unverified checks are never silently dropped
