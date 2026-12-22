@@ -84,7 +84,7 @@ export default function Layout({ user, view, onView, onSignOut, offline, childre
       <header className="os-top">
         <div className="os-brand">
           <span className="mark" aria-hidden="true" />
-          <span className="os-name">FINAI</span>
+          <span className="os-name">KYCBOT</span>
           <span className="os-slash">/ workspace</span>
         </div>
         <span className="os-role">{ROLE[user.role]}</span>
@@ -104,7 +104,7 @@ export default function Layout({ user, view, onView, onSignOut, offline, childre
           )}
         </div>
       </header>
-      {offline && <div className="banner-off" role="alert">FINAI cannot be reached right now. This page keeps trying every few seconds.</div>}
+      {offline && <div className="banner-off" role="alert">KYCBOT cannot be reached right now. This page keeps trying every few seconds.</div>}
       </div>
       <div className="os-main">
         <Rail items={left} side="left" label="Workspace" />

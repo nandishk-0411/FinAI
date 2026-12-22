@@ -52,8 +52,8 @@ export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Prop
 
   return (
     <div className="auth">
-      <section className="auth-brand" aria-label="About FINAI">
-        <div className="brand" style={{ padding: 0 }}><span className="mark" aria-hidden="true" /><span>FINAI<small>Fair reviews for real paper</small></span></div>
+      <section className="auth-brand" aria-label="About KYCBOT">
+        <div className="brand" style={{ padding: 0 }}><span className="mark" aria-hidden="true" /><span>KYCBOT<small>Fair reviews for real paper</small></span></div>
         <h1>Every small business has a story.</h1>
         <ul>
           <li><FileCheck2 size={18} aria-hidden="true" />Every note points back to the paper it came from.</li>
@@ -73,7 +73,7 @@ export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Prop
               {r0 === "officer" && <><label htmlFor="google-invite">Invitation code (first sign-in only)</label><input id="google-invite" className="field" value={f.invite_code} onChange={set("invite_code")} autoComplete="off" maxLength={100} /></>}
               {(err || googleError) && <p className="err" role="alert">{err || googleError}</p>}
               <button type="submit" className="btn primary block" disabled={busy || offline}>{busy ? "Opening Google…" : "Continue with Google"} <ArrowRight size={15} aria-hidden="true" /></button>
-              <p className="hint">No FINAI password needed. Your account role is verified by the server.</p>
+              <p className="hint">No KYCBOT password needed. Your account role is verified by the server.</p>
             </form>
           ) : challenge ? (
             <form onSubmit={(e) => { e.preventDefault(); run(() => api.verify(challenge.challenge, code.trim())); }}>

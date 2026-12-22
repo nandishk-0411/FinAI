@@ -58,7 +58,7 @@ function Nav({ go }: { go: Go }) {
   }, [open]);
   return (
     <header className={`f-top ${solid ? "solid" : ""}`}>
-      <button type="button" className="f-logo" onClick={() => to("top")} aria-label="FINAI home"><i aria-hidden="true" />FINAI</button>
+      <button type="button" className="f-logo" onClick={() => to("top")} aria-label="KYCBOT home"><i aria-hidden="true" />KYCBOT</button>
       <nav className="f-links" aria-label="Page sections">{LINKS.map(([id, l]) => <Jump key={id} id={id}>{l}</Jump>)}</nav>
       <div className="f-actions" ref={box}>
         <button type="button" className="f-link" aria-expanded={open} aria-controls="portals" onClick={() => setOpen(!open)}>Login</button>
@@ -94,7 +94,7 @@ function Hero({ go }: { go: Go }) {
         <p>Powerful financial tools, intelligent insights and seamless banking experiences designed around the people building businesses.</p>
         <div className="f-cta">
           <button type="button" className="f-btn" onClick={() => go("up", "owner")}>Get Started <ArrowRight size={17} aria-hidden="true" /></button>
-          <button type="button" className="f-btn ghost" onClick={() => to("about")}>Explore FINAI</button>
+          <button type="button" className="f-btn ghost" onClick={() => to("about")}>Explore KYCBOT</button>
         </div>
       </div>
     </section>
@@ -102,9 +102,9 @@ function Hero({ go }: { go: Go }) {
 }
 
 function People() {
-  const words = "Behind every account is someone who opened the shutters this morning. FINAI does the paperwork arithmetic, so a person can spend the time on the person.".split(" ");
+  const words = "Behind every account is someone who opened the shutters this morning. KYCBOT does the paperwork arithmetic, so a person can spend the time on the person.".split(" ");
   return (
-    <section className="f-people" id="about" aria-label="About FINAI">
+    <section className="f-people" id="about" aria-label="About KYCBOT">
       <figure className="f-photo"><img src={shopkeeper} alt="A shop owner smiling as a customer pays at the counter" loading="lazy" /></figure>
       <div className="f-people-copy">
         <p className="f-words">{words.map((w, i) => <span key={i}>{w} </span>)}</p>
@@ -282,12 +282,12 @@ export default function FrontDoor({ go }: { go: Go }) {
         </section>
       </main>
       <footer className="f-foot">
-        <div><span className="f-logo"><i aria-hidden="true" />FINAI</span><p>Intelligent business banking, designed around people.</p></div>
+        <div><span className="f-logo"><i aria-hidden="true" />KYCBOT</span><p>Intelligent business banking, designed around people.</p></div>
         <nav aria-label="Product links"><h4>Product</h4><Jump id="product">Insights</Jump><Jump id="product">Accounts</Jump><Jump id="product">Transactions</Jump></nav>
         <nav aria-label="Business banking links"><h4>Business Banking</h4><Jump id="banking">Cash flow</Jump><Jump id="solutions">Analytics</Jump><Jump id="solutions">Intelligence</Jump></nav>
-        <nav aria-label="Company"><h4>Company</h4><Jump id="about">About FINAI</Jump><a href="https://github.com/nandishk-0411/FinAI" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+        <nav aria-label="Company"><h4>Company</h4><Jump id="about">About KYCBOT</Jump><a href="https://github.com/nandishk-0411/FinAI" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
         <div><h4>Support</h4><p>Signed-in users: open Help inside your workspace.</p></div>
-        <div><h4>Legal</h4><p>FINAI is a demonstration project, not a bank. It holds no deposits and moves no money. Use made-up documents only.</p></div>
+        <div><h4>Legal</h4><p>KYCBOT is a demonstration project, not a bank. It holds no deposits and moves no money. Use made-up documents only.</p></div>
       </footer>
     </div>
   );
