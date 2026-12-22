@@ -215,6 +215,9 @@ test.describe.serial("agentic KYC scenario", () => {
     await expect(inv.getByText("Previous versions (1)")).toBeVisible();
     await o.page.getByRole("tab", { name: "Decision" }).click();
     await o.page.getByLabel("Your reason").fill("All documents read clearly and agree after the replacement.");
+    // required papers are missing: approval stays locked until the officer has acknowledged that
+    await expect(o.page.getByRole("button", { name: "Record decision" })).toBeDisabled();
+    await o.page.getByRole("checkbox", { name: /^Missing: / }).check();
     await o.page.getByRole("button", { name: "Record decision" }).click();
     const dlg = o.page.getByRole("dialog", { name: "Confirm your decision" });
     await expect(dlg).toContainText("Approve");

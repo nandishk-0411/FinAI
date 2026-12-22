@@ -35,6 +35,17 @@ def test_replacing_one_file_does_not_read_the_others_again(world):
     assert len(new) == 1 and new[0]["document_id"] not in before
 
 
+def test_the_same_rescan_request_clicked_twice_is_recorded_once(world):
+    aid, _ = case_with_invoice(world, INV_BAD)
+    h = officer_of(world, aid)
+    body = {"decision": "REQUEST_RESCAN", "reason": "Please send a readable invoice."}
+    url = f"/api/officer/applications/{aid}/decision"
+    assert world.post(url, headers=h, json=body).status_code == 200
+    assert world.post(url, headers=h, json=body).json()["duplicate"] is True
+    n = world.svc.db.run("SELECT COUNT(*) AS n FROM decisions WHERE packet_id=?", (aid,))[0]["n"]
+    assert n == 1
+
+
 def test_the_same_decision_clicked_twice_is_recorded_once(world):
     aid, _ = case_with_invoice(world, INV_GOOD)
     h = officer_of(world, aid)
@@ -43,7 +54,7 @@ def test_the_same_decision_clicked_twice_is_recorded_once(world):
     first = world.post(url, headers=h, json=body)
     again = world.post(url, headers=h, json=body)
     assert first.status_code == 200, first.text
-    assert again.status_code == 200 and again.json()["duplicate"] is True
+    assert again.status_code == 409 and "already been decided" in again.text
     n = world.svc.db.run("SELECT COUNT(*) AS n FROM decisions WHERE packet_id=?", (aid,))[0]["n"]
     assert n == 1
     assert (

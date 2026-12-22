@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { AlertTriangle, CheckCircle2, Eye, FileText, Send } from "lucide-react";
-import { api, errText, type CaseCheck, type CaseDoc, type Citation, type EvidenceRef, type Session, type Workspace } from "./api";
+import { ApiError, api, errText, type CaseCheck, type CaseDoc, type Citation, type EvidenceRef, type Session, type Workspace } from "./api";
 import { DECISION, checkTone, fmtDate, fmtTime, stageTone, titleCase, type Tone } from "./plain";
 import { Callout, Card, Chip, CopyId, Dialog, EmptyState, ErrorState, ModeBadge, PageHead, Panel, Skeleton, Tabs, useLoad, useMedia } from "./ds";
 import MaskedViewer from "./MaskedViewer";
@@ -263,7 +263,7 @@ function Decision({ d, s, id, offline, reload }: { d: Workspace; s: Session; id:
   async function record() {
     setBusy(true); setErr("");
     try { await api.decide(s, id, choice, reason.trim(), { evidence_version: d.approval.evidence_version, acknowledged }); setAck([]); setOk("Decision recorded and written to the permanent history."); setConfirm(false); setReason(""); reload(); }
-    catch (x) { setErr(errText(x)); setConfirm(false); } finally { setBusy(false); }
+    catch (x) { setErr(errText(x)); setConfirm(false); if (x instanceof ApiError && x.status === 409) reload(); /* already saved, or the evidence moved: show what is true now */ } finally { setBusy(false); }
   }
   const dec = d.decision;
   const open = d.stage.slug !== "completed";

@@ -240,6 +240,8 @@ def register(
         # one critical section with uploads and replacements: the evidence checked is the evidence
         # decided on
         with svc.db.tx(f"decision:{app_id}"), svc.db.tx(f"docs:{app_id}"):
+            if svc.row(app_id)["status"] == "decided":
+                raise HTTPException(409, "This application has already been decided.")
             # a second click or a retry of the same request records nothing new
             last = svc.db.run(
                 "SELECT * FROM decisions WHERE packet_id=? ORDER BY seq DESC LIMIT 1", (app_id,)
@@ -255,8 +257,6 @@ def register(
                 )
                 if not newer:
                     return {"recorded": b.decision, "duplicate": True}
-            if svc.row(app_id)["status"] == "decided":
-                raise HTTPException(409, "This application has already been decided.")
             exceptions: list[str] = []
             why = None
             if b.decision == "APPROVE":
