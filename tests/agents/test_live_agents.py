@@ -179,7 +179,7 @@ def partner_inputs(facts):
     return {"checks": facts["checks"], "refs": facts["refs"]}, inv, mem
 
 
-def test_live_partner_uses_model_questions_and_checklist(facts):
+def test_live_partner_uses_model_questions_but_never_its_checklist(facts):
     base, inv, mem = partner_inputs(facts)
     ans = {
         "officer_questions": ["Which reason for the stock jump is correct?", "Q2?", "Q3?"],
@@ -190,8 +190,9 @@ def test_live_partner_uses_model_questions_and_checklist(facts):
     out = partner(base, inv, mem, c)
     assert out["decider"] == "claude"
     assert out["officer_questions"] == ans["officer_questions"]
-    assert out["owner_checklist"] == ans["owner_checklist"]
     sample = partner(base, inv, mem, SampleDecisionClient())
+    # what the owner is asked to bring comes from the case's rules, not from the model
+    assert out["owner_checklist"] == sample["owner_checklist"]
     assert out["visit_comparison"] == sample["visit_comparison"]  # computed, not the model's
     assert out["shifting_explanations"] == ["stock"] and out["concerns"] == sample["concerns"]
     assert "Rajesh" not in seen[0]["messages"][0]["content"]
@@ -208,7 +209,7 @@ def test_partner_owner_checklist_still_passes_client_safety_gate(facts):
         ],
     }
     out = partner(base, inv, mem, mock(msg(ans)))
-    assert out["owner_checklist"][-1] == "Bring the lease."
+    assert "Bring the lease." not in out["owner_checklist"]  # invented items are never passed on
     assert not any("HARD_FAIL" in t or "fraud" in t for t in out["owner_checklist"])
 
 
