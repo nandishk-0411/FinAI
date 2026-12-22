@@ -153,7 +153,7 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     const masked = page.getByRole("region", { name: "Masked text" });
     await expect(masked).toContainText("Firm Name");
     await expect(masked).not.toContainText("Rajesh Kumar"); // personal names are masked by the server
-    await expect(masked).toContainText("[NAME]");
+    await expect(masked).toContainText("[HIDDEN]");
     await expect(page.getByText(/original is not shown here/i)).toBeVisible();
     // a citation opens the masked copy at the cited line
     await page.getByRole("tab", { name: /^Evidence/ }).click();
