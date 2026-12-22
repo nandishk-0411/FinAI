@@ -32,6 +32,8 @@ if TYPE_CHECKING:
 
 # Trusted caller context, set by Python code (never by a model or a tool argument).
 PRINCIPAL: contextvars.ContextVar = contextvars.ContextVar("kycbot_principal", default=None)
+# the copilot's tool set for ONE case, bound by server code for the duration of one call
+COPILOT_SESSION: contextvars.ContextVar = contextvars.ContextVar("kycbot_copilot", default=None)
 _DOC_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 
 Decision = Literal["APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL"]
@@ -224,6 +226,19 @@ class KycbotTools:
             if who.role == "owner" or not self.apps.can_see(who, app):  # type: ignore[union-attr]
                 raise GateError("Unknown application.")
         return app
+
+    def copilot_case_tool(self, application_id: str, tool: str, args: dict | None = None) -> dict:
+        """The officer copilot's case tools. Only for the officer assigned to this case, inside a
+        session the server opened: an outside MCP client has no session and no principal."""
+        self._authorize(application_id)
+        who, session = PRINCIPAL.get(), COPILOT_SESSION.get()
+        if who is None or who.role != "officer" or session is None:
+            raise GateError("Unknown application.")
+        if session.app_id != application_id or session.officer.id != who.id:
+            raise GateError("Unknown application.")
+        if self.apps.row(application_id)["assigned_officer_id"] != who.id:  # type: ignore[union-attr]
+            raise GateError("Unknown application.")
+        return session.call(tool, args)
 
     def _ai_row(self, application_id: str) -> dict | None:
         rows = self.apps.db.run(
@@ -568,6 +583,11 @@ def build_server(tools: KycbotTools | None = None) -> Any:
             name=name,
             annotations={"readOnlyHint": True, "destructiveHint": False},
         )
+    mcp.tool(
+        _traced(tools, "copilot_case_tool", tools.copilot_case_tool),
+        name="copilot_case_tool",
+        annotations={"readOnlyHint": False, "destructiveHint": False},  # may save an unsent draft
+    )
     mcp.tool(
         _traced(tools, "request_officer_decision", tools.request_officer_decision),
         name="request_officer_decision",

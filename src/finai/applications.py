@@ -183,6 +183,8 @@ class ApplicationService:
                 return False
             if r["assigned_officer_id"]:  # explicit assignment is exclusive, whatever the branch
                 return r["assigned_officer_id"] == u.id
+            if self.cfg.agentic_supervisor:  # assignment is automatic: there is no shared queue
+                return False
             if r["assigned_branch"]:  # a branch queue needs a real, equal branch (None != None)
                 return bool(u.branch) and r["assigned_branch"] == u.branch
             return True  # the unassigned triage queue is open to every active officer

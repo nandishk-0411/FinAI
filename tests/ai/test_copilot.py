@@ -69,22 +69,16 @@ def test_model_tool_loop_returns_validated_citations(world):
 
 
 @mocked
-def test_fabricated_citation_is_dropped_and_flagged(world):
+def test_one_fabricated_citation_discards_the_model_answer(world):
     aid, *_ = ready_case(world)
     ev = first_evidence(world, aid)
-    world.app.state.case_transport = Scripted(
-        {"action": "final", "answer": "All good.", "citations": ["doc-fake:v1:p1:l1"]}
-    )
-    out = ask(world, aid, "Is everything fine?")
-    assert out["citations"] == [] and out["insufficient_evidence"]
-    assert out["answer"] == cp.INSUFFICIENT and "fabricated_citation_dropped" in out["flags"]
-    world.app.state.case_transport = Scripted(
-        {"action": "final", "answer": "Seen here.", "citations": [ev, "doc-fake:v1:p9:l9"]}
-    )
-    out = ask(world, aid, "Where?")
-    assert [c["evidence_id"] for c in out["citations"]] == [
-        ev
-    ] and "fabricated_citation_dropped" in out["flags"]
+    for cites in (["doc-fake:v1:p1:l1"], [ev, "doc-fake:v1:p9:l9"]):
+        world.app.state.case_transport = Scripted(
+            {"action": "final", "answer": "All good.", "citations": cites}
+        )
+        out = ask(world, aid, "Is everything fine?")
+        assert "All good" not in out["answer"] and out["mode"] == "unavailable"
+        assert "fabricated_citation_dropped" in out["flags"]
 
 
 @mocked

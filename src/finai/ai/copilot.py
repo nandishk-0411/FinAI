@@ -23,12 +23,15 @@ from datetime import UTC, datetime
 from finai.agent1.reader import is_injection
 from finai.agent1.shield import ShieldError, leaks, mask
 from finai.agent3.gate import APPROVAL, client_safe
+from finai.agents.decision import OUTCOME_LANGUAGE
 from finai.ai import case_facts as cf
 from finai.ai.fields import ExtractedField
 from finai.ai.llm import LlmError, Transport, extract_json
 from finai.ai.privacy import PrivacyBlocked, PrivacyGate
 from finai.ai.report import TYPE_LABEL, requirements
 from finai.ids import opaque_id
+from finai.mcp_client import McpBlocked
+from finai.mcp_server import COPILOT_SESSION
 from finai.vectors import cosine, embed
 
 MAX_STEPS = 4
@@ -313,6 +316,23 @@ class CopilotTools:
         return {"created": True, "draft_id": m["id"], "sent": False, "body": body}
 
     # -- dispatcher -----------------------------------------------------------------------
+    def run(self, name: str, args: dict | None) -> dict:
+        """Every tool use goes through the MCP gateway: assignment is re-checked, the input and
+        output gates run and the call is traced. `call` is what the gateway then executes."""
+        token = COPILOT_SESSION.set(self)
+        try:
+            return self.svc.gateway.call(
+                "copilot_case_tool",
+                {"application_id": self.app_id, "tool": name, "args": args or {}},
+                f"copilot:{self.officer.id[:8]}",
+                principal=self.officer,
+            )
+        except McpBlocked:
+            self.flags.add("tool_blocked")
+            return {"error": "That request was not allowed."}
+        finally:
+            COPILOT_SESSION.reset(token)
+
     def call(self, name: str, args: dict | None) -> dict:
         args = args if isinstance(args, dict) else {}
         if name not in TOOL_ARGS:
@@ -354,7 +374,7 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
     parts: list[str] = []
     cites: list[str] = []
     if re.search(r"discrepan|mismatch|inconsisten|differ", q):
-        r = tools.call("list_discrepancies", {})
+        r = tools.run("list_discrepancies", {})
         if r["open"]:
             parts.append("Open findings:\n" + "\n".join(f"- {o['detail']}" for o in r["open"]))
         else:
@@ -363,7 +383,7 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
             )
         cites += _cites(r)
     if re.search(r"missing|requir|outstanding|need|ask", q):
-        r = tools.call("explain_missing_requirements", {})
+        r = tools.run("explain_missing_requirements", {})
         miss = [TYPE_LABEL.get(t, t) for t in r["missing_document_types"]]
         parts.append(
             (
@@ -378,13 +398,13 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
             )
         )
     if re.search(r"histor|timeline|what happened|stage|when", q):
-        r = tools.call("get_case_history", {})
+        r = tools.run("get_case_history", {})
         parts.append(
             f"Current stage: {r['stage_now']}. "
             + "; ".join(f"{e['stage']} ({e['at'][:10]})" for e in r["timeline"][-6:])
         )
     if re.search(r"recommend|investigat|brief|summar|overall", q):
-        r = tools.call("explain_investigator_recommendation", {})
+        r = tools.run("explain_investigator_recommendation", {})
         if r.get("summary"):
             parts.append(
                 f"Investigator ({r.get('mode')}): {r['summary']} Suggested next step for a person: "
@@ -394,7 +414,7 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
             parts.append(f"The investigator has not produced a report (status: {r.get('status')}).")
         cites += _cites(r)
     if re.search(r"version|replac|chang|compar", q):
-        r = tools.call("compare_document_versions", {})
+        r = tools.run("compare_document_versions", {})
         if r["comparisons"]:
             for c in r["comparisons"]:
                 parts.append(
@@ -406,14 +426,14 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
         else:
             parts.append(r["note"])
     if re.search(r"draft|ask the customer|request", q):
-        r = tools.call("draft_customer_request", {})
+        r = tools.run("draft_customer_request", {})
         parts.append(
             f"I created an unsent draft ({r['draft_id']}) for you to review and edit."
             if r.get("created")
             else r.get("reason", "No draft was created.")
         )
     if not parts:
-        r = tools.call("search_case_evidence", {"query": question, "k": 5})
+        r = tools.run("search_case_evidence", {"query": question, "k": 5})
         if r["matches"]:
             parts.append(
                 "Closest matches in this case's documents:\n"
@@ -430,7 +450,7 @@ def _finish(
     if len(valid) != len(set(cites)):
         tools.flags.add("fabricated_citation_dropped")
     answer = (answer or "").strip()
-    if APPROVAL.search(answer):
+    if APPROVAL.search(answer) or OUTCOME_LANGUAGE.search(answer):
         tools.flags.add("decision_language_removed")
         answer, valid, insufficient = "I can't give a decision. A bank officer decides.", [], False
     try:
@@ -461,7 +481,7 @@ def _model_loop(
         action = msg.get("action") or ("final" if "answer" in msg else "")
         if action == "tool" and step < MAX_STEPS:
             name = str(msg.get("tool", ""))[:60]
-            res = tools.call(name, msg.get("args"))
+            res = tools.run(name, msg.get("args"))
             results.append({"tool": re.sub(r"[^A-Za-z_]", "", name), "result": res})
             continue
         if action == "final" or step == MAX_STEPS:
@@ -563,6 +583,14 @@ def ask(
     if transport is not None:
         try:
             answer, cites, insufficient = _model_loop(transport, message, past, tools)
+            if any(c not in tools.index for c in cites):
+                # one invented citation makes the whole answer untrustworthy, not just that line
+                tools.flags.add("fabricated_citation_dropped")
+                mode, note, transport = (
+                    "unavailable",
+                    "The model cited evidence that does not exist; showing a plain search.",
+                    None,
+                )
         except PrivacyBlocked:
             mode, note, transport = (
                 "unavailable",

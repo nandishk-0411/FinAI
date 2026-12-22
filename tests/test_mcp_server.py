@@ -88,4 +88,4 @@ def test_server_registers_every_tool(tools):
     import asyncio
 
     names = {t.name for t in asyncio.run(build_server(tools).list_tools())}
-    assert names == set(READ_ONLY) | {"request_officer_decision"}
+    assert names == set(READ_ONLY) | {"request_officer_decision", "copilot_case_tool"}
