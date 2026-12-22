@@ -27,8 +27,8 @@ def on_document_replaced(app_id: str, doc_id: str, *, svc) -> None:
     if svc.ai_queue is not None:
         from finai.ai.worker import enqueue_document
 
+        # idempotent: the replacement flow has normally queued it already. No stage is written
+        # here: by now the worker may have finished, and "waiting" would overwrite its result.
         enqueue_document(svc, svc.ai_queue, {"id": doc_id})
-        if svc.cfg.ai_pipeline:
-            svc._stage(app_id, doc_id, "queued", "Waiting to be read.")
     for fn in list(_extra):
         fn(app_id, doc_id, svc=svc)

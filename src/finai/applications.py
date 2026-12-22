@@ -458,9 +458,10 @@ class ApplicationService:
             return
         from finai.ai.worker import enqueue_document
 
-        enqueue_document(self, self.ai_queue, doc)
+        # the stage first: once the job exists the worker may finish before the next line runs
         app_id = self.row_app_of(doc["id"])
         self._stage(app_id, doc["id"], "queued", "Waiting to be read.")
+        enqueue_document(self, self.ai_queue, doc)
         if self.agentic is not None:  # a durable supervisor run starts with the upload job
             self.agentic.on_upload(app_id)
 

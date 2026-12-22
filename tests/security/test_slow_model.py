@@ -51,3 +51,19 @@ def test_the_owner_refresh_does_not_reread_files_when_the_worker_does(world):  #
     r = world.post(f"/api/applications/{aid}/analyze", headers=world.owner)
     assert r.status_code == 200, r.text
     assert world.svc.run_row(aid) is None or not world.svc.run_row(aid).get("reader")
+
+
+def test_a_late_step_in_a_replacement_cannot_put_a_read_file_back_to_waiting(world):  # noqa: F811
+    from finai.ai import hooks
+
+    aid = new_case(world)
+    doc = upload(world, aid, "gst.pdf", synth.digital_pdf([synth.GST_LINES]))
+    make_worker(world).drain()
+
+    def stage():
+        return world.svc.db.run("SELECT stage FROM documents WHERE id=?", (doc["id"],))[0]["stage"]
+
+    read = stage()
+    assert read != "queued"
+    hooks.on_document_replaced(aid, doc["id"], svc=world.svc)  # arrives after the worker finished
+    assert stage() == read

@@ -140,7 +140,8 @@ test("live Gemini journey", async ({ browser, request }) => {
   await shot(w, "7-owner-report");
 
   // 12 manager
-  await signIn(m, "manager", "manager@kycbot.test");
+  await m.goto("/#/console"); // signed in since the start
+  await m.reload();
   await expect(m.getByRole("heading", { name: "AI operations" })).toBeVisible();
   await m.waitForTimeout(3000);
   note("manager overview", await m.locator("main").innerText());
