@@ -6,6 +6,8 @@ import Lenis from "lenis";
 import { ArrowRight, ArrowUpRight, Landmark, Store, UserCog } from "lucide-react";
 import type { Role } from "./api";
 import { reduced } from "./anim";
+import shopkeeper from "./assets/shopkeeper.jpg";
+import salon from "./assets/salon.jpg";
 
 const Hero3D = lazy(() => import("./Hero3D"));
 gsap.registerPlugin(ScrollTrigger);
@@ -103,9 +105,10 @@ function People() {
   const words = "Behind every account is someone who opened the shutters this morning. FINAI does the paperwork arithmetic, so a person can spend the time on the person.".split(" ");
   return (
     <section className="f-people" id="about" aria-label="About FINAI">
-      <p className="f-words">{words.map((w, i) => <span key={i}>{w} </span>)}</p>
-      <div className="f-people-foot" data-reveal>
-        <p>Software reads, checks and explains. A bank officer decides. That line does not move.</p>
+      <figure className="f-photo"><img src={shopkeeper} alt="A shop owner smiling as a customer pays at the counter" loading="lazy" /></figure>
+      <div className="f-people-copy">
+        <p className="f-words">{words.map((w, i) => <span key={i}>{w} </span>)}</p>
+        <p className="f-people-foot" data-reveal>Software reads, checks and explains. A bank officer decides. That line does not move.</p>
       </div>
     </section>
   );
@@ -264,7 +267,10 @@ export default function FrontDoor({ go }: { go: Go }) {
         <CashFlow />
         <Solutions />
         <section className="f-security" aria-label="Trust and security">
-          <h2 data-reveal>Quietly<br />protected.</h2>
+          <div>
+            <h2 data-reveal>Quietly<br />protected.</h2>
+            <figure className="f-photo" data-reveal><img src={salon} alt="A salon owner taking a payment at the front desk" loading="lazy" /></figure>
+          </div>
           <dl>{SECURITY.map(([t, d]) => <div key={t} data-reveal><dt>{t}</dt><dd>{d}</dd></div>)}</dl>
         </section>
         <section className="f-end" aria-label="Get started">

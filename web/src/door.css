@@ -40,9 +40,15 @@
 .f-line + .f-line { color: var(--amber); }
 .f-hero-copy p { max-width: 56ch; margin: 0; }
 
-.f-people { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; gap: 48px; padding: 100px clamp(20px, 9vw, 160px); border-top: 1px solid var(--line); background: radial-gradient(70% 60% at 0% 100%, rgba(169, 103, 50, .28), transparent); }
-.front .f-words { font: 500 clamp(28px, 4.2vw, 62px)/1.16 var(--head); letter-spacing: -.035em; color: var(--ivory); max-width: 22ch; margin: 0; }
-.f-people-foot { align-self: flex-end; max-width: 34ch; border-left: 1px solid var(--amber); padding-left: 20px; }
+.f-people { min-height: 100vh; display: grid; grid-template-columns: 5fr 6fr; border-top: 1px solid var(--line); background: radial-gradient(70% 60% at 100% 100%, rgba(169, 103, 50, .28), transparent); }
+.f-people-copy { display: flex; flex-direction: column; justify-content: center; gap: 40px; padding: 90px clamp(20px, 5vw, 90px); }
+.f-photo { position: relative; margin: 0; overflow: hidden; }
+.f-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: sepia(.35) saturate(1.1) brightness(.8) contrast(1.05); }
+.f-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(200deg, rgba(232, 143, 54, .12), transparent 45%, rgba(16, 10, 7, .75)); }
+.f-people .f-photo img { object-position: 8% 50%; }
+.f-security .f-photo { height: 340px; margin-top: 48px; border-radius: 200px 200px 0 0; }
+.front .f-words { font: 500 clamp(28px, 3.3vw, 52px)/1.16 var(--head); letter-spacing: -.035em; color: var(--ivory); max-width: 22ch; margin: 0; }
+.f-people-foot { max-width: 34ch; border-left: 1px solid var(--amber); padding-left: 20px; }
 
 .f-product { padding: 140px clamp(20px, 7vw, 120px) 100px; }
 .f-product > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 100px; }
@@ -120,6 +126,7 @@
   .f-signals { border-left: 0; border-top: 1px solid var(--line); }
   .f-security dl div { grid-template-columns: 1fr; gap: 6px; }
   .f-foot { grid-template-columns: 1fr 1fr; }
-  .f-people, .f-flow { min-height: 0; padding-block: 90px; }
+  .f-flow { min-height: 0; padding-block: 90px; }
+  .f-people { min-height: 0; grid-template-columns: 1fr; } .f-people .f-photo { height: 60vh; }
 }
 @media (max-width: 420px) { .f-top { gap: 8px; } .f-btn.sm { padding: 0 14px; } .f-txns li { grid-template-columns: 1fr auto; } .f-txns small { display: none; } }
