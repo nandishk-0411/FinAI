@@ -1,14 +1,13 @@
-import { Component, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
-import { ArrowRight, Cloud, Fingerprint, KeyRound, Landmark, Lock, ShieldCheck, Store, UserCog } from "lucide-react";
+import { ArrowRight, Calculator, Check, Cloud, FileText, Fingerprint, KeyRound, Landmark, Lock, ScanText, ShieldCheck, Store, UserCog, Users } from "lucide-react";
 import type { Role } from "./api";
 import { reduced } from "./anim";
 
-const Hero3D = lazy(() => import("./Hero3D"));
 gsap.registerPlugin(ScrollTrigger);
 
 export type Go = (mode: "in" | "up", role: Role) => void;
@@ -20,19 +19,6 @@ const PORTALS = [
   { role: "officer", label: "KYC Officer", short: "Officer", Icon: Landmark },
   { role: "manager", label: "Manager", short: "Manager", Icon: UserCog },
 ] as const;
-
-function webglOk(): boolean {
-  try {
-    const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
-  } catch { return false; }
-}
-
-class Guard extends Component<{ fallback: ReactNode; children: ReactNode }, { bad: boolean }> {
-  state = { bad: false };
-  static getDerivedStateFromError() { return { bad: true }; }
-  render() { return this.state.bad ? this.props.fallback : this.props.children; }
-}
 
 /** Subtle cursor tilt for any 3D card. Off for reduced motion. */
 function useTilt<T extends HTMLElement>(max = 7) {
@@ -67,7 +53,7 @@ function Prop({ kind }: { kind: PropKind }) {
         {kind === "stack" && n(5).map((i) => <i key={i} className="ps" style={{ transform: `translateZ(${i * 22 - 44}px) rotateZ(${(i - 2) * 5}deg)` }} />)}
         {kind === "cube" && ["AI", "No AI", "KB", "Read", "Check", "Reply"].map((t, i) => <i key={i} className={`cf f${i}`}>{t}</i>)}
         {kind === "lens" && <><i className="lens-sheet" /><i className="lens-ring" /><i className="lens-handle" /></>}
-        {kind === "orbit" && <><i className="core" />{n(3).map((i) => <span key={i} className="arm" style={{ transform: `rotateY(${i * 120}deg) rotateX(${i * 25}deg)` }}><i className="orb" /></span>)}</>}
+        {kind === "orbit" && <><i className="orbit" />{n(3).map((i) => <span key={i} className="arm" style={{ transform: `rotateY(${i * 120}deg) rotateX(${i * 25}deg)` }}><i className="orb" /></span>)}</>}
         {kind === "ring" && n(8).map((i) => <i key={i} className="rc" style={{ transform: `rotateY(${i * 45}deg) translateZ(150px)` }} />)}
         {kind === "doors" && <><i className="dr l" /><i className="dr r" /><i className="dr-glow" /></>}
         {kind === "vault" && ["", "", "", "", "", ""].map((_, i) => <i key={i} className={`cf v f${i}`}>{i === 0 ? "KB" : ""}</i>)}
@@ -76,43 +62,75 @@ function Prop({ kind }: { kind: PropKind }) {
   );
 }
 
-function CssStack({ still }: { still: boolean }) {
+// Photos live in src/img so Vite hashes and serves them from /assets (the API only serves that folder). Missing files are fine.
+const PHOTOS = import.meta.glob<string>("./img/*.{jpg,jpeg,webp,avif}", { eager: true, query: "?url", import: "default" });
+const photo = (name: string) => Object.entries(PHOTOS).find(([k]) => k.includes(`/${name}.`))?.[1];
+
+/** Photograph with a warm grade. Until the file exists in src/img, a rim-lit silhouette keeps the composition whole (see web/IMAGERY.md). */
+function Portrait({ name, alt, className = "", priority = false }: { name: string; alt: string; className?: string; priority?: boolean }) {
+  const src = photo(name);
+  const [ok, setOk] = useState(true);
   return (
-    <div className={`css-stack ${still ? "still" : ""}`} aria-hidden="true">
-      <div className="css-spin">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <div key={i} className="sheet" style={{ transform: `translateZ(${(i - 2) * 26}px) rotateZ(${(i - 2) * 2}deg) translateX(${(i - 2) * 6}px)` }} />
-        ))}
-        <div className="shield-frame" style={{ transform: "translateZ(80px)" }} />
-      </div>
+    <div className={`portrait ${className}`}>
+      {ok && src
+        ? <img src={src} alt={alt} decoding="async" loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} onError={() => setOk(false)} />
+        : (
+          <svg className="silhouette" viewBox="0 0 400 500" preserveAspectRatio="xMidYMax meet" role="img" aria-label={alt}>
+            <defs>
+              <linearGradient id="rim" x1="0" x2="1"><stop offset="0" stopColor="#E8963C" stopOpacity="0" /><stop offset=".75" stopColor="#E8963C" stopOpacity=".9" /><stop offset="1" stopColor="#F4D9A8" /></linearGradient>
+              <radialGradient id="body" cx=".62" cy=".3" r=".8"><stop offset="0" stopColor="#3A2819" /><stop offset=".6" stopColor="#140E0A" /><stop offset="1" stopColor="#0A0705" /></radialGradient>
+            </defs>
+            <path d="M18 500C28 405 105 362 158 346V322C128 302 118 262 121 222C125 152 160 112 205 112C250 112 285 152 289 222C292 262 282 302 252 322V346C303 362 382 405 392 500Z" fill="url(#body)" stroke="url(#rim)" strokeWidth="1.5" strokeOpacity=".7" />
+          </svg>
+        )}
+      <span className="portrait-grade" aria-hidden="true" />
     </div>
   );
 }
 
+// Real stages of the product, left to right in the order a case moves. Coordinates share one 1000x400 box with the SVG.
+const NODES = [
+  [Store, "Owner shares papers", 150, 70, "l"], [ScanText, "Reader", 80, 200, "l"], [Calculator, "Plain-arithmetic checks", 150, 330, "l"],
+  [Landmark, "Registry look-up", 850, 70, "r"], [FileText, "Flags cite their paper", 920, 200, "r"], [Users, "Officer & manager", 850, 330, "r"],
+] as const;
+const PROOF = [
+  [Lock, "Names, IDs and phones are masked before anything is saved"], [FileText, "Every flag points back to the paper it came from"],
+  [UserCog, "Only a bank officer can approve. Software cannot"], [Fingerprint, "Every action is written to a tamper-evident history"], [KeyRound, "Role-based sign-in for owners, officers and managers"],
+] as const;
+
 function Hero({ go }: { go: Go }) {
   const still = reduced();
-  const [gl] = useState(webglOk);
-  const [show, setShow] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setShow(true), 50); return () => clearTimeout(t); }, []); // load three after first paint
-  const fallback = <CssStack still={still} />;
+  const hubY = 224; // hub centre: 56% of the 400-high viewBox
   return (
     <section className="slide hero" id="s1" aria-label="Welcome">
-      <div data-reveal>
-        <p className="kicker">KYCBOT</p>
-        <h1>Every small business has a story. Paper shouldn&apos;t hide it.</h1>
-        <p className="lead">A calm desk where handwritten bills, licences and agreements are read fairly, checked with plain arithmetic, and explained to real people.</p>
+      <div className="aurora" aria-hidden="true"><i /><i /><i /></div>
+      <div className="hero-copy" data-reveal>
+        <p className="hero-tag"><i aria-hidden="true" />KYCBOT · by FinAI</p>
+        <h1>Business banking that reads <em>real paper, fairly.</em></h1>
+        <p className="lead">Handwritten bills, licences and agreements are read, checked with plain arithmetic and explained to real people. A bank officer makes every decision.</p>
         <div className="cta-row">
           <button className="btn primary" onClick={() => go("up", "owner")}>Get Started <ArrowRight size={16} aria-hidden="true" /></button>
           <button className="btn" onClick={() => document.getElementById("s2")?.scrollIntoView({ behavior: still ? "auto" : "smooth" })}>See How It Works</button>
         </div>
       </div>
-      <div className="hero-stage" role="img" aria-label="A slowly turning stack of business pages inside a privacy shield">
-        <div className="hero-glow" />
-        {gl && show ? (
-          <Guard fallback={fallback}><Suspense fallback={fallback}><Hero3D still={still} /></Suspense></Guard>
-        ) : fallback}
+      <div className="orbit" aria-hidden="true">
+        <div className="dome" />
+        <svg viewBox="0 0 1000 400" preserveAspectRatio="none">
+          {NODES.map(([, , x, y, side], i) => {
+            const hx = side === "l" ? 450 : 550, d = `M${x} ${y} C${x + (side === "l" ? 170 : -170)} ${y} ${hx + (side === "l" ? -110 : 110)} ${hubY} ${hx} ${hubY}`;
+            return <g key={i}><path d={d} /><path className="flow" d={d} style={{ animationDelay: `${-i * 0.8}s` }} /></g>;
+          })}
+        </svg>
+        {NODES.map(([Icon, label, x, y], i) => (
+          <div key={i} className="node" style={{ left: `${x / 10}%`, top: `${y / 4}%` }}><Icon aria-hidden="true" /><span>{label}</span></div>
+        ))}
+        <div className="hub">KB</div>
+        <div className="sign"><Check aria-hidden="true" />A person signs off</div>
       </div>
-      <span className="scroll-hint">Scroll to see how it works</span>
+      <div className="assure" data-reveal>
+        <p>Built into the product today</p>
+        <ul>{PROOF.map(([Icon, t]) => <li key={t}><Icon size={20} aria-hidden="true" />{t}</li>)}</ul>
+      </div>
     </section>
   );
 }
@@ -221,7 +239,7 @@ function Investigator() {
             </div>
           ))}
         </div>
-        <div className="proof-card"><b>The proof that settles it</b><p style={{ margin: "4px 0 0", color: "#2B3A67" }}>A printed tax invoice, or the supplier&apos;s account statement, for this invoice number.</p></div>
+        <div className="proof-card"><b>The proof that settles it</b><p style={{ margin: "4px 0 0" }}>A printed tax invoice, or the supplier&apos;s account statement, for this invoice number.</p></div>
       </div>
     </section>
   );
@@ -281,6 +299,18 @@ function Journeys() {
   );
 }
 
+function Story({ go }: { go: Go }) {
+  return (
+    <section className="slide story" id="s8" aria-label="Why a person decides">
+      <Portrait className="story-portrait" name="story" alt="A bank officer reviewing a file" />
+      <p className="kicker">People first</p>
+      <h2 data-reveal>Software informs. A person decides.</h2>
+      <p className="lead" data-reveal>Every flag shows the paper it came from, so the officer can ask a fair question and the owner can answer it. Nothing is approved by the software.</p>
+      <div data-reveal><button className="btn" onClick={() => go("up", "owner")}>Start with your papers <ArrowRight size={16} aria-hidden="true" /></button></div>
+    </section>
+  );
+}
+
 function Trust({ go }: { go: Go }) {
   const items = [
     [Cloud, "A locked cloud vault", "Documents sit in private storage that only the server can open."],
@@ -291,7 +321,7 @@ function Trust({ go }: { go: Go }) {
     [Lock, "Humans sign off", "Only a bank officer can approve. Software cannot."],
   ] as const;
   return (
-    <section className="slide" id="s8" aria-label="Privacy and manager control">
+    <section className="slide" id="s9" aria-label="Privacy and manager control">
       <p className="kicker">Built-in privacy &amp; manager control</p>
       <Prop kind="vault" />
       <h2 data-reveal>Private by design. Controlled by people.</h2>
@@ -312,6 +342,12 @@ export default function FrontDoor({ go }: { go: Go }) {
 
   useLayoutEffect(() => {
     if (reduced()) return;
+    let raf = 0;
+    const glow = (e: PointerEvent) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { root.current?.style.setProperty("--mx", `${e.clientX}px`); root.current?.style.setProperty("--my", `${e.clientY}px`); });
+    };
+    window.addEventListener("pointermove", glow, { passive: true });
     const lenis = new Lenis({ lerp: 0.09 });
     lenis.on("scroll", ScrollTrigger.update);
     const tick = (t: number) => lenis.raf(t * 1000);
@@ -328,7 +364,7 @@ export default function FrontDoor({ go }: { go: Go }) {
         ScrollTrigger.create({ trigger: s, start: "top 55%", end: "bottom 55%", onToggle: (st) => st.isActive && setActive(i) });
       });
     }, root);
-    return () => { ctx.revert(); gsap.ticker.remove(tick); lenis.destroy(); };
+    return () => { window.removeEventListener("pointermove", glow); cancelAnimationFrame(raf); ctx.revert(); gsap.ticker.remove(tick); lenis.destroy(); };
   }, []);
 
   return (
@@ -344,8 +380,8 @@ export default function FrontDoor({ go }: { go: Go }) {
           <button type="button" className="btn primary portal-cta" onClick={() => go("up", "owner")}>Get Started</button>
         </nav>
       </header>
-      <nav className="dots" aria-label="Slides">{Array.from({ length: 8 }, (_, i) => <a key={i} href={`#s${i + 1}`} className={active === i ? "on" : ""} aria-label={`Slide ${i + 1}`} />)}</nav>
-      <Hero go={go} /><Problem /><Desk /><ReaderSlide /><Investigator /><Partner /><Journeys /><Trust go={go} />
+      <nav className="dots" aria-label="Slides">{Array.from({ length: 9 }, (_, i) => <a key={i} href={`#s${i + 1}`} className={active === i ? "on" : ""} aria-label={`Slide ${i + 1}`} />)}</nav>
+      <Hero go={go} /><Problem /><Desk /><ReaderSlide /><Investigator /><Partner /><Journeys /><Story go={go} /><Trust go={go} />
     </div>
   );
 }

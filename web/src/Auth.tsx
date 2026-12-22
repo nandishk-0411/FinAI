@@ -54,13 +54,13 @@ export default function Auth({ mode: m0, role: r0, onIn, onBack, offline }: Prop
     <div className="auth">
       <section className="auth-brand" aria-label="About KYCBOT">
         <div className="brand" style={{ padding: 0 }}><span className="logo">KB</span><span>KYCBOT<small>Fair reviews for real paper</small></span></div>
-        <h1>Every small business has a story.</h1>
+        <h1>Every small business has <em>a story.</em></h1>
         <ul>
           <li><FileCheck2 size={18} aria-hidden="true" />Every note points back to the paper it came from.</li>
           <li><Landmark size={18} aria-hidden="true" />Made for business owners and bank officers.</li>
           <li><Lock size={18} aria-hidden="true" />Personal details are hidden before anyone else reads them.</li>
         </ul>
-        <p className="t3" style={{ color: "#8FA3BF" }}>{cfg?.banner ?? "Demo only: please use made-up documents."}</p>
+        <p className="t3 demo" style={{ textAlign: "left" }}>{cfg?.banner ?? "Demo only: please use made-up documents."}</p>
       </section>
       <section className="auth-form">
         <div className="auth-card">
