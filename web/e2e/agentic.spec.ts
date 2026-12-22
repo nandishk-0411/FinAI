@@ -305,6 +305,12 @@ test.describe.serial("agentic KYC scenario", () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
         await shot(page, "manager-workflow-mobile");
       }
+      const tabs = page.getByRole("tab");
+      for (let i = 0; i < (await tabs.count()); i++) { // wide tables scroll inside their own box, never the page
+        await tabs.nth(i).click();
+        await expect(tabs.nth(i)).toHaveAttribute("aria-selected", "true");
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), { message: `${name} tab ${i}` }).toBeLessThanOrEqual(1);
+      }
       await ctx.close();
     }
   });

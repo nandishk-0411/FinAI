@@ -216,7 +216,7 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     await ctx.clearCookies(); // the refresh cookie is gone: the next call cannot renew
     await page.evaluate(() => fetch("/api/auth/profile", { headers: { Authorization: "Bearer stale" } }));
     await page.reload();
-    await expect(page.getByRole("button", { name: /Sign In|Owner/i }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Login" })).toBeVisible();
     await expect(page).toHaveURL(/#\/$/);
     await ctx.close();
     const b = await fresh(browser);
@@ -245,20 +245,23 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     test(`homepage navigation stays on screen and reaches each portal (${label})`, async ({ browser }) => {
       const { ctx, page } = await fresh(browser, viewport);
       await page.goto("/");
+      const login = page.getByRole("button", { name: "Login" });
       const nav = page.getByRole("navigation", { name: "Sign in to a portal" });
-      await expect(nav).toBeVisible();
+      await expect(login).toBeVisible();
       await page.mouse.wheel(0, 3000);
       await page.waitForTimeout(600);
-      await expect(nav).toBeInViewport();
+      await expect(login).toBeInViewport();
       await noSideScroll(page);
+      await login.click();
       for (const b of await nav.getByRole("button").all()) {
         if (await b.isVisible()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(40); // touch-sized
       }
       for (const [role, label] of [["owner", "Business Owner"], ["officer", "KYC Officer"], ["manager", "Manager"]]) {
+        if (!(await nav.isVisible())) await login.click();
         await page.getByRole("button", { name: `${label} portal sign in` }).click();
         await expect(page).toHaveURL(new RegExp(`#/signin/${role}`));
         await page.goBack(); // in-app navigation: no reload, so no extra session probe against the per-IP cap
-        await expect(nav).toBeVisible();
+        await expect(login).toBeVisible();
       }
       await ctx.close();
     });

@@ -79,7 +79,7 @@ The full market and competitor analysis (scoring, sizing, comparables and unveri
 | API | `src/finai/api/`, `src/finai/auth/` | FastAPI: accounts (Argon2, JWT, optional email OTP and TOTP), client uploads, officer review, decisions |
 | Forecast | `src/finai/forecast/` | Monthly turnover range for GST anomaly flags (TimesFM 2.5 when installed, otherwise a labelled baseline) |
 | MCP server | `src/finai/mcp_server.py` | Read-only tools; approvals stay human-gated |
-| Web app | `web/` | React, Vite and Tailwind: sign-in, client portal, officer queue and workbench |
+| Web app | `web/` | React and Vite: sign-in, client portal, officer queue and workbench |
 
 Decisions are recorded in `docs/adr/`; terms are in `GLOSSARY.md`; design docs are in `Documents/`.
 

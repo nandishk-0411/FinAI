@@ -112,7 +112,7 @@ This documentation branch is separate from active functional and UI branches. In
   from the Investigator and the rules. Connecting it is an owner decision.
 - Retrieval: an officer gets only the case's own business; another officer's case is 404; owner and manager
   are refused. The copilot cites the exact quantity, rate and total lines and finds nothing of another case.
-- One case: 21 calls, 19 answered, 2 "busy" (503). No generated name, business name or PAN in any request.
+- One case: 20 calls, 18 answered, 2 "busy" (503). No generated name, business name or PAN in any request.
 - Fail-closed, with the real connection: a PAN, a phone number or a labelled name placed in the evidence
   gave 0 requests and a case marked for manual review.
 - Evaluation `python -m finai.eval`: gates pass, but its model is scripted, so it does not measure Gemini.
@@ -127,3 +127,15 @@ This documentation branch is separate from active functional and UI branches. In
 - Tests after these changes: the whole Python suite without OCR-marked tests, 826 passed, 2 skipped, 1 xfailed.
 - Memory: the worker peaked at 1.72 GB while reading one scan and one short PDF.
 
+
+### 22 December 2026: redesign combined on `integration/expo-redesign`
+- Branch from `fix/privacy-release` with `origin/main` (`2416791`) merged in. Not merged anywhere, not deployed.
+- The home and sign-in pages are the teammates' redesign. The three portals keep their blue design and working
+  screens (`Officer.tsx`: ours; the redesign had only recoloured parts that no longer exist).
+- The role is called **KYC Officer** everywhere, as in the portals; the redesign said "Officer".
+- Home page wording corrected where the app does not do it: no check against official records, no loan
+  journey (that section now describes the three portals), and the Reply Assistant can answer an owner directly.
+- The redesign's stylesheet leaked into the portals: rotated logo, dark checkbox and select controls, two phone
+  screens scrolling sideways (officer Evidence, manager Officers). Fixed in `ds.css`; the phone test now opens every tab.
+- Checked by screenshot at 1280 px and 390 px: home, sign-in and every tab of the three portals; no sideways
+  scroll. The text contrast check found one shortfall, a decorative "/" in the page path.

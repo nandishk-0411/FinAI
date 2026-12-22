@@ -52,3 +52,13 @@ export const FLAG_NOTE: Record<string, string> = {
 };
 export const DECISION: Record<string, string> = { APPROVE: "Approved", REQUEST_RESCAN: "More documents requested", ESCALATE_HARD_FAIL: "Escalated", PENDING: "Pending" };
 export const COMM_KIND: Record<string, string> = { replacement_request: "Replacement request", status_update: "Status update", clarification_request: "Clarification" };
+
+/** The home page's worked example: a made-up case checked against a made-up register, never a real one. */
+export const CHECK_NAME: Record<string, string> = {
+  pan: "Tax ID format", gstin: "GST registration number", invoice_math: "Invoice adds up",
+  registry: "Matches the sample register", sales_trend: "Sales trend",
+};
+export const checkPill = (status: string): { label: string; tone: "ok" | "blocked" | "look" | "idle" } =>
+  status === "PASS" ? { label: "Checks Out", tone: "ok" } : status === "HARD_FAIL" ? { label: "Blocked — Fix Needed", tone: "blocked" }
+    : status === "SOFT_FLAG" ? { label: "Worth a Look", tone: "look" } : { label: "Not checked", tone: "idle" };
+export const money = (n: number) => `₹${n.toLocaleString("en-IN")}`;
