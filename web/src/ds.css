@@ -227,3 +227,4 @@
 .k-shell ::selection { background: rgba(232, 150, 60, .35); }
 @media (prefers-reduced-motion: no-preference) { .k-col > main, .k-col > section { animation: kin .28s cubic-bezier(.22, 1, .36, 1) both; } }
 @keyframes kin { from { opacity: 0; transform: translateY(8px); } }
+.chip { justify-self: start; width: fit-content; } /* a lone chip in a grid cell must not stretch */
