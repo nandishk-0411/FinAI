@@ -204,3 +204,21 @@ def test_masked_viewer_serves_only_redacted_derivative(world):
         ).status_code
         == 404
     )
+
+
+def test_a_document_with_an_illegible_field_is_never_called_readable(world):
+    aid = new_case(world)
+    upload(world, aid, "gst.pdf", synth.digital_pdf([[*synth.GST_LINES[:-1], "GSTIN: 29SYNTF0001R1Z[illegible]"]]))
+    make_worker(world).drain()
+    o = world.get(f"/api/owner/applications/{aid}/overview", headers=world.owner).json()
+    assert o["documents_detail"][0]["status"]["label"] == "Needs a clearer copy"
+
+
+def test_consistency_is_not_claimed_before_the_cross_checks_have_run(world):
+    aid = new_case(world)
+    upload(world, aid, "pan.pdf", synth.digital_pdf([synth.PAN_LINES]))
+    upload(world, aid, "gst.pdf", synth.digital_pdf([synth.GST_LINES]))
+    make_worker(world).run_once()  # one file read, the other still queued: nothing compared yet
+    o = world.get(f"/api/owner/applications/{aid}/overview", headers=world.owner).json()
+    labels = [d["status"]["label"] for d in o["documents_detail"]]
+    assert "Readable and consistent" not in labels, labels

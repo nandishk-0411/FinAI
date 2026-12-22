@@ -177,6 +177,7 @@ def document_outcome(
     job_status: str | None = None,
     failure_code: str | None = None,
     requested_reason: str | None = None,
+    cross_checked: bool = True,
 ) -> dict:
     """The outcome of the DOCUMENT CHECK only. It is not a KYC decision and never says verified.
     `requested_reason`: the owner-safe reason when the assigned officer asked for a replacement."""
@@ -223,6 +224,12 @@ def document_outcome(
             "code": "team_review",
             "label": "With the bank team for review",
             "detail": "The bank team will look at this file alongside the others.",
+        }
+    if not cross_checked:  # "consistent" is a claim about the other documents: not made yet
+        return base | {
+            "code": "reading",
+            "label": "Being read and checked",
+            "detail": "This file was read. It has not been compared with your other documents yet.",
         }
     return base | {
         "code": "readable_consistent",

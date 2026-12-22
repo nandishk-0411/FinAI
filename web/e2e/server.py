@@ -1,6 +1,8 @@
 """Clean KYCBOT server for the Playwright run: empty database, demo accounts only, local vault."""
 
+import atexit
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -46,7 +48,14 @@ def _work() -> None:
             time.sleep(1)
 
 
-threading.Thread(target=_work, daemon=True).start()
+if os.environ["FINAI_PARSER"] == "docling":
+    # Docling is heavy: run it in its own process so the API keeps answering, as in production.
+    child_env = {**os.environ, "FINAI_SEED_DEMO": "0", "PYTHONPATH": str(ROOT / "src")}
+    worker = subprocess.Popen([sys.executable, str(Path(__file__).with_name("worker.py"))], env=child_env)
+    atexit.register(worker.kill)
+else:
+    threading.Thread(target=_work, daemon=True).start()
+
 
 uvicorn.run(
     app,

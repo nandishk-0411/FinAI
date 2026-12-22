@@ -112,6 +112,8 @@ def load(svc, queue, app_id: str) -> dict:
             job_status=latest["status"] if latest else None,
             failure_code=(latest or {}).get("failure_code"),
             requested_reason=asked.get(d["id"]),
+            # no pipeline jobs means the legacy check, which compares everything in one pass
+            cross_checked=not jobs or bool(checks and ai["status"] != "stale_replaced"),
         )
         chain, cur = [], d["id"]
         while cur in by_new and len(chain) < 20:

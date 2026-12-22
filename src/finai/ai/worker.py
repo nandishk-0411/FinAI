@@ -15,6 +15,7 @@ import socket
 import uuid
 from datetime import UTC, datetime
 
+from finai.agent1.reader import CANNOT_READ
 from finai.agent1.shield import ShieldError, mask
 from finai.ai import PIPELINE_VERSION
 from finai.ai.briefing import build_briefing
@@ -345,10 +346,12 @@ class PipelineWorker:
                 result = self._case_stages(job, app, extracted)
                 if result:
                     return result
-        for other, _ in extracted if ready else []:  # case finished: settle every file's stage
+        for other, other_fields in extracted if ready else []:  # case finished: settle every file
             if other.document_id != doc_id:
-                self._finish_doc({**job, "document_id": other.document_id}, other, None)
-        self._finish_doc(job, read, d)
+                self._finish_doc(
+                    {**job, "document_id": other.document_id}, other, None, other_fields
+                )
+        self._finish_doc(job, read, d, dict((r.document_id, f) for r, f in extracted).get(doc_id))
         self.q.succeed(job["id"], wid)
         return "succeeded"
 
@@ -518,8 +521,9 @@ class PipelineWorker:
             ),
         )
 
-    def _finish_doc(self, job: dict, read: ReadDocument, d: dict) -> None:
-        if read.status == ReadStatus.OK:
+    def _finish_doc(self, job: dict, read: ReadDocument, d: dict, fields=None) -> None:
+        unread = any(f.observed == CANNOT_READ for f in fields or [])
+        if read.status == ReadStatus.OK and not unread:
             self._doc_stage(job, "ready_for_officer", "Read and ready for the bank team.")
         else:
             self._doc_stage(

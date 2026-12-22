@@ -43,7 +43,7 @@ export default function OwnerCase({ s, id, offline, onBack }: { s: Session; id: 
       try { await api.appUpload(s, id, f, (pct) => patch(k, { pct })); saved++; drop(k); }
       catch (x) { patch(k, { error: errText(x) }); }
     }
-    if (saved) { await refreshChecks(); setNotice(`${saved} file${saved === 1 ? "" : "s"} received. We are reading ${saved === 1 ? "it" : "them"} now.`); }
+    if (saved) { void refreshChecks(); setNotice(`${saved} file${saved === 1 ? "" : "s"} received. We are reading ${saved === 1 ? "it" : "them"} now.`); }
     setSending((n) => n - 1);
   }
   async function replace(doc: OwnerDoc, f: File) {
@@ -54,7 +54,7 @@ export default function OwnerCase({ s, id, offline, onBack }: { s: Session; id: 
     try {
       const r = await api.ownerReplace(s, id, doc.document_id, f, (pct) => patch(doc.document_id, { pct }));
       drop(doc.document_id);
-      await refreshChecks();
+      void refreshChecks(); // never hold the upload on the checks: they can take as long as reading does
       setNotice(`${r.message} Only ${doc.filename} was replaced; your other documents were not touched.`);
     } catch (x) { patch(doc.document_id, { error: errText(x) }); }
     finally { setSending((n) => n - 1); }

@@ -11,6 +11,12 @@ const OFFICER = { name: "Ravi Nair", email: "ravi.agentic@example.com", branch: 
 const file = (n: string) => path.join(process.cwd(), "e2e", "files", n);
 const SHOTS = process.env.E2E_SHOTS === "1" ? path.join(process.cwd(), "..", "docs", "screenshots") : "";
 const state: { code?: string; appId?: string; app2?: string } = {};
+/** E2E_PARSER=docling runs the same scenario on image-only scans read by the real Docling/OCR worker. */
+const DOCLING = process.env.E2E_PARSER === "docling";
+const INV = DOCLING ? "invoice_scan.png" : "invoice.txt";
+const CLEAR = DOCLING ? "invoice_clear_scan.png" : "invoice_clear.txt";
+const DEED = DOCLING ? "deed_scan.pdf" : "deed.txt";
+const READ = DOCLING ? 600_000 : 60_000; // background reading; a cold Docling start alone takes 30 s or more
 const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
 
@@ -60,6 +66,7 @@ async function assignTo(browser: Browser, appId: string, officerEmail: string) {
 }
 
 test.describe.serial("agentic KYC scenario", () => {
+  if (DOCLING) test.describe.configure({ timeout: 900_000 });
   test("manager invites an officer, who signs up and sees an honest empty inbox", async ({ browser }) => {
     const m = await fresh(browser);
     await signIn(m.page, "manager", "manager@kycbot.test");
@@ -87,16 +94,23 @@ test.describe.serial("agentic KYC scenario", () => {
     state.appId = page.url().split("/").pop()!;
     await expect(page.getByText("No documents yet")).toBeVisible();
     await expect(page.getByText("Being assigned")).toBeVisible();
-    await page.getByLabel("Choose documents to upload").setInputFiles([file("invoice.txt"), file("deed.txt")]);
+    const timings: number[] = [];
+    page.on("requestfinished", (r) => {
+      if (r.method() === "POST" && /\/documents$/.test(new URL(r.url()).pathname)) timings.push(r.timing().responseEnd);
+    });
+    await page.getByLabel("Choose documents to upload").setInputFiles([file(INV), file(DEED)]);
+    await expect.poll(() => timings.length, { timeout: 30_000 }).toBe(2);
+    console.log(`upload responses (ms): ${timings.map(Math.round).join(", ")}`);
+    expect(Math.max(...timings)).toBeLessThan(5_000); // the file is stored and queued; reading happens later
     const docs = page.getByRole("list", { name: "Your documents" });
-    await expect(docs.getByText("invoice.txt")).toBeVisible({ timeout: 60_000 });
+    await expect(docs.getByText(INV)).toBeVisible({ timeout: READ });
     // the stage comes from the server, and each document says what the check found, in plain words
-    await expect(docs.getByText("Readable and consistent")).toBeVisible({ timeout: 60_000 });
+    await expect(docs.getByText("Readable and consistent")).toBeVisible({ timeout: READ });
     await expect(docs.getByText("Needs a clearer copy")).toBeVisible();
     await expect(docs.getByText(/hard to read/i)).toBeVisible();
     await expect(page.getByText("Not yet verified against an official source.").first()).toBeVisible();
     await expect(page.getByRole("list", { name: "Processing stages" }).getByRole("listitem")).toHaveCount(8);
-    await expect(page.getByText(/Officer: Officer .*/)).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByText(/Officer: Officer .*/)).toBeVisible({ timeout: READ });
     await expect(page.getByRole("heading", { name: "Decision" })).toBeVisible();
     await expect(page.getByText("Not decided yet")).toBeVisible();
     await expect(page.getByText(/not a KYC decision/i).first()).toBeVisible();
@@ -109,8 +123,8 @@ test.describe.serial("agentic KYC scenario", () => {
     await page.getByRole("button", { name: "Start application" }).click();
     await expect(page).toHaveURL(/#\/files\/APP-/);
     state.app2 = page.url().split("/").pop()!;
-    await page.getByLabel("Choose documents to upload").setInputFiles(file("deed.txt"));
-    await expect(page.getByRole("list", { name: "Your documents" }).getByText("deed.txt")).toBeVisible({ timeout: 60_000 });
+    await page.getByLabel("Choose documents to upload").setInputFiles(file(DEED));
+    await expect(page.getByRole("list", { name: "Your documents" }).getByText(DEED)).toBeVisible({ timeout: READ });
     await page.getByRole("button", { name: /All applications/ }).click();
     await expect(page.getByRole("list", { name: "Your applications" }).getByRole("listitem")).toHaveCount(2);
     await shot(page, "owner-list-desktop");
@@ -133,11 +147,13 @@ test.describe.serial("agentic KYC scenario", () => {
     // document-level findings and the masked viewer
     await page.getByRole("tab", { name: /^Documents/ }).click();
     await expect(page.getByText("Quantity x rate is 50000, but the total reads 51000.")).toBeVisible();
-    await page.getByRole("button", { name: "View masked copy of invoice.txt" }).click();
-    const masked = page.getByRole("region", { name: "Masked text" });
-    await expect(masked).toContainText("Invoice No", { timeout: 30_000 });
+    await page.getByRole("button", { name: `View masked copy of ${INV}` }).click();
+    const viewer = page.getByRole("region", { name: /^Masked copy of/ });
+    if (DOCLING) await expect(viewer.getByRole("img", { name: `Masked scan of ${INV}` })).toBeVisible({ timeout: 180_000 });
+    else await expect(page.getByRole("region", { name: "Masked text" })).toContainText("Invoice No", { timeout: 30_000 });
     await expect(page.getByText(/original is not shown here/i)).toBeVisible();
-    await shot(page, "officer-case-desktop");
+    if (!DOCLING) await shot(page, "officer-case-desktop");
+    else await shot(page, "docling-officer-case");
     // copilot: a case question, cited evidence chips that jump to the document and page
     const q = page.getByLabel("Ask about this case");
     await q.fill("Which documents disagree on the PAN?");
@@ -148,11 +164,11 @@ test.describe.serial("agentic KYC scenario", () => {
     const chip = log.getByRole("button", { name: /^Open evidence/ }).first();
     await expect(chip).toBeVisible();
     await chip.click();
-    await expect(page.getByRole("region", { name: "Masked text" })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Masked copy of/ })).toBeVisible({ timeout: 180_000 });
     await expect(page.getByText(/Masked copy: /).first()).toBeVisible();
     // the officer edits the generated draft into a precise replacement request and sends it
     await page.getByRole("tab", { name: /^Communication/ }).click();
-    await page.getByLabel("Edit draft reply").first().fill("Please upload a clear typed copy of invoice.txt: the total does not match quantity x rate.");
+    await page.getByLabel("Edit draft reply").first().fill(`Please upload a clear typed copy of ${INV}: the total does not match quantity x rate.`);
     await page.getByRole("button", { name: /Send to owner/ }).first().click();
     await expect(page.getByText("Sent to the owner.")).toBeVisible();
     await ctx.close();
@@ -163,28 +179,28 @@ test.describe.serial("agentic KYC scenario", () => {
     await signIn(page, "owner", OWNER.email);
     await expect(page).toHaveURL(/#\/files$/);
     await page.goto(`/#/files/${state.appId}`);
-    await expect(page.getByRole("list", { name: "Outstanding requirements" }).getByText(/invoice\.txt/)).toBeVisible();
-    await expect(page.getByText("Please upload a clear typed copy of invoice.txt")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Outstanding requirements" }).getByText(new RegExp(INV.replace(".", "\\.")))).toBeVisible();
+    await expect(page.getByText(`Please upload a clear typed copy of ${INV}`)).toBeVisible();
     // notifications reach the owner
     await page.getByRole("button", { name: /^Notifications/ }).click();
     await expect(page.getByRole("dialog", { name: "Notifications" }).getByText(/KYC officer/).first()).toBeVisible();
     await page.keyboard.press("Escape");
     const writes: string[] = [];
     page.on("request", (r) => { if (r.method() === "POST" && /\/documents/.test(r.url())) writes.push(new URL(r.url()).pathname); });
-    await page.getByLabel("Choose a replacement for invoice.txt").setInputFiles(file("invoice_clear.txt"));
-    await expect(page.getByText(/Only invoice\.txt was replaced/)).toBeVisible({ timeout: 30_000 });
+    await page.getByLabel(`Choose a replacement for ${INV}`).setInputFiles(file(CLEAR));
+    await expect(page.getByText(`Only ${INV} was replaced`, { exact: false })).toBeVisible({ timeout: 30_000 });
     const docs = page.getByRole("list", { name: "Your documents" });
-    const row = docs.getByRole("listitem").filter({ hasText: "invoice_clear.txt" });
-    await expect(row.getByText("Readable and consistent")).toBeVisible({ timeout: 60_000 });
+    const row = docs.getByRole("listitem").filter({ hasText: CLEAR });
+    await expect(row.getByText("Readable and consistent")).toBeVisible({ timeout: READ });
     await expect(row.getByText("Version history (2)")).toBeVisible();
     // exactly one replacement went to the server, for that one document; nothing else was uploaded
     expect(writes.filter((p) => /\/replace$/.test(p))).toHaveLength(1);
     expect(writes.filter((p) => !/\/replace$/.test(p))).toHaveLength(0);
     // the other document is untouched (still version 1, no history)
-    const deed = docs.getByRole("listitem").filter({ hasText: "deed.txt" });
+    const deed = docs.getByRole("listitem").filter({ hasText: DEED });
     await expect(deed.getByText(/version 1/)).toBeVisible();
     await expect(deed.getByText(/Version history/)).toHaveCount(0);
-    await expect(page.getByText(/invoice\.txt was replaced .* by invoice_clear\.txt/)).toBeVisible();
+    await expect(page.getByText(new RegExp(`${INV} was replaced .* by ${CLEAR}`))).toBeVisible();
     await ctx.close();
   });
 
@@ -194,8 +210,8 @@ test.describe.serial("agentic KYC scenario", () => {
     await expect(o.page).toHaveURL(/#\/inbox$/);
     await o.page.goto(`/#/inbox/${state.appId}`);
     await o.page.getByRole("tab", { name: /^Documents/ }).click();
-    const inv = o.page.getByRole("list", { name: "Case documents" }).getByRole("listitem").filter({ has: o.page.getByRole("button", { name: "View masked copy of invoice_clear.txt" }) });
-    await expect(inv.getByText("Readable and consistent")).toBeVisible({ timeout: 60_000 });
+    const inv = o.page.getByRole("list", { name: "Case documents" }).getByRole("listitem").filter({ has: o.page.getByRole("button", { name: `View masked copy of ${CLEAR}` }) });
+    await expect(inv.getByText("Readable and consistent")).toBeVisible({ timeout: READ });
     await expect(inv.getByText("Previous versions (1)")).toBeVisible();
     await o.page.getByRole("tab", { name: "Decision" }).click();
     await o.page.getByLabel("Your reason").fill("All documents read clearly and agree after the replacement.");
