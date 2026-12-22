@@ -4,7 +4,7 @@ import hashlib
 import os
 import tempfile
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -38,7 +38,7 @@ from finai.api.store import (
 )
 from finai.api.views import client_view, officer_summary, officer_view
 from finai.auth import AuthError, AuthService, Mailer, SqliteUserRepository, User, make_mailer
-from finai.config import DEMO_BANNER, Settings
+from finai.config import DEMO_BANNER, Settings, mixed_projects
 from finai.db import Database, make_database
 from finai.gates import GateError, business_pans_of, output_gate
 from finai.pipeline import run_pipeline
@@ -145,6 +145,8 @@ def create_app(
         cfg.use_supabase and cfg.database_url and cfg.storage_backend == "supabase"
     ):
         raise RuntimeError("Persistent mode requires Supabase database and private storage.")
+    if mixed := mixed_projects(cfg):
+        raise RuntimeError(f"These settings point at different Supabase projects: {mixed}.")
     db = db or (make_database(cfg))
     auth = AuthService(cfg, SqliteUserRepository(db), mailer or make_mailer(cfg))
     storage = storage or make_storage(cfg)
@@ -382,6 +384,24 @@ def create_app(
             # False means a restart signs everyone out: set FINAI_JWT_SECRET (or run locally).
             "sessions": {"survive_restart": cfg.secret_source != "random"},
         }
+
+    @app.get("/api/ready")
+    def ready(response: Response):
+        """For uptime checks: 503 when people cannot work. A missing reader is reported, because
+        files are still accepted and wait for it. No names, counts or addresses."""
+        reader = "not_used"
+        try:
+            db.run("SELECT 1 AS ok")
+            db_ok = True
+            if cfg.ai_pipeline:
+                cut = (datetime.now(UTC) - timedelta(seconds=90)).isoformat()
+                seen = db.run("SELECT 1 AS x FROM worker_heartbeats WHERE last_seen>=?", (cut,))
+                reader = "running" if seen else "not_running"
+        except Exception:
+            db_ok = False
+        response.status_code = 200 if db_ok else 503
+        response.headers["Cache-Control"] = "no-store"
+        return {"ready": db_ok, "database": db_ok, "document_reader": reader}
 
     @app.get("/api/auth/config")
     def auth_config():

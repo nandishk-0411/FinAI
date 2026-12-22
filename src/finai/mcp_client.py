@@ -8,6 +8,7 @@ call made through this client is checked and recorded exactly like one from any 
 import asyncio
 import contextvars
 import json
+import queue
 import threading
 from typing import Any
 
@@ -42,14 +43,41 @@ def _run(coro):
 
 
 class McpGateway:
+    """Every call runs in its own event loop. A FastMCP server keeps asyncio locks, which only work
+    inside one loop: two overlapping calls on one server could wait for each other for ever. So a
+    server is lent to one call at a time, and a further one is built when all are in use."""
+
+    IDLE = 8  # servers kept for reuse; more may exist while more calls overlap
+
     def __init__(self, tools: KycbotTools):
         self.tools, self.server = tools, build_server(tools)
+        self._free: queue.LifoQueue = queue.LifoQueue(self.IDLE)
+        self._free.put(self.server)
 
-    async def _call(self, tool: str, args: dict, caller: str):
+    def _exchange(self, tool: str, args: dict, caller: str):
+        try:
+            server = self._free.get_nowait()
+        except queue.Empty:
+            server = build_server(self.tools)
+        try:
+            out = _run(self._call(server, tool, args, caller))
+        except McpBlocked:  # a refusal is a normal answer: the server is fine
+            self._give_back(server)
+            raise
+        self._give_back(server)  # after any other error the server is dropped
+        return out
+
+    def _give_back(self, server) -> None:
+        try:
+            self._free.put_nowait(server)
+        except queue.Full:
+            pass
+
+    async def _call(self, server, tool: str, args: dict, caller: str):
         from fastmcp import Client
         from fastmcp.exceptions import ToolError
 
-        async with Client(self.server) as c:
+        async with Client(server) as c:
             try:
                 res = await c.call_tool(tool, {**args, "caller": caller})
             except ToolError as e:
@@ -70,7 +98,7 @@ class McpGateway:
 
         token = PRINCIPAL.set(principal)
         try:
-            data = _run(self._call(tool, args, caller))
+            data = self._exchange(tool, args, caller)
         finally:
             PRINCIPAL.reset(token)
         if isinstance(data, dict) and set(data) == {"result"}:  # fastmcp wraps non-object returns
