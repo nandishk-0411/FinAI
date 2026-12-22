@@ -487,9 +487,11 @@ def _read_pdf(doc, data, limits, opts, state, langs):
     kinds: dict[int, str] = {}
     for i, page in enumerate(reader.pages, 1):
         text = (page.extract_text() or "").strip()
-        kinds[i] = (
-            "text_layer" if (len(text) >= limits.min_text_chars and not opts.force_ocr) else "ocr"
-        )
+        hidden = bool(text) and dr.has_invisible_text(page)
+        if hidden and dr.HIDDEN_TEXT not in doc.warnings:
+            doc.warnings.append(dr.HIDDEN_TEXT)
+        digital = len(text) >= limits.min_text_chars and not hidden and not opts.force_ocr
+        kinds[i] = "text_layer" if digital else "ocr"
     # contiguous runs of the same kind -> one Docling call each (mixed PDFs decide per page)
     runs, start = [], 1
     for i in range(2, n + 2):

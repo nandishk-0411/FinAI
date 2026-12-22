@@ -353,6 +353,26 @@ def _read_plain(doc: ReadDocument, ext: str, data: bytes) -> None:
     doc.pages[0].line_count = len(doc.lines)
 
 
+_INVISIBLE = re.compile(rb"(?<![\d.])[37]\s+Tr\b")  # PDF text modes 3 and 7: drawn, never shown
+HIDDEN_TEXT = "This PDF holds text that nobody can see. Only what the page shows was read."
+
+
+def has_invisible_text(page) -> bool:
+    """Text a person cannot see must not be believed over what they can see, whether it comes from
+    an earlier OCR program or from someone who wants the checks to read another total."""
+    try:
+        streams = [page.get_contents()]
+        forms = (page.get("/Resources") or {}).get("/XObject") or {}
+        streams += [f.get_object() for f in forms.values()]
+        return any(
+            _INVISIBLE.search(s.get_data())
+            for s in streams
+            if s is not None and s.get("/Subtype") != "/Image"
+        )
+    except Exception:  # noqa: BLE001 - cannot tell: treat the page as a picture
+        return True
+
+
 def _read_pdf(doc, data, engine, limits, langs) -> ReadDocument | None:
     from pypdf import PdfReader
 
@@ -374,7 +394,10 @@ def _read_pdf(doc, data, engine, limits, langs) -> ReadDocument | None:
     lineno = 0
     for i, page in enumerate(reader.pages):
         text = (page.extract_text() or "").strip()
-        if len(text) >= limits.min_text_chars:  # digital page: exact text, no OCR
+        hidden = bool(text) and has_invisible_text(page)
+        if hidden and HIDDEN_TEXT not in doc.warnings:
+            doc.warnings.append(HIDDEN_TEXT)
+        if len(text) >= limits.min_text_chars and not hidden:  # digital page: exact text, no OCR
             texts = [t.strip() for t in text.splitlines() if t.strip()]
             doc.pages.append(
                 PageRead(

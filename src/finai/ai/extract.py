@@ -103,7 +103,7 @@ INDIC_LABELS = {
     "gstin": ("जीएसटीआईएन", "જીએસટીઆઈએન"),
 }
 _INDIC = {label: name for name, labels in INDIC_LABELS.items() for label in labels}
-_INDIC_KV = re.compile(r"^\s*([^:=]{2,40}?)\s*[:=]\s*(.*?)\s*$")
+_INDIC_KV = re.compile(r"^\s*([^:=;]{2,40}?)\s*[:=;]\s*(.*?)\s*$")
 
 
 def _label_and_value(text: str) -> tuple[str, str] | None:
