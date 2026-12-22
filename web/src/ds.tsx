@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { AlertTriangle, Check, CheckCircle2, Circle, Copy, Inbox, Loader2, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Circle, CircleDashed, Copy, Inbox, Info, Loader2, OctagonAlert, Sparkles, X } from "lucide-react";
 import { errText, isAbort } from "./api";
 import { MODE_LABEL, STAGES, fmtTime, type Tone } from "./plain";
 
@@ -52,8 +52,12 @@ export function useMedia(q: string) {
 
 /* ------------------------------------------------------------- primitives */
 
+const TONE_ICON = { ok: Check, warn: AlertTriangle, danger: OctagonAlert, info: Info, neutral: CircleDashed, ai: Sparkles } as const;
+
+/** Status is an icon and a word; colour only repeats what they already say. */
 export function Chip({ tone = "neutral", children, title, icon }: { tone?: Tone; children: ReactNode; title?: string; icon?: ReactNode }) {
-  return <span className={`chip tone-${tone}`} title={title}>{icon ?? <i className="chip-dot" aria-hidden="true" />}{children}</span>;
+  const Icon = TONE_ICON[tone];
+  return <span className={`chip tone-${tone}`} title={title}>{icon ?? <Icon size={13} strokeWidth={2.4} aria-hidden="true" />}{children}</span>;
 }
 
 /** Honest execution-mode label. Sample or fallback output is never styled as an AI model. */
@@ -120,19 +124,21 @@ export function Spinner({ label }: { label?: string }) {
   return <span className="spin" role="status"><Loader2 size={15} aria-hidden="true" />{label ?? <span className="sr-only">Working</span>}</span>;
 }
 
-export function Tabs<T extends string>({ items, value, onChange, label }: { items: { id: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void; label: string }) {
+export type TabItem<T extends string> = { id: T; label: string; count?: number; hint?: string; icon?: ReactNode; group?: string };
+export function Tabs<T extends string>({ items, value, onChange, label, vertical }: { items: TabItem<T>[]; value: T; onChange: (v: T) => void; label: string; vertical?: boolean }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  useEffect(() => { const el = refs.current[value]; if (!vertical && el?.parentElement) el.parentElement.scrollTo({ left: el.offsetLeft - 60, behavior: "smooth" }); }, [value, vertical]);
   const key = (e: React.KeyboardEvent, i: number) => {
-    const n = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
+    const n = ["ArrowRight", "ArrowDown"].includes(e.key) ? i + 1 : ["ArrowLeft", "ArrowUp"].includes(e.key) ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
     if (n === null) return;
     e.preventDefault();
     const t = items[(n + items.length) % items.length]; onChange(t.id); refs.current[t.id]?.focus();
   };
   return (
-    <div className="tabs2" role="tablist" aria-label={label}>
+    <div className={vertical ? "vtabs" : "tabs2"} role="tablist" aria-label={label} aria-orientation={vertical ? "vertical" : undefined}>
       {items.map((t, i) => (
-        <button key={t.id} ref={(el) => { refs.current[t.id] = el; }} role="tab" id={`tab-${t.id}`} aria-selected={value === t.id} aria-controls={`panel-${t.id}`} tabIndex={value === t.id ? 0 : -1} onKeyDown={(e) => key(e, i)} onClick={() => onChange(t.id)}>
-          {t.label}{t.count !== undefined && <span className="tab-n">{t.count}</span>}
+        <button key={t.id} ref={(el) => { refs.current[t.id] = el; }} role="tab" id={`tab-${t.id}`} data-group={vertical && t.group !== items[i - 1]?.group ? t.group : undefined} aria-selected={value === t.id} aria-controls={value === t.id ? `panel-${t.id}` : undefined} tabIndex={value === t.id ? 0 : -1} onKeyDown={(e) => key(e, i)} onClick={() => onChange(t.id)}>
+          {t.icon}<span>{t.label}{vertical && t.hint && <small>{t.hint}</small>}</span>{t.count !== undefined && <span className="tab-n">{t.count}</span>}
         </button>
       ))}
     </div>
@@ -159,6 +165,29 @@ export function StageTrack({ stages, current, message }: { stages: { name: strin
       </ol>
       {message && <p className="track-msg" role="status"><b>{current}.</b> {message}</p>}
     </div>
+  );
+}
+
+/** Horizontal bars for one measure. Every bar carries its number, so nothing depends on hovering. */
+export function Bars({ items, max, label }: { items: { name: ReactNode; value: number; of?: number; note?: string; tone?: Tone }[]; max?: number; label: string }) {
+  const top = max ?? Math.max(1, ...items.map((i) => i.value));
+  return (
+    <ul className="bars" aria-label={label}>{items.map((i, n) => (
+      <li key={n} title={i.note}><span className="bar-n">{i.name}</span>
+        <span className="bar-t" aria-hidden="true"><i data-zero={i.value === 0 || undefined} className={i.tone ? `f-${i.tone}` : ""} style={{ width: `${Math.min(100, (i.value / (i.of || top)) * 100)}%` }} /></span>
+        <b>{i.value}{i.of !== undefined && <span className="muted"> / {i.of}</span>}</b></li>))}</ul>
+  );
+}
+
+/** Parts of one whole. The legend always shows the word and the count beside the colour. */
+export function SplitBar({ parts, label }: { parts: { name: string; value: number; tone: Tone }[]; label: string }) {
+  const shown = parts.filter((p) => p.value > 0);
+  if (!shown.length) return <p className="muted">Nothing recorded yet.</p>;
+  return (
+    <figure style={{ margin: 0 }} aria-label={label}>
+      <div className="split-bar" aria-hidden="true">{shown.map((p) => <i key={p.name} className={`f-${p.tone}`} style={{ flexGrow: p.value }} title={`${p.name}: ${p.value}`} />)}</div>
+      <ul className="legend">{shown.map((p) => <li key={p.name}><i className={`f-${p.tone}`} aria-hidden="true" />{p.name} <b>{p.value}</b></li>)}</ul>
+    </figure>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, Send } from "lucide-react";
+import { Bot, Send, UserRound } from "lucide-react";
 import { api, errText, type CaseDoc, type Citation, type CopilotMsg, type CopilotReply, type Session } from "./api";
 import { FLAG_NOTE, fmtTime, titleCase } from "./plain";
 import { Callout, Chip, EmptyState, ErrorState, ModeBadge, Skeleton, useLoad } from "./ds";
@@ -46,15 +46,15 @@ export default function Copilot({ s, id, docs, offline, onOpenEvidence, onOpenDr
   }
 
   return (
-    <section className="card copilot" aria-label="Officer AI Copilot">
-      <header className="card-h"><div><h2><Bot size={16} aria-hidden="true" /> AI Copilot</h2><p className="muted">Ask about this case only. Answers cite case evidence. The copilot never decides and never sends anything.</p></div></header>
+    <section className="copilot" aria-label="Officer AI Copilot">
+      <header className="card-h"><div><h2><Bot size={16} aria-hidden="true" /> AI Copilot</h2><p className="muted">The Reply Assistant for this case. It cites evidence, never decides and never sends anything.</p></div></header>
       <div className="chat2" role="log" aria-live="polite" aria-label="Copilot conversation" tabIndex={0}>
         {hist.data === null && !hist.error ? <Skeleton lines={3} label="Loading copilot history" />
           : hist.error && !hist.data ? <ErrorState message={hist.error} onRetry={() => void hist.reload()} />
           : rows.length === 0 ? <EmptyState title="Ask the first question">The copilot searches this case's documents and records, and says so when it cannot find enough evidence.</EmptyState>
           : rows.map((m) => (
             <div key={m.id} className={`bubble2 ${m.role === "officer" ? "me" : "ai"}`}>
-              <small>{m.role === "officer" ? "You" : "Copilot"} · {fmtTime(m.created_at)}{m.created_at < changedAt ? " · about an earlier version of the documents" : ""}</small>
+              <small>{m.role === "officer" ? <UserRound size={12} aria-hidden="true" /> : <Bot size={12} aria-hidden="true" />}{m.role === "officer" ? "You" : "Copilot"} · {fmtTime(m.created_at)}</small>{m.created_at < changedAt && <Chip tone="warn">Older answer: a document has changed since</Chip>}
               <p className="pre-line">{m.body}</p>
               {m.role === "assistant" && (
                 <div className="bubble-meta">

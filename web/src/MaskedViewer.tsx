@@ -34,7 +34,7 @@ export default function MaskedViewer({ s, appId, doc, page, line, onClose }: { s
   useEffect(() => { hit.current?.scrollIntoView({ block: "center" }); }, [view, line]);
 
   return (
-    <section className="viewer card" aria-label={`Masked copy of ${doc.filename}`} aria-busy={busy}>
+    <section className="viewer" aria-label={`Masked copy of ${doc.filename}`} aria-busy={busy}>
       <header className="card-h">
         <div><h2><EyeOff size={16} aria-hidden="true" /> Masked copy: {doc.filename}</h2>
           <p className="muted">Version {doc.version}{page ? ` · page ${page}` : ""}{line ? ` · line ${line}` : ""}. Personal identifiers are removed by the server before this copy is sent. The original is not shown here.</p></div>

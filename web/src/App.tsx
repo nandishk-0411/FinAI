@@ -105,7 +105,7 @@ export default function App() {
   const id = caseId(path);
   const open = (next: string | null) => go(next ? `${HOME[user.role]}/${next}` : HOME[user.role]);
   return (
-    <Layout s={s} view={view} onView={onView} onSignOut={signOut} onOpenCase={(cid) => open(cid)} offline={offline}>
+    <Layout s={s} view={view} onView={onView} onSignOut={signOut} onOpenCase={(cid) => open(cid)} offline={offline} focus={user.role === "officer" && view === "home" && !!id}>
       {notice && <div className="banner-warn" role="status">{notice}</div>}
       <Suspense fallback={<div className="boot" role="status">Opening your workspace…</div>}>
         {view === "home" && (user.role === "owner" ? <Owner key={s.user.id} s={s} offline={offline} id={id} open={open} /> : user.role === "manager" ? <Manager s={s} offline={offline} /> : <Officer key={s.user.id} s={s} offline={offline} id={id} open={open} />)}
