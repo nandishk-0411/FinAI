@@ -6,9 +6,9 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 
 type Props = { kind: "vault" | "seal"; progress?: MutableRefObject<number>; active: boolean; still: boolean };
 
-const STEEL = { color: "#DC8A37", metalness: 0.95, roughness: 0.24 };
+const BRASS = { color: "#DC8A37", metalness: 0.95, roughness: 0.24 };
 const DEEP = new THREE.Color("#C7600A"), PALE = new THREE.Color("#F1ECE4");
-const DARK = { color: "#4E2915", metalness: 0.9, roughness: 0.34 };
+const DARK = { color: "#1B2F66", metalness: 0.9, roughness: 0.34 };
 
 /** Soft studio reflections, so the metal reads as metal without loading an HDR file. */
 function Studio() {
@@ -44,17 +44,17 @@ function Vault({ progress, still }: { progress?: MutableRefObject<number>; still
   return (
     <group ref={all} rotation={[0, 0.42, 0]}>
       <mesh><torusGeometry args={[1.62, 0.2, 32, 96]} /><meshStandardMaterial {...DARK} /></mesh>
-      <mesh position={[0, 0, 0.12]}><torusGeometry args={[1.45, 0.035, 16, 96]} /><meshStandardMaterial {...STEEL} /></mesh>
+      <mesh position={[0, 0, 0.12]}><torusGeometry args={[1.45, 0.035, 16, 96]} /><meshStandardMaterial {...BRASS} /></mesh>
       <mesh position={[0, 0, -0.16]}><circleGeometry args={[1.45, 64]} /><meshBasicMaterial ref={light} color="#C7600A" toneMapped={false} /></mesh>
       <group ref={door} position={[-1.42, 0, 0.1]}>
         <group position={[1.42, 0, 0]}>
           <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[1.4, 1.32, 0.3, 96]} /><meshStandardMaterial {...DARK} /></mesh>
-          {[1.18, 0.82].map((r) => <mesh key={r} position={[0, 0, 0.16]}><torusGeometry args={[r, 0.028, 12, 96]} /><meshStandardMaterial {...STEEL} /></mesh>)}
-          {around(12, 1).map(([x, y], i) => <mesh key={i} position={[x, y, 0.17]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.055, 0.055, 0.08, 20]} /><meshStandardMaterial {...STEEL} /></mesh>)}
+          {[1.18, 0.82].map((r) => <mesh key={r} position={[0, 0, 0.16]}><torusGeometry args={[r, 0.028, 12, 96]} /><meshStandardMaterial {...BRASS} /></mesh>)}
+          {around(12, 1).map(([x, y], i) => <mesh key={i} position={[x, y, 0.17]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.055, 0.055, 0.08, 20]} /><meshStandardMaterial {...BRASS} /></mesh>)}
           <group ref={wheel} position={[0, 0, 0.34]}>
-            <mesh><torusGeometry args={[0.5, 0.05, 16, 64]} /><meshStandardMaterial {...STEEL} /></mesh>
-            {around(3, 0.36).map(([x, y, a], i) => <mesh key={i} position={[x, y, 0]} rotation={[0, 0, a + Math.PI / 2]}><capsuleGeometry args={[0.04, 0.62, 6, 14]} /><meshStandardMaterial {...STEEL} /></mesh>)}
-            <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.15, 0.18, 0.2, 32]} /><meshStandardMaterial {...STEEL} /></mesh>
+            <mesh><torusGeometry args={[0.5, 0.05, 16, 64]} /><meshStandardMaterial {...BRASS} /></mesh>
+            {around(3, 0.36).map(([x, y, a], i) => <mesh key={i} position={[x, y, 0]} rotation={[0, 0, a + Math.PI / 2]}><capsuleGeometry args={[0.04, 0.62, 6, 14]} /><meshStandardMaterial {...BRASS} /></mesh>)}
+            <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.15, 0.18, 0.2, 32]} /><meshStandardMaterial {...BRASS} /></mesh>
           </group>
         </group>
       </group>
@@ -84,8 +84,8 @@ function Seal({ still }: { still: boolean }) {
   });
   return (
     <group ref={ref} rotation={[0.08, -0.45, 0.06]}>
-      <mesh geometry={body}><meshStandardMaterial color="#F0DDBF" metalness={0.85} roughness={0.14} /></mesh>
-      <mesh geometry={tick} position={[0, 0.02, 0.34]}><meshStandardMaterial color="#8A4B08" emissive="#5A2E00" emissiveIntensity={0.35} metalness={0.2} roughness={0.35} /></mesh>
+      <mesh geometry={body}><meshStandardMaterial color="#D3DFFF" metalness={0.85} roughness={0.14} /></mesh>
+      <mesh geometry={tick} position={[0, 0.02, 0.34]}><meshStandardMaterial color="#E8872B" emissive="#8A4200" emissiveIntensity={0.35} metalness={0.2} roughness={0.35} /></mesh>
     </group>
   );
 }
@@ -94,8 +94,8 @@ export default function Object3D({ kind, progress, active, still }: Props) {
   return (
     <Canvas resize={{ offsetSize: true, scroll: false }} camera={{ position: [0, 0, 6.4], fov: 38 }} dpr={[1, 1.6]} gl={{ antialias: true, alpha: true }} frameloop={still ? "demand" : active ? "always" : "never"}>
       <Studio />
-      <directionalLight position={[3, 4, 5]} intensity={2.2} color="#F3E5CE" />
-      <pointLight position={[-3, -2, 3]} intensity={26} color="#BE5A0A" />
+      <directionalLight position={[3, 4, 5]} intensity={2.2} color="#EAF0FF" />
+      <pointLight position={[-3, -2, 3]} intensity={26} color="#2F6BFF" />
       {kind === "vault" ? <Vault progress={progress} still={still} /> : <Seal still={still} />}
     </Canvas>
   );

@@ -22,7 +22,7 @@ const STAGES = [
 
 type Mark = { x: number; y: number; w: number; h: number; r: number; c: string };
 type Dot = { x: number; y: number; r: number };
-const BRONZE = "#7A4520", COPPER = "#C46A22", AMBER = "#F2A442", IVORY = "#FFF1DC";
+const ROUTINE = "#2F57C4", PEAKS = "#6FA0FF", AMBER = "#F2A442", IVORY = "#FFF1DC";
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const ease = (v: number) => { const c = clamp(v); return c * c * (3 - 2 * c); };
 const mix = (a: number, b: number, f: number) => a + (b - a) * f;
@@ -46,15 +46,15 @@ function layout(phone: boolean) {
   const orbit = phone ? [76, 104] : [118, 164];
 
   const marks: Mark[][] = [
-    SALES.map((_, k) => { const a = (k / N) * Math.PI * 4 + (k % 2 ? 0.2 : 0), q = orbit[k % 2]; return { x: cx + Math.cos(a) * q, y: H / 2 + Math.sin(a) * q, w: 7, h: 7, r: 0, c: k % 3 ? COPPER : AMBER }; }),
-    SALES.map((v, k) => ({ x: colX(k), y: base - bar(v) / 2, w: phone ? 7 : 16, h: bar(v), r: 0, c: PEAK(k) ? COPPER : k === ODD ? AMBER : BRONZE })),
-    SALES.map((v, k) => ({ x: colX(k), y: lineY(v), w: k === ODD ? 15 : PEAK(k) ? 9 : 6, h: k === ODD ? 15 : PEAK(k) ? 9 : 6, r: 0, c: k === ODD ? IVORY : PEAK(k) ? AMBER : COPPER })),
-    SALES.map((_, k) => { const [x, y] = along(from, steps[k % 3], 0.14 + (Math.floor(k / 3) / 9) * 0.8); return { x, y, w: phone ? 5 : 8, h: phone ? 5 : 8, r: 45, c: [IVORY, AMBER, COPPER][k % 3] }; }),
+    SALES.map((_, k) => { const a = (k / N) * Math.PI * 4 + (k % 2 ? 0.2 : 0), q = orbit[k % 2]; return { x: cx + Math.cos(a) * q, y: H / 2 + Math.sin(a) * q, w: 7, h: 7, r: 0, c: k % 3 ? PEAKS : AMBER }; }),
+    SALES.map((v, k) => ({ x: colX(k), y: base - bar(v) / 2, w: phone ? 7 : 16, h: bar(v), r: 0, c: PEAK(k) ? PEAKS : k === ODD ? AMBER : ROUTINE })),
+    SALES.map((v, k) => ({ x: colX(k), y: lineY(v), w: k === ODD ? 15 : PEAK(k) ? 9 : 6, h: k === ODD ? 15 : PEAK(k) ? 9 : 6, r: 0, c: k === ODD ? AMBER : PEAK(k) ? IVORY : PEAKS })),
+    SALES.map((_, k) => { const [x, y] = along(from, steps[k % 3], 0.14 + (Math.floor(k / 3) / 9) * 0.8); return { x, y, w: phone ? 5 : 8, h: phone ? 5 : 8, r: 45, c: [IVORY, AMBER, PEAKS][k % 3] }; }),
     SALES.map((_, k) => {
-      if (k < 12) return { x: mix(W * 0.03, gate[0] - (phone ? 40 : 66), k / 11), y: H / 2, w: phone ? 4 : 11, h: 5, r: 0, c: BRONZE };
+      if (k < 12) return { x: mix(W * 0.03, gate[0] - (phone ? 40 : 66), k / 11), y: H / 2, w: phone ? 4 : 11, h: 5, r: 0, c: ROUTINE };
       const [x, y] = along([gate[0] + (phone ? 34 : 56), H / 2], outs[k % 3], 0.1 + (Math.floor((k - 12) / 3) / 5) * 0.8); return { x, y, w: phone ? 6 : 9, h: phone ? 6 : 9, r: 0, c: AMBER };
     }),
-    SALES.map((_, k) => { const a = (k / N) * 360 - 90, q = (a * Math.PI) / 180; return { x: ring[0] + Math.cos(q) * R, y: ring[1] + Math.sin(q) * R, w: k === ODD ? (phone ? 24 : 44) : phone ? 15 : 28, h: phone ? 5 : 8, r: a, c: k === ODD ? IVORY : k >= ODD - 5 ? AMBER : BRONZE }; }),
+    SALES.map((_, k) => { const a = (k / N) * 360 - 90, q = (a * Math.PI) / 180; return { x: ring[0] + Math.cos(q) * R, y: ring[1] + Math.sin(q) * R, w: k === ODD ? (phone ? 24 : 44) : phone ? 15 : 28, h: phone ? 5 : 8, r: a, c: k === ODD ? AMBER : k >= ODD - 5 ? PEAKS : ROUTINE }; }),
   ];
   const core: Dot[] = [{ x: cx, y: H / 2, r: phone ? 34 : 52 }, { x: hub[0], y: hub[1], r: phone ? 17 : 24 }, { x: odd[0], y: odd[1], r: phone ? 15 : 22 }, { x: from[0], y: from[1], r: phone ? 17 : 26 }, { x: gate[0], y: gate[1], r: phone ? 30 : 50 }, { x: ring[0], y: ring[1], r: phone ? 68 : 134 }];
   const band = `M${RANGE.map(([, hi], i) => `${colX(24 + i)},${lineY(hi)}`).join("L")}L${[...RANGE].reverse().map(([lo], i) => `${colX(ODD - i)},${lineY(lo)}`).join("L")}Z`;
