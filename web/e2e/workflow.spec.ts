@@ -58,7 +58,7 @@ test("landing page leads to every portal and to sign-up", async ({ browser }) =>
   await expect(page.getByRole("button", { name: /^Execute\./ })).toHaveAttribute("aria-current", "step");
   await expect(page.locator(".a-stage").nth(4)).toHaveCSS("opacity", "1");
   await expect(page.locator(".a-stage").nth(1)).toBeHidden();
-  for (const [name, role] of [["Business Owner", "owner"], ["Officer", "officer"], ["Manager", "manager"]]) {
+  for (const [name, role] of [["Business Owner", "owner"], ["KYC Officer", "officer"], ["Manager", "manager"]]) {
     await page.goto("/#/");
     await page.getByRole("button", { name: "Login", exact: true }).click();
     await page.getByRole("button", { name: `${name} portal sign in` }).click();

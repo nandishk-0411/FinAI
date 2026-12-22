@@ -12,12 +12,12 @@ const PEAK = (k: number) => [6, 7, 11].includes(k % 12);
 const month = (k: number) => new Date(2024, 3 + k, 1).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 
 const STAGES = [
-  ["Understand", "A request arrives for a light-paperwork loan review. The system works out which business it is about, which papers matter and who decides."],
+  ["Understand", "A business asks to be verified. The system works out which business it is about, which papers matter and who decides."],
   ["Analyse", "Thirty months of sales become one picture, and every paper is linked back to the same business."],
   ["Reason", "It learns the yearly rhythm, notes the growth, and finds the one month that breaks the pattern. Then it weighs three explanations."],
   ["Plan", "The doubt becomes a short plan: the proof to ask for, the fair question, and the good news worth keeping."],
-  ["Execute", "Nothing leaves until a bank officer authorises it. Then the reply, the request for proof and the record follow."],
-  ["Report", "The officer gets the outcome with its evidence. The loan decision is still theirs."],
+  ["Execute", "Nothing moves until a KYC officer authorises it. Then the reply, the request for proof and the record follow."],
+  ["Report", "The officer gets the outcome with its evidence. The decision is still theirs."],
 ] as const;
 
 type Mark = { x: number; y: number; w: number; h: number; r: number; c: string };
@@ -92,7 +92,7 @@ function Figure({ g, at, svg, onMonth, read }: { g: Layout; at?: number; svg?: R
   const own = useRef<SVGSVGElement>(null);
   useEffect(() => { if (at !== undefined && own.current) paint(own.current, g, at); }, [at, g]);
   const { W, H, phone, chips, hub, recs, whys, odd, from, steps, gate, outs, ring, core } = g, cx = W / 2, low = phone ? 24 : 34;
-  const chip = [["The request", "Loan review"], ["The business", "One shop"], ["The papers", "GST, PAN, licence"], ["The limit", "An officer decides"]];
+  const chip = [["The request", "Business KYC"], ["The business", "One shop"], ["The papers", "GST, PAN, licence"], ["The limit", "An officer decides"]];
   const outcome = [["One open question", "September 2026, waiting for proof"], ["Growth noted", "Up 14.5% on the year before"], ["History sealed", "Who did what, and when"]];
   return (
     <svg ref={at === undefined ? svg : own} viewBox={`0 0 ${W} ${H}`} className={phone ? "a-fig phone" : "a-fig"} aria-hidden="true"
@@ -176,7 +176,7 @@ function Workflow({ phone }: { phone: boolean }) {
             ))}</ol>
           </>
         )}
-        <p className="a-note">Demo case with made-up sales. The expected range comes from the built-in forecast.</p>
+        <p className="a-note">Illustration with made-up sales figures. The portals do not show sales trends yet.</p>
       </div></div>
     </section>
   );
