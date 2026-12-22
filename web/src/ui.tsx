@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Pill as PillT } from "./plain";
-import glow from "./assets/glow.jpg";
 
 export const Pill = ({ p }: { p: PillT }) => <span className={`pill ${p.tone}`}>{p.label}</span>;
 
@@ -23,7 +22,7 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
   );
 }
 
-/** The KYCBOT helper: a warm glow that leans toward the pointer. */
+/** The KYCBOT helper: a friendly CSS 3D robot whose head follows the pointer. */
 export function Mascot({ line }: { line: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -33,6 +32,7 @@ export function Mascot({ line }: { line: string }) {
       const r = el.getBoundingClientRect();
       const x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / 420)), y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / 360));
       el.style.setProperty("--hx", `${(x * 16).toFixed(1)}deg`); el.style.setProperty("--hy", `${(-y * 9).toFixed(1)}deg`);
+      el.style.setProperty("--ex", `${(x * 5).toFixed(1)}px`); el.style.setProperty("--ey", `${(y * 3).toFixed(1)}px`);
     };
     window.addEventListener("mousemove", move);
     return () => window.removeEventListener("mousemove", move);
@@ -40,7 +40,10 @@ export function Mascot({ line }: { line: string }) {
   return (
     <div className="mascot" ref={ref} aria-hidden="true">
       <div className="bubble-s">{line}</div>
-      <img className="bot" src={glow} alt="" />
+      <div className="bot">
+        <div className="bot-head"><div className="bot-face"><i /><i /></div></div>
+        <div className="bot-body"><span /></div>
+      </div>
     </div>
   );
 }

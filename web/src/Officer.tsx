@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BadgeCheck, Eye, EyeOff, Inbox as InboxIcon, RefreshCw, ShieldAlert } from "lucide-react";
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, errText, isAbort, type App, type Forecast, type OfficerApp, type RDoc, type RField, type Session, type Snippet } from "./api";
-import { CHECK_NAME, JOURNEY, checkPill, fmtDate, money, pillFor } from "./plain";
+import { CHECK_NAME, JOURNEY, checkPill, fmtDate, pillFor } from "./plain";
 import { Drawer, Empty, Hero, Pill, Stat, Stepper } from "./ui";
 import Chat from "./Chat";
 import { UNREAD, clean, pretty } from "./text";
@@ -234,13 +234,13 @@ function Numbers({ s, d, tech }: { s: Session; d: OfficerApp; tech: boolean }) {
           <p className="t2">{fc.note}</p>
           <div style={{ height: 300 }} role="img" aria-label="Monthly sales with the expected range shaded">
             <ResponsiveContainer><ComposedChart data={data} margin={{ left: 8, right: 12, top: 8 }}>
-              <CartesianGrid stroke="#3A2A1F" /><XAxis dataKey="month" tick={{ fontSize: 12 }} /><YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `${Math.round(v / 1000)}k`} width={44} />
-              <Tooltip formatter={(v: unknown) => (Array.isArray(v) ? `${money(Math.round(Number(v[0])))} to ${money(Math.round(Number(v[1])))}` : money(Math.round(Number(v))))} />
+              <CartesianGrid stroke="#3A2A1F" /><XAxis dataKey="month" stroke="#94826F" tick={{ fontSize: 12 }} /><YAxis stroke="#94826F" tick={{ fontSize: 12 }} tickFormatter={(v) => `₹${v}L`} width={48} />
+              <Tooltip formatter={(v: unknown) => (Array.isArray(v) ? `₹${v[0]} to ₹${v[1]} lakh` : `₹${v} lakh`)} />
               <Legend />
               <Area dataKey="range" name="Expected range" stroke="none" fill="#A96732" fillOpacity={0.45} isAnimationActive={false} />
               <Line dataKey="expected" name="Expected" stroke="#BFAE9B" strokeDasharray="5 4" dot={false} isAnimationActive={false} />
               <Line dataKey="actual" name="Reported" stroke="#F2A442" strokeWidth={2.5} isAnimationActive={false}
-                dot={(p: { cx?: number; cy?: number; payload?: { flag: string | null }; index?: number }) => <circle key={p.index} cx={p.cx} cy={p.cy} r={p.payload?.flag ? 6 : 3} fill={p.payload?.flag ? "#E11D48" : "#2563EB"} stroke="#fff" strokeWidth={1.5} />} />
+                dot={(p: { cx?: number; cy?: number; payload?: { flag: string | null }; index?: number }) => <circle key={p.index} cx={p.cx} cy={p.cy} r={p.payload?.flag ? 6 : 3} fill={p.payload?.flag ? "#FF6B7D" : "#F2A442"} stroke="#100A07" strokeWidth={1.5} />} />
             </ComposedChart></ResponsiveContainer>
           </div>
           <p className="hint">{fc.flagged_months.length ? `Outside the usual range: ${fc.flagged_months.join(", ")}. A worth-a-look, not a verdict.` : "Every month sits inside the usual range."}{tech ? ` Method: ${fc.method_label}.` : ""}</p>
