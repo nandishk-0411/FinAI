@@ -134,6 +134,7 @@ def main() -> None:
     print("   B gst name field:", name_b[:1])
     print("   findings differ between A and B:", changed)
     print("   masking held in both cases:", a["masked_ok"] and b["masked_ok"])
+    assert a["masked_ok"] and b["masked_ok"], "a phone or Aadhaar number was stored unmasked"
     assert changed and name_a != name_b, (
         "negative control failed: findings did not follow the document"
     )

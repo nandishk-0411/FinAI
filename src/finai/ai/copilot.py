@@ -33,7 +33,7 @@ from finai.ai.wording import label, plain, sentence
 from finai.ids import opaque_id
 from finai.mcp_client import McpBlocked
 from finai.mcp_server import COPILOT_SESSION
-from finai.redaction import safe_field
+from finai.redaction import safe_field, typed_text
 from finai.vectors import cosine, embed
 
 MAX_STEPS = 4
@@ -133,6 +133,14 @@ class CopilotTools:
             lines = [i for i in self.index if i.split(":")[0] == c]
             out += ([i for i in lines if i in flagged] or lines[:3]) if lines else [c]
         return list(dict.fromkeys(out))
+
+    def typed(self, text: str) -> str:
+        """Chat text for the model: filenames become document ids, unknown words are hidden."""
+        for e in sorted(self.facts["entries"], key=lambda e: -len(e["doc"]["original_filename"])):
+            text = re.sub(
+                re.escape(e["doc"]["original_filename"]), e["doc"]["id"], text, flags=re.I
+            )
+        return typed_text(self.gate.sanitize_text(text))
 
     def name_documents(self, answer: str) -> str:
         for e in self.facts["entries"]:
@@ -632,7 +640,12 @@ def ask(
     answer, cites, insufficient = "", [], False
     if transport is not None:
         try:
-            answer, cites, insufficient = _model_loop(transport, message, past, tools)
+            answer, cites, insufficient = _model_loop(
+                transport,
+                tools.typed(message),
+                [{**h, "text": tools.typed(h["text"])} for h in past],
+                tools,
+            )
             cites = tools.resolve(cites)
             if any(c not in tools.index for c in cites):
                 # one invented citation makes the whole answer untrustworthy, not just that line

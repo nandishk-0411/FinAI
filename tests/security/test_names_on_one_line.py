@@ -2,16 +2,18 @@
 
 import json
 import time
+from types import SimpleNamespace
 
 import pytest
 from tests.agentic.conftest import world  # noqa: F401  (fixture)
 from tests.ai import synth
-from tests.ai.agentic import assign
+from tests.ai.agentic import assign, uid
 from tests.ai.conftest import make_worker, new_case, upload
 
 from finai.agent1.shield import leaks, mask
 from finai.agents.decision import TransportDecisionClient
 from finai.agents.facts import build_facts
+from finai.ai import copilot
 from finai.ai.privacy import PrivacyGate
 
 PEOPLE = ("Vikram", "VIKRAM", "Shah", "SHAH", "Asha", "ASHA", "Patel", "PATEL", "Ravi", "Nair")
@@ -97,7 +99,7 @@ def test_names_in_clause_prose_never_reach_a_model():
             return "{}"
 
     TransportDecisionClient(Spy()).complete("investigate", facts)
-    assert sent and "deed.txt:9" in sent[0]
+    assert sent and "FILE_1:9" in sent[0]  # the filename is an alias too
     assert not [p for p in PEOPLE if p in sent[0]]
     assert "sign" in json.loads(sent[0])["clauses"][0]["text"]  # the point of the clause survives
 
@@ -118,9 +120,83 @@ def test_case_facts_returned_to_an_officer_hold_no_names(world):  # noqa: F811
         assert not [p for p in PEOPLE if p in r.text]
 
 
-@pytest.mark.parametrize("typed", ["Owner: asha patel wants help", "partner: Asha patel"])
-def test_a_name_typed_in_small_letters_never_reaches_a_model(typed):
-    from finai.agents.decision import _safe
+TYPED = [
+    "Owner: asha patel wants help",
+    "partner: Asha patel",
+    "my partner asha patel has not signed, what is missing?",
+    "Is vikram shah allowed to sign for ASHA PATEL?",
+    "asha-patel and Ravi.Nair both own the shop",
+    "\u0938\u093e\u091d\u0947\u0926\u093e\u0930: \u0906\u0936\u093e \u092a\u091f\u0947\u0932 (asha patel)",
+    "\u0aae\u0abe\u0ab2\u0abf\u0a95 \u0a86\u0ab6\u0abe \u0aaa\u0a9f\u0ac7\u0ab2",
+    "please read asha_patel_pan.pdf again",
+]
+SECRET = (
+    "asha",
+    "patel",
+    "vikram",
+    "shah",
+    "ravi",
+    "nair",
+    "\u0906\u0936\u093e",
+    "\u0a86\u0ab6\u0abe",
+)
 
-    out = _safe({"q": typed})["q"].lower()
-    assert "asha" not in out and "patel" not in out
+
+class Spy:
+    name, model, external, mode = "gemini", "m", True, "live"
+
+    def __init__(self, answer):
+        self.sent, self.answer = [], answer
+
+    def complete(self, system, user, max_tokens):
+        self.sent.append(user)
+        return json.dumps(self.answer)
+
+
+@pytest.mark.parametrize("typed", TYPED)
+def test_a_name_typed_in_the_owner_chat_never_reaches_a_model(typed):
+    spy = Spy({"text": "Please send FILE_1.", "citations": []})
+    out = TransportDecisionClient(spy).complete(
+        "reply",
+        {
+            "audience": "owner",
+            "question": typed,
+            "checklist": ["asha_patel_pan.pdf: please send a clearer copy."],
+            "issues": [],
+            "memory": [{"visit_label": "Visit 1", "text": "Vikram Shah said the total is wrong."}],
+            "refs": [],
+            "status_text": "With the team.",
+        },
+    )
+    assert spy.sent and not [n for n in SECRET if n in spy.sent[0].lower()], spy.sent[0]
+    assert out["text"] == "Please send asha_patel_pan.pdf."  # the person sees the real filename
+
+
+def test_a_name_typed_in_the_copilot_never_reaches_a_model(world):  # noqa: F811
+    aid = new_case(world)
+    upload(world, aid, "asha_patel_pan.pdf", synth.digital_pdf([["Tax Invoice", "Qty: 40"]]))
+    make_worker(world).drain()
+    assign(world, aid, world.officer)
+    me = SimpleNamespace(id=uid(world, world.officer), role="officer", full_name="Officer")
+    for typed in TYPED:  # each call also carries the earlier questions as history
+        spy = Spy({"action": "final", "answer": "Nothing found.", "citations": []})
+        try:
+            copilot.ask(world.svc, world.svc.ai_queue, aid, me, typed, spy, True)
+        except copilot.CopilotError:  # a labelled name is refused before anything is stored or sent
+            assert not spy.sent
+            continue
+        assert len(spy.sent) == 1
+        assert not [n for n in SECRET if n in spy.sent[0].lower()], spy.sent
+
+
+def test_an_ordinary_question_still_reaches_the_model_in_full():
+    from finai.redaction import typed_text
+
+    for q in (
+        "Which documents disagree with each other?",
+        "What should the owner be asked to send?",
+        "Why is my GST certificate still missing, and what happens next?",
+        "Does the total of 51,000 match quantity 40 and rate 1250?",
+        "I can't open the invoice. Please check again!",
+    ):
+        assert "[HIDDEN]" not in typed_text(q), typed_text(q)

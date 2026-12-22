@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from finai import egress
 from finai.agent1.shield import leaks, mask
-from finai.redaction import hide_labelled, safe_text
+from finai.redaction import FILENAME, hide_files, restore_files, safe_text, typed_text
 
 
 class Choice(BaseModel):
@@ -200,11 +200,15 @@ class ClaudeDecisionClient:
     # ---- transport
     def _ask(self, system: str, payload: dict, max_tokens: int) -> dict:
         """One model call; returns the JSON object it answered with. Raises DecisionError."""
+        hidden, names = hide_files(json.dumps(payload, ensure_ascii=False))
+        return restore_files(self._send(system, hidden, max_tokens), names)
+
+    def _send(self, system: str, content: str, max_tokens: int) -> dict:
         body = {
             "model": self.model,
             "max_tokens": max_tokens,
             "system": system,
-            "messages": [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+            "messages": [{"role": "user", "content": content}],
         }
         headers = {
             "x-api-key": self.key,
@@ -263,7 +267,19 @@ class ClaudeDecisionClient:
         return getattr(self, f"_{task}")(facts)
 
     def _reply(self, facts: dict) -> dict:
-        out = self._ask(self.SYSTEM, facts, 500)
+        ours = {k: v for k, v in facts.items() if k not in ("question", "memory")}
+        files = frozenset(FILENAME.findall(json.dumps(ours, ensure_ascii=False)))
+        payload = _safe(
+            {
+                **ours,
+                "question": typed_text(facts["question"], files),
+                "memory": [  # notes typed at earlier visits
+                    {k: typed_text(v, files) if k == "text" else v for k, v in m.items()}
+                    for m in facts.get("memory", [])
+                ],
+            }
+        )
+        out = self._ask(self.SYSTEM, payload, 500)
         if not isinstance(out.get("text"), str):
             raise DecisionError("the model returned an unexpected shape")
         cites = out.get("citations")
@@ -379,7 +395,7 @@ def _safe(obj):
     """Strict-mask every string on its way to the model; unmaskable text is withheld."""
     if isinstance(obj, str):
         try:
-            return hide_labelled(mask(obj, strict=True).text)
+            return mask(obj, strict=True).text
         except ValueError:
             return "[WITHHELD]"
     if isinstance(obj, list):
@@ -669,13 +685,11 @@ class TransportDecisionClient(ClaudeDecisionClient):
         self.sample = SampleDecisionClient()
         self.usage = {"calls": 0, "input_tokens": 0, "output_tokens": 0}
 
-    def _ask(self, system: str, payload: dict, max_tokens: int) -> dict:
+    def _send(self, system: str, content: str, max_tokens: int) -> dict:
         from finai.ai.llm import LlmError, extract_json
 
         try:
-            out = extract_json(
-                self.transport.complete(system, json.dumps(payload, ensure_ascii=False), max_tokens)
-            )
+            out = extract_json(self.transport.complete(system, content, max_tokens))
         except LlmError as e:
             raise DecisionError(f"{self.name} failed: {e.code}") from None
         self.usage["calls"] += 1

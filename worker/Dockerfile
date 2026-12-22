@@ -2,8 +2,7 @@
 # Build:  docker build -f worker/Dockerfile -t kycbot-doc-worker .
 # Run:    docker run --rm --env-file worker/worker.env -v kycbot-models:/models kycbot-doc-worker
 # Free and local: models are open source and fetched at BUILD time (nothing is downloaded at run time).
-FROM python:3.12.10-slim-bookworm
-# TODO(owner): pin the image digest (FROM python@sha256:...) before production.
+FROM python:3.12.10-slim-bookworm@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db
 
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     DOCLING_ARTIFACTS_PATH=/models/docling \

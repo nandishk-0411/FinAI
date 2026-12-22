@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import re
 
-from finai.agent1.shield import PERSON_LABEL
 from finai.pii import mask_spans, sensitive_spans
 
 HIDDEN = "[HIDDEN]"
@@ -72,16 +71,125 @@ def safe_field(name: str | None, value: str) -> str:
     return value if name in FIGURE_FIELDS and not sensitive_spans(value) else safe_text(value)
 
 
-_TYPED = r"[^\s\[.?!,;:]+"
-_AFTER_LABEL = re.compile(
-    rf"(?i){PERSON_LABEL}:[ \t]*((?:\[NAME\][ \t]+)?)({_TYPED}(?:[ \t]+{_TYPED}){{0,3}})"
+# Words people use when they ask about a case. Not names, places or trades: a word that is missing
+# here is hidden from the model, which costs a little meaning and never a person's name.
+_EVERYDAY = frozenset(
+    """
+about above accept accepted across action actual add added after again against age ago agree all
+allow allowed almost already also although always among amounts another answer any anybody anyone
+anything apart application applied apply approval approve approved are around as ask asked asking at
+attach attached available away back bad balance be because become been before began behind being
+below best better big blurry both box bring brought business busy but buy calculated call called
+came can cannot cant cause change changed changes chat check checked checking checks choose clarify
+clean clear cleared clearer close closed come comes coming common company compare compared complete
+completed concern concerns confirm confirmed consistent contact contain contains copies copy correct
+corrected correction could couple cross current customer cut damaged days dear decide decided
+decision delay delete detail did didnt differ difference different differs difficult digital
+directly disagree discrepancies discrepancy discuss do document documents does doesnt doing done
+dont double doubt down draft due during each earlier early easy edit either else empty english
+enough error errors especially even ever every everybody everyone everything evidence exact exactly
+example except exception expect expected expire expired expires explain explained explanation extra
+face fail failed fair false far fast few field fields figure figures file filed files fill final
+finally find finding findings fine finish finished first fix fixed flag flagged follow following
+form format found free friday from front full further gave general get gets getting give given gives
+go goes going gone good got great group guide had half hand handwritten happen happened happening
+happens happy hard has have havent having he hello help helped helpful helping her here hers hi
+high him his hold home hope hour hours how however i if image important impossible incomplete
+incorrect information inside instead into invoices involved isnt issue issues it its itself join
+just keep kept kind know known language large last late later latest least leave left less let
+letter level like likely line lines list listed little live local long longer look looked looking
+looks lost lot low main make makes making manager many match matched matches matching matter maybe
+me mean means meant meet mention mentioned message mine minute minutes miss missed missing mistake
+mistakes moment monday money month months more morning most move moved much must my myself near need
+needed
+needs neither never new next nobody none nor normal not note notes nothing notice now numbers
+obvious odd off office officer officers often ok okay old once one online only open opened opinion
+option or order original other others our out outstanding over own owner page pages paid paper
+papers
+part partly past pay payment people per percent perhaps period person photo photos phrase picture
+pictures plain please point points possible prepare prepared present previous price print printed
+problem problems process processed processing progress proof proper properly prove provide provided
+put question questions quick quickly quite read readable reader reading reads ready real really
+reason reasons receive received recent recently recommend record records reference refuse rejected
+related remain remaining remember reminder remove removed repeat replace replaced replacement reply
+report reports request requested requests require required requirement requirements resend resolve
+resolved respond response result results return review reviewed reviewing reviews right risk rule
+rules said same saturday save saved say says scan scanned scans second see seem seems seen send
+sending sent separate serious several shall share shared she short should show showed showing shown
+shows side sign signed similar simple since single situation size slow small smaller so some
+somebody someone something sometimes soon sorry sort speak specific stage standard start started
+status stay step steps still stop such suggest suggested suggestion summarise summarize summary
+sunday support supported supports sure system take taken takes taking talk team tell than thank
+thanks that thats their them then there therefore these they thing things think third those though
+three through thursday time times to today together told tomorrow too took total totals towards
+tried true try trying tuesday turn two type under understand unclear unless until unverified up
+update updated updates upload uploaded uploading us use used useful using usually valid verified
+verify version versions very via view visit visits wait waiting want wanted wants warning was wasnt
+way we wednesday week weeks welcome well went were what whats when where whether which while who
+whole whose why will wish with within without wont word words work worked working works worry would
+write written wrong yes yesterday yet you your yours yourself zero
+""".split()
 )
+_KEEP = re.compile(
+    r"(?:FILE|CASE|PERSON|ORG|ADDRESS)_[A-Z0-9]{1,3}|E\d{1,3}|\d{1,6}(?:[.,]\d{1,3})*%?|(?:INV)-?\d{1,6}"
+)
+_TOKEN = re.compile(
+    r"\[[A-Z][A-Za-z _]{1,20}\]|\bdoc-[a-z0-9]+\b|(?:FILE|CASE|PERSON|ORG|ADDRESS)_[A-Z0-9]+"
+    r"|\w+(?:['\u2019.\-,]\w+)*"
+)
+FILENAME = re.compile(r"[\w.\-]+\.(?:pdf|png|jpe?g|webp|tiff?|txt|docx?|xlsx?|csv)\b", re.I)
 
 
-def hide_labelled(text: str) -> str:
-    """Typed chat: up to four words after "Owner:" are hidden unless they are everyday words, so a
-    name in small letters does not reach a model either."""
-    return _AFTER_LABEL.sub(lambda m: f"{m[1]}: {m[2]}{safe_text(m[3])}", text)
+def _known_word(word: str) -> bool:
+    w = word.lower().replace("\u2019", "'")
+    base = w.removesuffix("'s").replace("'", "")
+    return base in _EVERYDAY or base in VOCAB or base.isdigit()
+
+
+def typed_text(text: str, keep: frozenset[str] = frozenset()) -> str:
+    """What a person typed in a chat, for a model. Default deny, like document text: a name needs no
+    label, capital letter or known language to stay hidden. `keep` holds filenames that the caller
+    replaces with an alias before anything is sent."""
+
+    def show(m: re.Match) -> str:
+        t = m[0]
+        if t.startswith(("[", "doc-")) or _KEEP.fullmatch(t) or t in keep:
+            return t
+        if any(c.isdigit() for c in t):
+            return HIDDEN
+        return t if all(_known_word(w) for w in re.split(r"[.\-,]", t)) else HIDDEN
+
+    # Hindi and Gujarati vowel signs are not word characters: hide such words whole
+    text = re.sub(
+        r"\S*[\u0300-\uffff]\S*", lambda m: m[0] if m[0].isascii() else _foreign(m[0]), text
+    )
+    return re.sub(
+        rf"{re.escape(HIDDEN)}(?:\s+{re.escape(HIDDEN)})+", HIDDEN, _TOKEN.sub(show, text)
+    )
+
+
+def hide_files(text: str) -> tuple[str, dict[str, str]]:
+    """A filename often holds a person's name. Each one becomes FILE_1, FILE_2 ... for the model."""
+    names: dict[str, str] = {}
+    out = FILENAME.sub(lambda m: names.setdefault(m[0], f"FILE_{len(names) + 1}"), text)
+    return out, {alias: name for name, alias in names.items()}
+
+
+def restore_files(obj, names: dict[str, str]):
+    """Puts the real filenames back into the answer. Unknown aliases stay as they are."""
+    if isinstance(obj, str):
+        return re.sub(r"\bFILE_\d+\b", lambda m: names.get(m[0].upper(), m[0]), obj, flags=re.I)
+    if isinstance(obj, list):
+        return [restore_files(x, names) for x in obj]
+    if isinstance(obj, dict):
+        return {k: restore_files(v, names) for k, v in obj.items()}
+    return obj
+
+
+def _foreign(word: str) -> str:
+    plain = word.translate({0x2018: "'", 0x2019: "'", 0x201C: '"', 0x201D: '"', 0x2013: "-"})
+    plain = plain.replace("\u2014", " - ").replace("\u2026", "...").replace("\u20b9", "")
+    return plain if plain.isascii() else HIDDEN
 
 
 def safe_text(text: str) -> str:
