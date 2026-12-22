@@ -87,7 +87,7 @@ class KycbotTools:
         if not rows or rows[0]["status"] == "stale_replaced" or not rows[0]["checks_json"]:
             return False
         return any(
-            c["id"].startswith(("gstin_pan_match", "gstin_checksum"))
+            c["kind"] in ("gstin_pan_match", "gstin_checksum")
             and c["status"] == "discrepancy_found"
             for c in json.loads(rows[0]["checks_json"])
         )
