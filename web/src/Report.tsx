@@ -1,17 +1,26 @@
-import { useEffect } from "react";
-import { Printer } from "lucide-react";
-import { api, type Session } from "./api";
+import { useEffect, useState } from "react";
+import { Download, Printer } from "lucide-react";
+import { api, errText, type Session } from "./api";
 import { DECISION, fmtDate, titleCase } from "./plain";
 import { Dialog, ErrorState, Skeleton, useLoad } from "./ds";
 
 /** The report prints on its own: the browser's print dialog also saves it as a PDF. */
-function Frame({ title, ready, error, retry, onClose, children }: { title: string; ready: boolean; error: string; retry: () => void; onClose: () => void; children: React.ReactNode }) {
+function Frame({ s, id, who, title, ready, error, retry, onClose, children }: { s: Session; id: string; who: "owner" | "officer"; title: string; ready: boolean; error: string; retry: () => void; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => { document.body.classList.add("print-report"); return () => document.body.classList.remove("print-report"); }, []);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  async function save() {
+    setBusy(true); setErr("");
+    try {
+      const url = URL.createObjectURL(await api.reportFile(s, id, who)), a = document.createElement("a");
+      a.href = url; a.download = `KYCBOT-report-${id}.html`; a.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (x) { setErr(errText(x)); } finally { setBusy(false); }
+  }
   return (
     <Dialog title={title} onClose={onClose} wide>
       {error && !ready ? <ErrorState message={error} onRetry={retry} /> : !ready ? <Skeleton lines={6} label="Preparing the report" /> : (
         <><article className="report">{children}</article>
-          <div className="row-gap end no-print"><button className="btn primary" onClick={() => window.print()}><Printer size={15} aria-hidden="true" />Print or save as PDF</button></div></>)}
+          <div className="err no-print" role="alert">{err}</div>
+          <div className="row-gap end no-print"><button className="btn" disabled={busy} onClick={() => void save()}><Download size={15} aria-hidden="true" />{busy ? "Preparing…" : "Download file"}</button><button className="btn primary" onClick={() => window.print()}><Printer size={15} aria-hidden="true" />Print or save as PDF</button></div></>)}
     </Dialog>
   );
 }
@@ -20,7 +29,7 @@ export function OwnerReportDialog({ s, id, onClose }: { s: Session; id: string; 
   const r = useLoad(() => api.ownerReport(s, id), [s, id]);
   const d = r.data;
   return (
-    <Frame title="Your application report" ready={!!d} error={r.error} retry={() => void r.reload()} onClose={onClose}>
+    <Frame s={s} id={id} who="owner" title="Your application report" ready={!!d} error={r.error} retry={() => void r.reload()} onClose={onClose}>
       {d && <>
         <h3>{d.application.business_name}</h3><p>Application {d.application.id}. Submitted {fmtDate(d.application.submitted_at)}. Current stage: {d.application.stage.stage}.</p>
         <p>{d.summary.text}</p>
@@ -38,7 +47,7 @@ export function OfficerReportDialog({ s, id, onClose }: { s: Session; id: string
   const d = r.data;
   const story = typeof d?.narrative === "string" ? d.narrative : d?.narrative?.text;
   return (
-    <Frame title="Case report" ready={!!d} error={r.error} retry={() => void r.reload()} onClose={onClose}>
+    <Frame s={s} id={id} who="officer" title="Case report" ready={!!d} error={r.error} retry={() => void r.reload()} onClose={onClose}>
       {d && <>
         <h3>{d.application.business_name}</h3><p>Application {d.application.id}. Submitted {fmtDate(d.application.submitted_at)}. Stage: {d.application.stage}. Officer: {d.assigned_officer?.display_name ?? "not assigned"}.</p>
         {story && <p>{story}</p>}

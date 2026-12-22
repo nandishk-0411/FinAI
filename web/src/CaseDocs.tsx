@@ -1,6 +1,6 @@
 import { Eye, FileText, ScanText } from "lucide-react";
 import { useState } from "react";
-import { api, errText, type CaseDoc, type Session, type Workspace } from "./api";
+import { api, errText, type CaseDoc, type EvidenceRef, type Session, type Workspace } from "./api";
 import { checkTone, fmtDate, titleCase } from "./plain";
 import { Card, Chip, EmptyState } from "./ds";
 import MaskedViewer from "./MaskedViewer";
@@ -27,6 +27,25 @@ function RequestCopy({ s, appId, doc, reload }: { s: Session; appId: string; doc
   );
 }
 
+/** A misread value is corrected beside the original reading. The server decides whether the checks may use it. */
+function CorrectValue({ s, appId, e, reload }: { s: Session; appId: string; e: EvidenceRef; reload: () => void }) {
+  const [value, setValue] = useState(""); const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(""); const [err, setErr] = useState("");
+  async function send() {
+    setBusy(true); setErr(""); setMsg("");
+    try { const r = await api.correctValue(s, appId, e.document_id, e.evidence_id, value.trim(), reason.trim()); setMsg(r.duplicate ? "You already recorded this correction." : r.note); setValue(""); setReason(""); reload(); }
+    catch (x) { setErr(errText(x)); } finally { setBusy(false); }
+  }
+  return (
+    <details className="versions correct"><summary>Correct “{titleCase(e.field)}”</summary>
+      <p className="muted">Compare it with the page first. The original reading is always kept.</p>
+      <label htmlFor="cv">What the document says</label><input id="cv" className="field" value={value} maxLength={400} autoComplete="off" onChange={(x) => setValue(x.target.value)} />
+      <label htmlFor="cr">Why the reading is wrong (10+ characters)</label><textarea id="cr" className="field" rows={2} maxLength={500} value={reason} onChange={(x) => setReason(x.target.value)} />
+      <div className="err" role="alert">{err}</div>{msg && <div className="okmsg" role="status">{msg}</div>}
+      <button className="btn sm" disabled={busy || !value.trim() || reason.trim().length < 10} onClick={() => void send()}>{busy ? "Saving…" : "Save correction"}</button>
+    </details>
+  );
+}
 
 const METHOD: Record<string, string> = { ocr: "Local OCR", text_layer: "Text already in the PDF", plain_text: "Plain text file", json: "Structured file" };
 const how = (m: string) => METHOD[m] ?? titleCase(m);
@@ -34,6 +53,10 @@ const how = (m: string) => METHOD[m] ?? titleCase(m);
 /** The Reader: what arrived, how it was read, how sure the reading is, and each value beside the masked page it came from. */
 export default function CaseDocs({ d, s, view, onView, onLine, onClose, onEvidence, reload }: { d: Workspace; s: Session; view: Open | null; onView: (doc: Open["doc"]) => void; onLine: (docId: string, page: number, line: number | null) => void; onClose: () => void; onEvidence: (id: string) => void; reload: () => void }) {
   const fields = view ? d.evidence_references.filter((e) => e.document_id === view.doc.document_id) : [];
+  const [pick, setPick] = useState(""); // several values can share one line, so the line alone does not say which was picked
+  const picked = fields.find((e) => e.evidence_id + e.field === pick);
+  // The API finds a value by its evidence id alone, so only the first value under an id can be corrected safely.
+  const correctable = picked && fields.find((e) => e.evidence_id === picked.evidence_id) === picked;
   return (
     <div className="k-stack">
       <div id="viewer-anchor" />
@@ -44,11 +67,12 @@ export default function CaseDocs({ d, s, view, onView, onLine, onClose, onEviden
             <h3>What the Reader extracted</h3>
             {fields.length === 0 ? <p className="muted">No values were extracted from this version.</p> : (
               <ul>{fields.map((e) => (
-                <li key={e.evidence_id}><button type="button" aria-pressed={view.line !== null && view.line === e.line} onClick={() => onLine(e.document_id, e.page, e.line)}>
+                <li key={e.evidence_id}><button type="button" aria-pressed={picked === e || (!picked && view.line !== null && view.line === e.line)} onClick={() => { setPick(e.evidence_id + e.field); onLine(e.document_id, e.page, e.line); }}>
                   <span>{titleCase(e.field)}</span><b className="mono">{e.value}</b><small>{e.line ? `Line ${e.line}` : `Page ${e.page}`}{e.reading_uncertainty >= 1 ? " · could not be read" : e.reading_uncertainty > 0 ? ` · ${Math.round(e.reading_uncertainty * 100)}% uncertain` : ""}{e.suspected_injection ? " · instruction-like text ignored" : ""}</small>
                 </button></li>))}</ul>
             )}
-            <p className="fine">Pick a value to find it on the page. Values are masked.</p>
+            {picked && correctable && d.stage.slug !== "completed" && <CorrectValue key={pick} s={s} appId={d.application.id} e={picked} reload={reload} />}
+            <p className="fine">Pick a value to find it on the page{d.stage.slug !== "completed" ? " or correct a misreading" : ""}. Values are masked.</p>
           </section>
         </div>
       )}

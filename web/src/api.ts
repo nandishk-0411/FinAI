@@ -173,7 +173,13 @@ export type AiBrief = {
   discrepancies?: string[]; missing_evidence?: string[]; follow_up_questions?: string[]; note?: string;
   model?: { mode: string; provider: string; model: string };
 };
+export type CasePartnerView = {
+  mode: string; written_by: string | null; prepared_at: string | null; officer_questions: string[]; note: string;
+  earlier_visits: { visit: string; at: string; outcome: string; reason: string; findings: string[] }[];
+  seen_before: { topic: string; now: string; before: string; visit: string }[];
+};
 export type Workspace = {
+  case_partner: CasePartnerView;
   application: { id: string; business_name: string; journey_type: string; status: string; submitted_at: string; updated_at: string; assigned_officer: string | null };
   stage: StageInfo; flags: { exceptions: number; needs_replacement: number; failed_jobs: number };
   approval: { evidence_version: string; can_approve: boolean; needs_justification: boolean; blockers: { code: string; severity: "hard" | "exception"; text: string }[] };
@@ -184,7 +190,7 @@ export type Workspace = {
   replacement_history: { old_document_id: string; new_document_id: string; old_filename: string; replaced_at: string }[];
   customer_communication: CaseMsg[]; customer_drafts: CaseMsg[];
   decision: { outcome: string; at: string; by: string | null } | null;
-  corrections: unknown[]; jobs: { id: string; document_id: string; stage: string; status: string; attempts: number; max_attempts: number; failure_code: string | null }[];
+  corrections: { field_name: string; corrected_value: string; reason: string; created_at: string }[]; jobs: { id: string; document_id: string; stage: string; status: string; attempts: number; max_attempts: number; failure_code: string | null }[];
   pipeline_version: string; human_review_required: boolean; original_access?: string;
 };
 export type Citation = { evidence_id: string; document_id: string; type: string | null; page: number; field: string | null; text: string };
@@ -345,6 +351,8 @@ export const api = {
   gateTraces: (s: T, id: string) => req<GateTrace[]>(`/api/officer/mcp/traces?application_id=${encodeURIComponent(id)}`, s),
   /** Searches this business's masked case memory through the same safety gates the specialists use. */
   memorySearch: (s: T, id: string, query: string) => req<{ blocked: true; reason: string } | { blocked: false; result: { chunks: MemoryChunk[] } }>("/api/officer/mcp/invoke", s, json({ tool: "search_case_memory", args: { application_id: id, query, k: 6 } })),
+  reportFile: async (s: T, id: string, who: "owner" | "officer") => (await raw(who === "owner" ? `/api/owner/applications/${id}/report/download` : `/api/officer/cases/${id}/report/download`, s)).blob(),
+  correctValue: (s: T, id: string, document_id: string, evidence_id: string, corrected_value: string, reason: string) => req<{ ok: boolean; duplicate: boolean; applies_to_checks: boolean; note: string }>(`/api/officer/applications/${id}/ai/corrections`, s, json({ document_id, evidence_id, corrected_value, reason })),
   officerReport: (s: T, id: string) => req<OfficerReport>(`/api/officer/cases/${id}/report`, s),
 
   // manager

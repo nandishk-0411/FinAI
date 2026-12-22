@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Calculator, History, Search, SearchCheck } from "lucide-react";
 import { api, errText, type CaseCheck, type MemoryChunk, type Session, type Specialists, type Workspace } from "./api";
 import { fmtTime, titleCase, type Tone } from "./plain";
-import { Callout, Card, Chip, EmptyState, ErrorState, ModeBadge, Skeleton, SplitBar, useLoad } from "./ds";
+import { Callout, Card, Chip, EmptyState, ErrorState, ModeBadge, Skeleton, SplitBar, Timeline, useLoad } from "./ds";
 import { CheckRow, EvLinks, LineLinks } from "./caseParts";
 
 type Common = { d: Workspace; onEvidence: (id: string) => void; go: (t: "documents" | "comms" | "decision") => void };
@@ -65,7 +65,7 @@ export function Investigator({ d, s, onEvidence, onLine }: Common & { s: Session
       <section className="sec" aria-label="Fair explanations">
         <header className="card-h"><div><h2>Fair explanations</h2><p className="muted">One worrying reading and the everyday ones, side by side, with the paper that would settle it.</p></div>{sp.data?.investigator && <ModeBadge mode={sp.data.investigator.decider} />}</header>
         {sp.error && !sp.data ? <ErrorState message={sp.error} onRetry={() => void sp.reload()} /> : !sp.data ? <Skeleton lines={3} label="Loading explanations" />
-          : issues.length === 0 ? <p className="muted">{sp.data.investigator ? "Nothing in this case needed explaining." : "The full specialist review has not run on this case. You can start it from the Case Partner."}</p>
+          : issues.length === 0 ? <p className="muted">{sp.data.investigator ? "Nothing in this case needed explaining." : "The longer specialist review has not run on this case. The findings above still apply."}</p>
           : issues.map((x) => (
             <article key={x.issue_id} className="fair"><h3>{x.summary}</h3>
               <div className="fair-g">
@@ -84,36 +84,35 @@ export function Investigator({ d, s, onEvidence, onLine }: Common & { s: Session
   );
 }
 
-const softened = (t: string) => (/^Registry status/i.test(t) ? `${t.replace(/\.$/, "")} in the made-up sample register, not an official one.` : t);
-
 export function Partner({ d, s, offline }: Common & { s: Session; offline: boolean }) {
-  const sp = useSpecialists(s, d);
   const [q, setQ] = useState(""); const [hits, setHits] = useState<MemoryChunk[] | null>(null);
-  const [err, setErr] = useState(""); const [busy, setBusy] = useState("");
-  const p = sp.data?.case_partner;
-  const act = async (k: string, fn: () => Promise<void>) => { setBusy(k); setErr(""); try { await fn(); } catch (x) { setErr(errText(x)); } finally { setBusy(""); } };
-  const lists: [string, string[], string][] = p ? [["Strengths", p.strengths, "ok"], ["Concerns", p.concerns, "warn"]] : [];
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const p = d.case_partner;
+  async function search() {
+    setBusy(true); setErr("");
+    try { const r = await api.memorySearch(s, d.application.id, q.trim()); if (r.blocked) { setHits(null); setErr(`The safety gate blocked this search: ${r.reason}`); } else setHits(r.result.chunks); }
+    catch (x) { setErr(errText(x)); } finally { setBusy(false); }
+  }
   return (
     <div className="k-stack">
-      <Card title={<><History size={17} aria-hidden="true" /> The Case Partner</>} sub="Connects this visit with earlier ones for this business only. It never decides." actions={p && <ModeBadge mode={p.decider} />}>
-        {sp.error && !sp.data ? <ErrorState message={sp.error} onRetry={() => void sp.reload()} /> : !sp.data ? <Skeleton lines={4} label="Loading case history" /> : !p ? (
-          <EmptyState title="Not run on this case yet" action={<button className="btn primary" disabled={offline || !!busy || d.stage.slug === "completed" || d.documents.length === 0} onClick={() => void act("run", async () => { await api.appAnalyze(s, d.application.id); await sp.reload(); })}>{busy === "run" ? "Reviewing the case…" : "Run the specialist review"}</button>}>
-            It compares the current files with what KYCBOT remembers of earlier visits, and records this visit in case memory.</EmptyState>
-        ) : (
+      <Card title={<><History size={17} aria-hidden="true" /> The Case Partner</>} sub="Connects this visit with earlier ones for this business only. It never decides." actions={p.mode !== "not_run" && <ModeBadge mode={p.mode} />}>
+        {p.mode === "not_run" ? <EmptyState title="Not prepared yet">It is prepared automatically once the documents have been read and checked.</EmptyState> : (
           <>
-            <p className="lead">{p.memory_chunks_used === 0 ? "No earlier visit was found in case memory, so there is nothing to compare yet." : `${p.memory_chunks_used} note${p.memory_chunks_used === 1 ? "" : "s"} from case memory were used in this comparison.`}</p>
-            {p.shifting_explanations.length > 0 && <Callout tone="warn" title="An explanation changed between visits"><ul className="plain-list">{p.shifting_explanations.map((x) => <li key={x}>{x}</li>)}</ul></Callout>}
-            <div className="weigh">{lists.map(([t, l, tone]) => <div key={t} className={`edge-${tone}`}><h3>{t}</h3>{l.length ? <ul className="plain-list">{l.map((x) => <li key={x}>{softened(x)}</li>)}</ul> : <p className="muted">None recorded.</p>}</div>)}</div>
-            {p.visit_comparison.length > 0 && <><h3>Earlier visits compared</h3><ul className="check-list">{p.visit_comparison.map((v, i) => <li key={i} className="check-row">{Object.entries(v).map(([k, x]) => <p key={k}><b>{titleCase(k)}:</b> {String(x)}</p>)}</li>)}</ul></>}
-            <h3>Questions to ask the owner</h3><ul className="ask-list">{p.officer_questions.map((x) => <li key={x}>{x}</li>)}</ul>
+            <p className="lead">{p.earlier_visits.length === 0 ? "This is the first visit on record for this business." : `${p.earlier_visits.length} earlier visit${p.earlier_visits.length === 1 ? "" : "s"} on record for this business.`}</p>
+            {p.seen_before.length > 0 && <><h3>Seen before</h3><ul className="check-list" aria-label="Seen before">{p.seen_before.map((x, i) => (
+              <li key={i} className="check-row edge-warn"><div className="check-h"><b>{x.topic}</b><small className="muted">{x.visit}</small></div><p><b>Now:</b> {x.now}</p><p className="muted"><b>Then:</b> {x.before}</p></li>))}</ul></>}
+            <h3>Questions to ask the owner</h3>{p.officer_questions.length ? <ul className="ask-list">{p.officer_questions.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="muted">None suggested.</p>}
+            <p className="fine">{p.note}{p.prepared_at ? ` Prepared ${fmtTime(p.prepared_at)}.` : ""}</p>
           </>
         )}
-        <div className="err" role="alert">{err}</div>
       </Card>
+      {p.earlier_visits.length > 0 && <section className="sec"><h2>Earlier visits</h2><p className="muted">History, not evidence for this case.</p>
+        <Timeline label="Earlier visits" items={p.earlier_visits.map((v) => ({ at: v.at, title: `${v.visit}: ${v.outcome}`, detail: [v.reason, ...v.findings].filter(Boolean).join(" · ") }))} /></section>}
       <section className="sec"><h2>Search case memory</h2><p className="muted">Masked notes from earlier reviews of this business. Results are stored text, not generated answers.</p>
-        <form className="inline-form" style={{ marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); void act("mem", async () => { const r = await api.memorySearch(s, d.application.id, q.trim()); if (r.blocked) { setHits(null); setErr(`The safety gate blocked this search: ${r.reason}`); } else setHits(r.result.chunks); }); }}>
+        <form className="inline-form" style={{ marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); void search(); }}>
           <div className="grow"><label htmlFor="mem">What are you looking for?</label><input id="mem" className="field" value={q} maxLength={200} placeholder="For example: total difference" onChange={(e) => setQ(e.target.value)} /></div>
-          <button className="btn" disabled={offline || !!busy || !q.trim()}><Search size={15} aria-hidden="true" />{busy === "mem" ? "Searching…" : "Search memory"}</button></form>
+          <button className="btn" disabled={offline || busy || !q.trim()}><Search size={15} aria-hidden="true" />{busy ? "Searching…" : "Search memory"}</button></form>
+        <div className="err" role="alert">{err}</div>
         {hits && (hits.length === 0 ? <p className="muted" role="status">No stored note matches.</p> : <ul className="check-list" aria-label="Case memory results" style={{ marginTop: 12 }}>{hits.map((h) => <li key={h.id} className="check-row"><div className="check-h"><b>{h.visit_label}</b><small className="muted">{titleCase(h.source_type)} · relevance {h.score.toFixed(2)}</small></div><p>{h.text}</p></li>)}</ul>)}
       </section>
       <section className="sec"><h2>What changed between versions</h2>

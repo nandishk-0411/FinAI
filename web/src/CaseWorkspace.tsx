@@ -103,6 +103,7 @@ function Brief({ d, onEvidence, go }: { d: Workspace; onEvidence: (id: string) =
   return (
     <div className="k-stack">
       {d.ai_status?.notice && <Callout tone="warn" title="AI review pending">{d.ai_status.notice}</Callout>}
+      {d.checks.some((c) => c.detail.includes("an officer's correction")) && <Callout tone="info" title="A reading was corrected">The checks use the corrected value. This brief may still describe the original reading.</Callout>}
       <Card title="AI case brief" actions={d.ai_status && <ModeBadge mode={d.ai_status.mode} prefix="Brief" />}>
         {!b ? <EmptyState title="No brief yet">The brief is prepared after the documents have been read and checked.</EmptyState> : (
           <>
@@ -142,6 +143,8 @@ function Evidence({ d, onOpen }: { d: Workspace; onOpen: (e: EvidenceRef) => voi
               </tr>);
           })}</tbody></table></div>
       )}
+      {d.corrections.length > 0 && <><h3>Corrections by an officer</h3><p className="muted">The readings above are kept as they were.</p>
+        <ul className="check-list" aria-label="Corrections">{d.corrections.map((c, i) => <li key={i} className="check-row"><div className="check-h"><b>{titleCase(c.field_name)}: <span className="mono">{c.corrected_value}</span></b><small className="muted">{fmtTime(c.created_at)}</small></div><p>{c.reason}</p></li>)}</ul></>}
     </Card>
   );
 }

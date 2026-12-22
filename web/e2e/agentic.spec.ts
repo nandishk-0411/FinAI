@@ -164,6 +164,8 @@ test.describe.serial("agentic KYC scenario", () => {
     await expect(page.getByRole("heading", { name: "The Investigator" })).toBeVisible();
     await page.getByRole("tab", { name: /^Case Partner/ }).click();
     await expect(page.getByRole("heading", { name: "The Case Partner" })).toBeVisible();
+    await expect(page.getByText("This is the first visit on record for this business.")).toBeVisible();
+    await expect(page.getByText(/Earlier visits are history, not current evidence/)).toBeVisible();
     await page.getByRole("tab", { name: /^Safety/ }).click();
     await expect(page.getByRole("heading", { name: "Safety and activity" })).toBeVisible();
     await page.getByRole("tab", { name: /^Decision/ }).click();
@@ -186,6 +188,27 @@ test.describe.serial("agentic KYC scenario", () => {
     await page.getByLabel("Edit draft reply").first().fill(`Please upload a clear typed copy of ${INV}: the total does not match quantity x rate.`);
     await page.getByRole("button", { name: /Send to owner/ }).first().click();
     await expect(page.getByText("Sent to the owner.")).toBeVisible();
+    // the report downloads as a file through the signed-in request
+    await page.getByRole("button", { name: "Case report" }).click();
+    const [file_] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download file" }).click()]);
+    expect(file_.suggestedFilename()).toBe(`KYCBOT-report-${state.appId}.html`);
+    expect(fs.readFileSync(await file_.path(), "utf8")).toContain(OWNER.org);
+    await page.keyboard.press("Escape");
+    // a value the file itself states was not misread: the correction is recorded and the check still stands
+    if (!DOCLING) {
+      await page.getByRole("tab", { name: /^Documents/ }).click();
+      await page.getByRole("button", { name: `View masked copy of ${INV}` }).click();
+      await page.getByRole("region", { name: "Values the Reader extracted" }).getByRole("button", { name: /^Total/ }).click();
+      await page.getByText("Correct “Total”").click();
+      await page.getByLabel("What the document says").fill("50000");
+      await page.getByLabel(/^Why the reading is wrong/).fill("Comparing with quantity x rate.");
+      await page.getByRole("button", { name: "Save correction" }).click();
+      await expect(page.getByText(/not a misreading, so the checks still use it/)).toBeVisible();
+      await page.getByRole("tab", { name: /^Evidence/ }).click();
+      await expect(page.getByRole("list", { name: "Corrections" })).toContainText("50000");
+      await page.getByRole("tab", { name: /^Decision/ }).click();
+      await expect(page.getByText("This case cannot be approved yet")).toBeVisible();
+    }
     // moving to a case that cannot be opened never leaves the previous business on screen
     await page.goto("/#/inbox/APP-none");
     await expect(page.getByText(/Unknown case/)).toBeVisible();

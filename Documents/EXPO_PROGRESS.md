@@ -167,10 +167,11 @@ New: `Documents/EXPO_WORKER_AND_PREVIEW.md`, the worker host comparison and the 
 - Still open: worker host, Vercel preview settings and deployment, and whether an officer screen should start the Case Partner.
 
 ### 23 December 2026: UI redesign on `ui/expo-final-design`
-- Built on `integration/expo-redesign` (`38404ed`) plus the landing work of PR 71. Front end only; not merged, not deployed.
+- Built on `integration/expo-redesign` (`c837513`) plus the landing work of PR 71. Front end only; not merged, not deployed.
 - Landing page now follows one made-up invoice from upload to decision. All three portals, sign-in, profile and security are
   redesigned on one design system, using the existing endpoints. Report: `docs/ui-redesign.md`.
 - Browser tests 22 of 22 in sample mode; production build passes; no sideways scroll from 320 to 1440 px.
 - Fixed: opening a case that fails to load no longer leaves the previous business on screen.
 - Not checked: live AI mode, Safari, Firefox, real phones, a screen reader. Needs the owner's review before integration.
-- Still open: whether an officer screen may re-run the Case Partner.
+- The three new API pieces (Case Partner result, value corrections, report download) now have screens. No screen starts a
+  specialist run; see "Needs the backend session" in the report.
