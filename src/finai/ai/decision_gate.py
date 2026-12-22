@@ -20,6 +20,7 @@ from finai.ai.checks import run_checks
 from finai.ai.docread import ReadDocument
 from finai.ai.extract import entity_type_from
 from finai.ai.fields import ExtractedField, Verification
+from finai.ids import letters_only
 
 # A disagreement about who the business is: never approvable.
 IDENTITY_KINDS = frozenset({"gstin_pan_match", "gstin_checksum", "pan_consistency"})
@@ -91,7 +92,7 @@ def review(svc, queue, app_id: str, legacy_overall: str | None = None) -> Review
         if docs and not run.get("smart"):
             hard("not_reviewed", "The current documents have not been read and checked yet.")
         h.update(json.dumps(run.get("smart") or {}, sort_keys=True, default=str).encode())
-        return Review(h.hexdigest()[:20], tuple(out), False)
+        return Review(letters_only(h.hexdigest()[:20]), tuple(out), False)
 
     rows = {
         r["document_id"]: r
@@ -127,6 +128,7 @@ def review(svc, queue, app_id: str, legacy_overall: str | None = None) -> Review
             )
     if current:
         entity = entity_type_from([f for _, fs in current for f in fs])
+        entity = entity or svc.row(app_id).get("entity_type")  # as the worker's checks do
         seen: dict[str, int] = {}
         for c in run_checks(current, entity_type=entity):
             if c.status not in (Verification.DISCREPANCY, Verification.UNREADABLE):
@@ -138,7 +140,7 @@ def review(svc, queue, app_id: str, legacy_overall: str | None = None) -> Review
                 else "exception"
             )
             out.append(Blocker(f"{c.kind}:{seen[c.kind]}", severity, c.detail))
-    return Review(h.hexdigest()[:20], tuple(out), True)
+    return Review(letters_only(h.hexdigest()[:20]), tuple(out), True)
 
 
 def refusal(

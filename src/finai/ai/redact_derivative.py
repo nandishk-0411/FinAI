@@ -125,7 +125,10 @@ def _plausible(item: OcrLine, size: tuple[int, int], typical: float) -> bool:
 
 
 def _compose(img, items: list[OcrLine]):
-    """A blank page carrying only the approved words. Returns (page, shown, hidden)."""
+    """A blank page carrying only the approved words. Returns (page, proof, shown, hidden).
+
+    `proof` is the same page with white where `page` has solid black. It keeps every copied pixel,
+    and is what gets read again: OCR misreads the black boxes themselves as words."""
     from PIL import Image, ImageDraw
 
     page = Image.new("RGB", img.size, "white")
@@ -143,7 +146,11 @@ def _compose(img, items: list[OcrLine]):
     d = ImageDraw.Draw(page)
     for x0, y0, x1, y1 in hidden:  # painted last, so no copied crop can show under a box
         d.rectangle((x0, y0, min(x1, img.size[0]), y1), fill=(0, 0, 0))
-    return page, shown, len(hidden)
+    proof = page.copy()
+    d = ImageDraw.Draw(proof)
+    for x0, y0, x1, y1 in hidden:
+        d.rectangle((x0, y0, min(x1, img.size[0]), y1), fill=(255, 255, 255))
+    return page, proof, shown, len(hidden)
 
 
 def _unsafe(page, engines, forbidden: list[str]) -> bool:
@@ -215,10 +222,10 @@ def make_redacted_derivative(
     pages = []
     for idx, img in _render_pages(name, data):
         items = _ocr_items(img, engines[:1])[0][1]
-        page, shown, hidden = _compose(img, items)
+        page, proof, shown, hidden = _compose(img, items)
         rep.boxes["hidden"] = rep.boxes.get("hidden", 0) + hidden
         rep.boxes["shown"] = rep.boxes.get("shown", 0) + shown
-        if not items or _unsafe(page, engines, values):
+        if not items or _unsafe(proof, engines, values):
             rep.residual_pages.append(idx + 1)
             page = _notice(img.size, "Masked preview withheld. This page needs manual review.")
         pages.append(page)

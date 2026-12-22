@@ -11,7 +11,7 @@ from tests.agentic.test_backend_gaps import (
     workspace,
 )
 from tests.ai.agentic import decision_body, ready_case
-from tests.ai.conftest import make_worker
+from tests.ai.conftest import make_worker, upload
 
 
 def overview(c, aid):
@@ -131,3 +131,28 @@ def workspace_checks(c, aid):
 
     row = c.svc.db.run("SELECT checks_json FROM ai_case_results WHERE application_id=?", (aid,))
     return json.loads(row[0]["checks_json"])
+
+
+def test_missing_documents_must_be_acknowledged_before_approval(world):
+    """Found in the live run: the type chosen by the owner reached the checks but not the gate."""
+    r = world.post(
+        "/api/applications",
+        headers=world.owner,
+        json={
+            "business_name": "Test Traders",
+            "journey_type": "full_onboarding",
+            "entity_type": "proprietorship",
+        },
+    )
+    aid = r.json()["id"]
+    upload(world, aid, "invoice.pdf", pdf(INV_GOOD))
+    make_worker(world).drain()
+    h = officer_of(world, aid)
+    world.post(f"/api/applications/{aid}/analyze", headers=h)
+    body = decision_body(world, aid, h, "APPROVE", "Reviewed against the documents.")
+    assert any(c.startswith("document_completeness") for c in body["acknowledged"])
+    url = f"/api/officer/applications/{aid}/decision"
+    assert world.post(url, headers=h, json=body | {"acknowledged": []}).status_code == 409
+    assert world.post(url, headers=h, json=body).status_code == 200
+    seen = world.svc.db.run("SELECT action FROM audit_log WHERE action='decision.exception'")
+    assert len(seen) == 1

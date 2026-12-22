@@ -226,3 +226,48 @@ def test_worker_never_reports_live_when_external_ai_is_off(world):
     w.sample_mode, w.transport = False, Outside()
     w.heartbeat()
     assert world.svc.db.run("SELECT ai_mode FROM worker_heartbeats")[0]["ai_mode"] == "external_off"
+
+
+@pytest.mark.real_ocr
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_a_clean_scan_stays_readable_with_every_identity_hidden(tmp_path, seed):
+    """Found in the live run: OCR read the black boxes as words, so a clean deed was withheld."""
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).parents[2] / "scripts" / "make_demo_documents.py"
+    spec = importlib.util.spec_from_file_location("make_demo_documents", path)
+    maker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(maker)
+    maker.make(tmp_path, seed)
+    for name in ("partnership_deed.pdf", "invoice_corrected.png"):
+        out, _, rep = masked_view.make_derivative(name, (tmp_path / name).read_bytes())
+        assert rep["withheld_pages"] == [], name
+        text = read_back(name, out).lower()
+        assert "syntf" not in text and "partner 1: " not in text
+        assert not any(n.lower() in text for n in maker.FIRST + maker.LAST)
+        assert ("partnership" if name.endswith("pdf") else "total") in text
+
+
+def read_back(name, data):
+    from finai.ai.redact_derivative import _engines, _ocr_items, _render_pages
+
+    return " ".join(
+        w.text
+        for _, img in _render_pages(name, data)
+        for _, items in _ocr_items(img, _engines())
+        for w in items
+    )
+
+
+def test_codes_people_act_on_survive_response_masking():
+    """Found by a flaky approval test: a masked evidence version made an approval look stale."""
+    import hashlib
+
+    from finai.gates import mask_identifiers
+    from finai.ids import invite_code, letters_only
+
+    for i in range(20000):
+        version = letters_only(hashlib.sha256(str(i).encode()).hexdigest()[:20])
+        code = invite_code()
+        assert mask_identifiers(version) == version and mask_identifiers(code) == code
