@@ -57,6 +57,7 @@ class OllamaDecisionClient:
         if not allow_remote and not _LOCAL.match(url):
             raise DecisionError("Ollama must be on localhost unless FINAI_OLLAMA_ALLOW_REMOTE=1.")
         self.url, self.model = url.rstrip("/"), model
+        self.external = not _LOCAL.match(url)
         self.http = client or httpx.Client(timeout=timeout)
 
     @classmethod

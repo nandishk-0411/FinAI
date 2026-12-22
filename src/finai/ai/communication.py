@@ -190,6 +190,7 @@ class CommunicationAgent:
             self.decider,
             "communication_phrase",
             {"kind": kind, "template_id": kind, "body": template_text},
+            allow_external=self.svc.cfg.ai_external,
         )
         if ans.mode == "model" and ans.data and isinstance(ans.data.get("body"), str):
             body = ans.data["body"].strip()

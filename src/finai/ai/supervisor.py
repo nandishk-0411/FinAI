@@ -527,7 +527,12 @@ class Supervisor:
 
     def plan(self, s: dict, run: dict, actor=None) -> Planned:
         pol = self.policy_plan(s)
-        ans = ask(self.decider, "supervisor_next_action", self.model_facts(s))
+        ans = ask(
+            self.decider,
+            "supervisor_next_action",
+            self.model_facts(s),
+            allow_external=self.svc.cfg.ai_external,
+        )
         reason = None
         if ans.mode == "model":
             try:

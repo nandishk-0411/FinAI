@@ -66,15 +66,31 @@ class KycbotTools:
             return self.packets.get(ident).result.brief.overall  # type: ignore[union-attr]
         if self.apps is not None:
             try:
-                run = self.apps.run_row(self.apps.row(ident)["id"])
+                app_id = self.apps.row(ident)["id"]
+                run = self.apps.run_row(app_id)
             except Exception:
                 raise GateError("Unknown packet.") from None
+            if self._identity_mismatch(app_id):
+                return "HARD_FAIL"
             return (
                 (run or {}).get("smart", {}).get("overall", "MISSING_OR_UNVERIFIED")
                 if run
                 else "MISSING_OR_UNVERIFIED"
             )
         raise GateError("Unknown packet.")
+
+    def _identity_mismatch(self, app_id: str) -> bool:
+        """The AI pipeline found the business's GSTIN and PAN to disagree on the current files."""
+        rows = self.apps.db.run(
+            "SELECT checks_json, status FROM ai_case_results WHERE application_id=?", (app_id,)
+        )
+        if not rows or rows[0]["status"] == "stale_replaced" or not rows[0]["checks_json"]:
+            return False
+        return any(
+            c["id"].startswith(("gstin_pan_match", "gstin_checksum"))
+            and c["status"] == "discrepancy_found"
+            for c in json.loads(rows[0]["checks_json"])
+        )
 
     def _app(self, application_id: str) -> dict:
         check_packet_id(application_id)
@@ -486,7 +502,10 @@ def gate1(tools: "KycbotTools", tool: str, args: dict) -> None:
         if not MIN_REASON <= len(reason) <= MAX_REASON:
             raise GateError(f"reason must be {MIN_REASON} to {MAX_REASON} characters.")
         if args["decision"] == "APPROVE" and tools._overall(args["packet_id"]) == "HARD_FAIL":
-            raise GateError("A HARD_FAIL cannot be approved; request a rescan or escalate.")
+            raise GateError(
+                "A HARD_FAIL cannot be approved (failed checks, or GSTIN and PAN disagree); "
+                "request a rescan or escalate."
+            )
 
 
 def _traced(tools: "KycbotTools", name: str, fn):

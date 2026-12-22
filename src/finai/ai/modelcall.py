@@ -27,12 +27,21 @@ class ModelAnswer:
     provider: str | None = None
 
 
-def ask(decider, task: str, payload: dict) -> ModelAnswer:
+HOSTED = frozenset({"claude", "jev", "clef", "http"})  # deciders that send data off this machine
+
+
+def _external(decider, name: str) -> bool:
+    return name in HOSTED or bool(getattr(decider, "external", False))
+
+
+def ask(decider, task: str, payload: dict, *, allow_external: bool = False) -> ModelAnswer:
     if decider is None:
         return ModelAnswer("unavailable", error="no_model_configured")
     name = getattr(decider, "name", "unknown")
     if name == "sample":
         return ModelAnswer("sample", provider="sample")
+    if not allow_external and _external(decider, name):  # FINAI_AI_EXTERNAL
+        return ModelAnswer("unavailable", error="external_not_allowed", provider=name)
     if pii_guard(payload) != payload:  # only ids/counts/statuses may leave the process
         return ModelAnswer("unavailable", error="privacy_gate", provider=name)
     try:

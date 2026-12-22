@@ -21,6 +21,7 @@ from finai.ai.fields import PageRead, ReadStatus, TableRow
 from finai.ai.ocr import OcrEngine, OcrUnavailable, prepare_image
 from finai.uploads import TYPES
 
+UNCLASSIFIED_REASON = "We could not tell what kind of document this is."
 PDF_ACTIVE = (
     b"/JavaScript",
     b"/JS",
@@ -491,5 +492,5 @@ def _finish(doc: ReadDocument, langs: list[str]) -> ReadDocument:
         doc.reasons = [f"Page {p.page} is hard to read. A clearer copy may help." for p in bad]
     elif kind == "unknown":
         doc.status = ReadStatus.NEEDS_REVIEW
-        doc.reasons = ["We could not tell what kind of document this is."]
+        doc.reasons = [UNCLASSIFIED_REASON]
     return doc

@@ -278,7 +278,12 @@ class AssignmentService:
             ],
             "policy": {"strategy": self.policy()["strategy"]},
         }
-        ans = ask(self.decider, "assignment_recommendation", payload)
+        ans = ask(
+            self.decider,
+            "assignment_recommendation",
+            payload,
+            allow_external=self.svc.cfg.ai_external,
+        )
         if ans.mode == "model" and ans.data:
             ref = ans.data.get("officer_ref")
             expl = str(ans.data.get("explanation", ""))[:300]

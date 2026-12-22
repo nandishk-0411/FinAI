@@ -178,6 +178,7 @@ def document_outcome(
     failure_code: str | None = None,
     requested_reason: str | None = None,
     cross_checked: bool = True,
+    unclassified: bool = False,
 ) -> dict:
     """The outcome of the DOCUMENT CHECK only. It is not a KYC decision and never says verified.
     `requested_reason`: the owner-safe reason when the assigned officer asked for a replacement."""
@@ -199,6 +200,12 @@ def document_outcome(
             "label": "Needs a clearer copy",
             "detail": "We could not read this file. Please upload a clearer or unlocked copy.",
             "needs_replacement": True,
+        }
+    if unclassified:  # it reads fine; we just cannot tell what it is, and a new copy would not help
+        return base | {
+            "code": "team_review",
+            "label": "With the bank team for review",
+            "detail": "The bank team will check what kind of document this is.",
         }
     if stage == "needs_attention" or extraction_status == "needs_review":
         return base | {

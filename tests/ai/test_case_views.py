@@ -208,7 +208,12 @@ def test_masked_viewer_serves_only_redacted_derivative(world):
 
 def test_a_document_with_an_illegible_field_is_never_called_readable(world):
     aid = new_case(world)
-    upload(world, aid, "gst.pdf", synth.digital_pdf([[*synth.GST_LINES[:-1], "GSTIN: 29SYNTF0001R1Z[illegible]"]]))
+    upload(
+        world,
+        aid,
+        "gst.pdf",
+        synth.digital_pdf([[*synth.GST_LINES[:-1], "GSTIN: 29SYNTF0001R1Z[illegible]"]]),
+    )
     make_worker(world).drain()
     o = world.get(f"/api/owner/applications/{aid}/overview", headers=world.owner).json()
     assert o["documents_detail"][0]["status"]["label"] == "Needs a clearer copy"
@@ -222,3 +227,18 @@ def test_consistency_is_not_claimed_before_the_cross_checks_have_run(world):
     o = world.get(f"/api/owner/applications/{aid}/overview", headers=world.owner).json()
     labels = [d["status"]["label"] for d in o["documents_detail"]]
     assert "Readable and consistent" not in labels, labels
+
+
+def test_a_readable_but_unrecognised_file_is_not_blamed_on_the_owner(world):
+    aid = new_case(world)
+    upload(
+        world,
+        aid,
+        "note.pdf",
+        synth.digital_pdf([["Weekly canteen menu", "Monday rice and lentils"] * 3]),
+    )
+    make_worker(world).drain()
+    o = world.get(f"/api/owner/applications/{aid}/overview", headers=world.owner).json()
+    d = o["documents_detail"][0]
+    assert d["status"]["label"] == "With the bank team for review", d["status"]
+    assert d["needs_replacement"] is False
