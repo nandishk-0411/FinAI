@@ -14,7 +14,7 @@ nowhere except disposable local databases.
 
 | Check | Result |
 |---|---|
-| Full backend suite on the final code (`pytest`, Docling and OCR included) | **777 passed, 0 failed, 2 skipped, 1 expected failure** (18 min) |
+| Full backend suite on the final code (`pytest`, Docling and OCR included) | **782 passed, 0 failed, 2 skipped, 1 expected failure** (34 min) |
 | Skipped | the two real-model Ollama tests (Ollama is not installed, by choice) |
 | Expected failure | Gujarati through Docling + Tesseract (measured as poor, see `ocr-benchmark.md`) |
 | Playwright, all specs, merged tree | 21 passed |
@@ -22,9 +22,9 @@ nowhere except disposable local databases.
 | Migrations on disposable local Postgres (`tests/test_migrations_postgres.py`) | 5 passed: fresh install, re-apply, upgrade from `82cd504` with data kept, row level security, whole workflow |
 | Worker as a real separate process | upload 0.2 s with no worker; killed mid-read, restarted, finished on attempt 2; officer assigned; audit chain verified |
 | `tsc`, production build, `ruff` | pass |
-| Live Gemini journey (run by the demo session through the API, **before** the last damaged-file fix) | 27 of 27 calls succeeded with `gemini-3.5-flash-lite` |
+| Live Gemini journey through the website, all 12 steps | passed on the frozen code; see [live-gemini-test.md](live-gemini-test.md) |
 
-Not tested: a browser click-through with Gemini on, the Docker build, any hosted or Supabase
+Not tested: the Docker build, any hosted or Supabase
 environment, accessibility audit.
 
 ## Architecture

@@ -19,7 +19,7 @@ names and figures (seed 549882). 27 of 27 Gemini calls succeeded.
 | Final report | written by Gemini; says nothing is verified against official sources |
 | Officer approval | works when the evidence version is sent, as the officer screen does (checked offline) |
 
-**Not yet done:** the same journey clicked through in the browser with Gemini switched on.
+The same journey has since passed clicked through in the browser; see [live-gemini-test.md](live-gemini-test.md).
 
 ## Start it
 
