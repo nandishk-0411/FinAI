@@ -90,7 +90,11 @@ def owner_overview(facts: dict, transport=None, allow_external=False) -> dict:
         "journey_type": app["journey_type"],
         "stage_detail": st.public(),
         "stages": [
-            {"name": n, "reached": i + 1 <= st.index}
+            {  # the replacement step is a side branch: shown as reached only while the case is there
+                "name": n,
+                "reached": i + 1 <= st.index
+                and (n != "Additional Documents Required" or st.stage == n),
+            }
             for i, n in enumerate(
                 (
                     "Received",

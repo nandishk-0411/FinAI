@@ -242,3 +242,11 @@ def test_a_readable_but_unrecognised_file_is_not_blamed_on_the_owner(world):
     d = o["documents_detail"][0]
     assert d["status"]["label"] == "With the bank team for review", d["status"]
     assert d["needs_replacement"] is False
+
+
+def test_the_replacement_step_is_not_ticked_when_it_never_happened(world):
+    aid, *_ = ready_case(world)
+    o = world.get(f"/api/owner/applications/{aid}/overview", headers=world.owner).json()
+    assert o["stage"] == "Officer Review"
+    reached = {s["name"]: s["reached"] for s in o["stages"]}
+    assert reached["Investigation"] and not reached["Additional Documents Required"], reached
