@@ -1,0 +1,28 @@
+name: Worker image
+# Builds the document reader and tests it on made-up documents. Uses no secrets and publishes nothing.
+on:
+  push:
+    branches: ["integration/**"]
+    paths: ["worker/**", ".dockerignore", ".github/workflows/worker-image.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -f worker/Dockerfile -t kycbot-doc-worker .
+      - name: Size, user and contents
+        run: |
+          docker image inspect kycbot-doc-worker --format 'bytes={{.Size}} user={{.Config.User}} arch={{.Architecture}}'
+          docker run --rm kycbot-doc-worker sh -c 'id -un; ! find / -xdev \( -name ".env" -o -name "worker.env" \) 2>/dev/null | grep .'
+      - name: Ready with no network
+        run: docker run --rm --network none kycbot-doc-worker python -m finai.ai.capabilities --check --smoke
+      - name: Read made-up scans end to end, 4 GB and no network
+        run: ./worker/test_image.sh 4g
+      - name: Refuses to start without its database settings
+        run: |
+          if timeout 180 docker run --rm --network none -e FINAI_AI_PIPELINE=1 -e FINAI_DEMO_MODE=1 kycbot-doc-worker; then exit 1; else code=$?; test "$code" -ne 124; fi

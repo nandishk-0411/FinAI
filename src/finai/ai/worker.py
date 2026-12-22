@@ -18,9 +18,10 @@ from datetime import UTC, datetime, timedelta
 
 from finai.agent1.reader import CANNOT_READ
 from finai.agent1.shield import ShieldError, mask
-from finai.ai import PIPELINE_VERSION, masked_view
+from finai.ai import PIPELINE_VERSION, masked_view, visits
+from finai.ai import corrections as fixes
 from finai.ai.briefing import build_briefing
-from finai.ai.checks import CheckResult, overall, run_checks
+from finai.ai.checks import CheckResult, overall
 from finai.ai.docread import Limits, ReadDocument, read_document, table_rows
 from finai.ai.extract import entity_type_from, extract_fields
 from finai.ai.fields import ExtractedField, ReadStatus
@@ -458,8 +459,12 @@ class PipelineWorker:
 
         if not self._cp(job, "smart_checking"):
             return "lease_lost"
-        checks = run_checks(
-            [(d, fs) for d, fs in extracted], entity_type=entity, registry=self.registry
+        corrections = fixes.load(svc.db, app_id)
+        checks, _ = fixes.checks(
+            [(d, fs) for d, fs in extracted],
+            corrections,
+            entity_type=entity,
+            registry=self.registry,
         )
         missing = [
             t
@@ -515,13 +520,6 @@ class PipelineWorker:
 
         if not self._cp(job, "case_preparation"):
             return "lease_lost"
-        corrections = [
-            dict(r)
-            for r in svc.db.run(
-                "SELECT * FROM field_corrections WHERE application_id=? ORDER BY created_at",
-                (app_id,),
-            )
-        ]
         docs_meta = [
             {"document_id": d.document_id, "doc_type": d.doc_type, "status": d.status.value}
             for d, _ in extracted
@@ -562,6 +560,11 @@ class PipelineWorker:
                 "Sanitising for the AI step was uncertain, so a person will review this case.",
                 False,
             )
+        if self.q.heartbeat(job["id"], self.worker_id):
+            try:  # questions for the officer: helpful, never a reason to fail the case
+                visits.prepare_partner(svc, app_id)
+            except Exception:  # noqa: BLE001
+                log.warning("case partner could not run for %s", app_id)
         return None
 
     def _save_case(

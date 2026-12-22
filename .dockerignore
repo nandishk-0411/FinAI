@@ -1,0 +1,9 @@
+# Only what worker/Dockerfile copies is sent to the build. Never .env files, databases or uploads.
+*
+!worker/requirements.txt
+!pyproject.toml
+!src
+!data/mock_registry.json
+!docs/ocr-benchmark.json
+**/__pycache__
+**/.env*

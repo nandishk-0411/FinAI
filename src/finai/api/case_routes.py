@@ -20,7 +20,7 @@ from finai import uploads
 from finai.ai import case_facts as cf
 from finai.ai import case_views as views
 from finai.ai import copilot as cp
-from finai.ai import decision_gate, hooks, masked_view, report
+from finai.ai import decision_gate, hooks, masked_view, report, report_page
 from finai.ai.case_status import officer_display_name
 from finai.ai.llm import transport_from_env
 from finai.ai.views_schema import ensure_schema
@@ -196,6 +196,25 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
         rep = report.ensure(svc, queue, app_id)  # reading a page never waits for a model
         return safe(rep["customer"])
 
+    def as_file(app_id: str, html: str, u) -> Response:
+        audit.append(u.id, u.role, "report.download", app_id, {"bytes": len(html)})
+        return Response(
+            html,
+            media_type="text/html; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="kycbot-report-{app_id}.html"',
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @app.get("/api/owner/applications/{app_id}/report/download")
+    def owner_report_file(app_id: str, u=owner_only):
+        mine(u, app_id)
+        rep = safe(report.ensure(svc, queue, app_id)["customer"])
+        return as_file(app_id, report_page.customer(rep), u)
+
     # ---- officer ---------------------------------------------------------------------------
     @app.get("/api/officer/inbox")
     def officer_inbox(u=officer_only):
@@ -368,6 +387,12 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
     def officer_report(app_id: str, u=officer_only):
         assigned(u, app_id)
         return safe(report.ensure(svc, queue, app_id)["officer"])  # "refresh" asks the model
+
+    @app.get("/api/officer/cases/{app_id}/report/download")
+    def officer_report_file(app_id: str, u=officer_only):
+        assigned(u, app_id)
+        rep = safe(report.ensure(svc, queue, app_id)["officer"])
+        return as_file(app_id, report_page.officer(rep), u)
 
     @app.post("/api/officer/cases/{app_id}/report/refresh")
     def officer_report_refresh(app_id: str, u=officer_only):

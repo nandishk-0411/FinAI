@@ -638,15 +638,23 @@ class ApplicationService:
         ctx = self.gateway.call(
             "get_application_context", {"application_id": app_id, "audience": "officer"}, caller
         )
+        inv = inv_mod.investigate(ctx["facts"], self.decider)
+        if self.cfg.ai_pipeline:
+            from finai.ai import visits
+
+            self._save_run(app_id, investigator=inv)
+            visits.prepare_partner(self, app_id)
+            return
         mem = self.gateway.call(
             "search_case_memory",
             {"application_id": app_id, "query": "explanation reason difference visit", "k": 12},
             caller,
         )
-        inv = inv_mod.investigate(ctx["facts"], self.decider)
-        supported = self._supported_items(app_id) if self.cfg.ai_pipeline else None
-        cp = partner(ctx["facts"], inv, mem["chunks"], self.decider, supported)
-        self._save_run(app_id, investigator=inv, case_partner=cp)
+        self._save_run(
+            app_id,
+            investigator=inv,
+            case_partner=partner(ctx["facts"], inv, mem["chunks"], self.decider),
+        )
 
     def analyze(self, actor: User, app_id: str) -> dict:
         app = self.get_for(actor, app_id)

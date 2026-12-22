@@ -317,6 +317,7 @@ def register(
         if why is not None:  # audited outside the transaction, so the refusal is always kept
             audit.append(u.id, u.role, "decision.blocked", app_id, {"why": why[:300]})
             raise HTTPException(409, why)
+        from finai.ai import visits
         from finai.ai.communication import notify
         from finai.ai.report import refresh_after_change
 
@@ -329,6 +330,8 @@ def register(
             if b.decision == "REQUEST_RESCAN"
             else "A KYC officer recorded a decision on your application.",
         )
+        if b.decision != "REQUEST_RESCAN":
+            visits.remember(svc, app_id, b.decision, b.reason)
         refresh_after_change(svc, app_id)  # persists the consolidated KYC report; never raises
         return {"recorded": b.decision}
 

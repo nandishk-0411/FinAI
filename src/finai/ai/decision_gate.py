@@ -16,7 +16,7 @@ import json
 from dataclasses import asdict, dataclass
 
 from finai.ai import PIPELINE_VERSION
-from finai.ai.checks import run_checks
+from finai.ai import corrections as fixes
 from finai.ai.docread import ReadDocument
 from finai.ai.extract import entity_type_from
 from finai.ai.fields import ExtractedField, Verification
@@ -74,10 +74,9 @@ def review(svc, queue, app_id: str, legacy_overall: str | None = None) -> Review
     h = hashlib.sha256()
     for d in docs:
         h.update(f"{d['id']}:{d['sha256']};".encode())
-    for r in svc.db.run(
-        "SELECT * FROM field_corrections WHERE application_id=? ORDER BY created_at", (app_id,)
-    ):
-        h.update(json.dumps(dict(r), sort_keys=True, default=str).encode())
+    corrected = fixes.load(svc.db, app_id)
+    for r in corrected:
+        h.update(json.dumps(r, sort_keys=True, default=str).encode())
 
     def hard(code: str, text: str) -> None:
         out.append(Blocker(code, "hard", text))
@@ -130,7 +129,23 @@ def review(svc, queue, app_id: str, legacy_overall: str | None = None) -> Review
         entity = entity_type_from([f for _, fs in current for f in fs])
         entity = entity or svc.row(app_id).get("entity_type")  # as the worker's checks do
         seen: dict[str, int] = {}
-        for c in run_checks(current, entity_type=entity):
+        results, cleared = fixes.checks(current, corrected, entity_type=entity)
+        for c, names in cleared:  # a finding that only an officer's correction removed
+            if c.kind in IDENTITY_KINDS and c.status is Verification.DISCREPANCY:
+                hard(
+                    f"corrected_identity:{c.kind}",
+                    f"{c.detail} A typed correction cannot settle this; ask for a clearer document.",
+                )
+            elif c.kind in HARD_KINDS and c.status is Verification.DISCREPANCY:
+                n = sum(b.code.startswith(f"corrected:{c.kind}") for b in out) + 1
+                out.append(
+                    Blocker(
+                        f"corrected:{c.kind}:{n}",
+                        "exception",
+                        f"As read: {c.detail} An officer corrected: {names}.",
+                    )
+                )
+        for c in results:
             if c.status not in (Verification.DISCREPANCY, Verification.UNREADABLE):
                 continue
             seen[c.kind] = seen.get(c.kind, 0) + 1
