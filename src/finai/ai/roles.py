@@ -10,8 +10,9 @@ Nothing in this module changes anyone's permissions except `decide_migration(app
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime
+
+from finai.ids import opaque_id
 
 PRODUCT_ROLES = ("owner", "officer", "manager")
 ROLE_LABELS = {"owner": "Business Owner", "officer": "KYC Officer", "manager": "Manager"}
@@ -67,7 +68,7 @@ def plan_migrations(db) -> list[dict]:
         if db.run("SELECT 1 AS x FROM role_migrations WHERE user_id=?", (u["id"],)):
             continue  # one plan row per account; the legacy role stays on it as history
         auto = lvl == FULL_OFFICER_LEVEL
-        mid = "rm-" + uuid.uuid4().hex[:12]
+        mid = opaque_id("rm")
         db.run(
             "INSERT INTO role_migrations(id,user_id,legacy_role,proposed_role,status,approver_id,reason,"
             "created_at,decided_at) VALUES(?,?,?,?,?,?,?,?,?)",

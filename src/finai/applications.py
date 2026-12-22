@@ -24,6 +24,7 @@ from finai.audit import AuditLog
 from finai.auth.repo import User
 from finai.config import Settings
 from finai.db import Database
+from finai.ids import letters_only_id, opaque_id
 from finai.memory import CaseMemory
 from finai.smart_checker import run_smart_checks
 from finai.storage import DocumentStorage, StorageError
@@ -42,11 +43,7 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _opaque_id(prefix: str) -> str:
-    """Keep random IDs from looking like phone/Aadhaar numbers to the PII gate."""
-    value = uuid.uuid4().hex
-    # A non-numeric separator every six characters prevents a 10-digit run.
-    return f"{prefix}-{value[:6]}x{value[6:12]}x{value[12:18]}"
+_opaque_id = opaque_id  # see finai.ids
 
 
 def slug(s: str) -> str:
@@ -539,7 +536,7 @@ class ApplicationService:
             "smart_checker_json=excluded.smart_checker_json, reader_json=excluded.reader_json, "
             "investigator_json=excluded.investigator_json, case_partner_json=excluded.case_partner_json, "
             "officer_overrides_json=excluded.officer_overrides_json, updated_at=excluded.updated_at",
-            (uuid.uuid4().hex, app_id, *(_j(vals[k]) for k in col), _now()),
+            (letters_only_id(), app_id, *(_j(vals[k]) for k in col), _now()),
         )
 
     @staticmethod

@@ -22,7 +22,13 @@ except Exception:  # noqa: BLE001
 if not HAVE:
     pytest.skip("no OCR engine installed", allow_module_level=True)
 
-AADHAAR, PHONE, PERSON_PAN, BIZ_PAN, EMAIL = "2345 6789 0123", "9876543210", "QWERT1234Y", "TESTP4321Q", "ravi.test@example.com"
+AADHAAR, PHONE, PERSON_PAN, BIZ_PAN, EMAIL = (
+    "2345 6789 0123",
+    "9876543210",
+    "QWERT1234Y",
+    "TESTP4321Q",
+    "ravi.test@example.com",
+)
 LINES = [
     "KYC Test Packet (synthetic)",
     f"Aadhaar Number: {AADHAAR}",
@@ -69,7 +75,9 @@ def test_digital_pdf_text_layer_is_removed():
     from tests.ai import synth
 
     src = synth.digital_pdf([LINES])
-    assert AADHAAR in (PdfReader(io.BytesIO(src)).pages[0].extract_text() or "")  # secret is in the source
+    assert AADHAAR in (
+        PdfReader(io.BytesIO(src)).pages[0].extract_text() or ""
+    )  # secret is in the source
     out, _, rep = make_redacted_derivative("digi.pdf", src, business_pan=BIZ_PAN)
     assert rep["text_layer_present"] and rep["status"] == "ok"
     v = verify_derivative_clean(out, SECRETS)

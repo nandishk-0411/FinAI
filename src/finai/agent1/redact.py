@@ -14,9 +14,10 @@ Detector = Callable[[str, frozenset[str]], list[Span]]  # (line, business_pans) 
 AADHAAR = re.compile(r"(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)")
 PHONE = re.compile(r"(?<!\d)(?:\+91|0)?[ -]?\d(?:[ -]?\d){9}(?!\d)")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-# Not \b: "_" is a word character, so `id_ABCDE1234F` or `ABCDE1234F_copy` hid a PAN from \b. Only
-# an adjacent capital letter or digit (a longer token, a GSTIN, a hash) means "not a PAN".
-PAN = re.compile(r"(?<![A-Z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Z0-9])")
+# No boundaries at all: `UTRABCDE1234F` or `ABCDE1234F_copy` must not hide a PAN, so over-masking a
+# look-alike token is preferred to leaking. The one exception is the PAN inside a GSTIN (two digits
+# before, "1Z5"-style suffix after), which is a business identifier.
+PAN = re.compile(r"[A-Z]{5}[0-9]{4}[A-Z](?!(?<=[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z])[1-9A-Z]Z[0-9A-Z])")
 GSTIN = re.compile(r"\b\d{2}([A-Z]{5}[0-9]{4}[A-Z])[1-9A-Z]Z[0-9A-Z]\b")
 PRE_MASKED = re.compile(r"\[Aadhaar Redacted\]|\[SENSITIVE_ID_TEST_PATTERN\]")
 

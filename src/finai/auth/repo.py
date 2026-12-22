@@ -1,11 +1,11 @@
 """User persistence behind a protocol. SQLite today; a Supabase Postgres repo can replace it."""
 
-import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Protocol
 
 from finai.db import Database
+from finai.ids import letters_only_id
 
 Role = Literal["owner", "officer", "manager"]
 StaffLevel = Literal["junior_reviewer", "credit_officer", "auditor"]
@@ -112,7 +112,7 @@ class SqliteUserRepository:
     def create(
         self, email, full_name, password_hash, role, org, phone, staff_level=None, branch=None
     ):
-        uid, now = uuid.uuid4().hex, datetime.now(UTC).isoformat()
+        uid, now = letters_only_id(), datetime.now(UTC).isoformat()
         try:
             self.db.run(
                 "INSERT INTO users(id,email,full_name,password_hash,role,organization,phone,"
@@ -223,7 +223,7 @@ class SqliteUserRepository:
         self.db.run(
             "INSERT INTO email_otp_codes(id,user_id,code_hash,expires_at,attempts) "
             "VALUES(?,?,?,?,0)",
-            (uuid.uuid4().hex, user_id, code_hash, expires_at),
+            (letters_only_id(), user_id, code_hash, expires_at),
         )
 
     def get_otp(self, user_id):
@@ -251,7 +251,7 @@ class SqliteUserRepository:
 
     # -- refresh sessions (only the hash of the refresh token is stored) -------------------
     def session_create(self, user_id, family_id, token_hash, expires_at):
-        sid = uuid.uuid4().hex
+        sid = letters_only_id()
         self.db.run(
             "INSERT INTO auth_sessions(id,user_id,family_id,token_hash,created_at,expires_at) "
             "VALUES(?,?,?,?,?,?)",

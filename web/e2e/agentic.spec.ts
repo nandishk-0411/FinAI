@@ -135,7 +135,7 @@ test.describe.serial("agentic KYC scenario", () => {
     await expect(page.getByText("Quantity x rate is 50000, but the total reads 51000.")).toBeVisible();
     await page.getByRole("button", { name: "View masked copy of invoice.txt" }).click();
     const masked = page.getByRole("region", { name: "Masked text" });
-    await expect(masked).toContainText("Invoice No");
+    await expect(masked).toContainText("Invoice No", { timeout: 30_000 });
     await expect(page.getByText(/original is not shown here/i)).toBeVisible();
     await shot(page, "officer-case-desktop");
     // copilot: a case question, cited evidence chips that jump to the document and page

@@ -43,33 +43,72 @@ class SynthDoc:
 # -------------------------------------------------------------------------- content
 _L = {  # label vocabulary per language
     "en": dict(
-        pan_title="INCOME TAX DEPARTMENT", pan_sub="Permanent Account Number Card",
-        name="Name", pan="PAN", dob_lbl="Date of Birth", father="Father Name",
-        gst_title="Certificate of Registration", gst_sub="Goods and Services Tax",
-        legal="Legal Name", trade="Trade Name", addr="Registered Address", reg="Date of Registration",
-        udy_title="Udyam Registration Certificate", udy_no="Udyam Registration Number",
-        ent="Name of Enterprise", typ="Type of Enterprise", org="Type of Organisation",
-        bank_title="Bank Statement", acct="Account Number", period="Statement Period",
+        pan_title="INCOME TAX DEPARTMENT",
+        pan_sub="Permanent Account Number Card",
+        name="Name",
+        pan="PAN",
+        dob_lbl="Date of Birth",
+        father="Father Name",
+        gst_title="Certificate of Registration",
+        gst_sub="Goods and Services Tax",
+        legal="Legal Name",
+        trade="Trade Name",
+        addr="Registered Address",
+        reg="Date of Registration",
+        udy_title="Udyam Registration Certificate",
+        udy_no="Udyam Registration Number",
+        ent="Name of Enterprise",
+        typ="Type of Enterprise",
+        org="Type of Organisation",
+        bank_title="Bank Statement",
+        acct="Account Number",
+        period="Statement Period",
         hdr=["Date", "Description", "Debit", "Credit", "Balance"],
     ),
     "hi": dict(
-        pan_title="आयकर विभाग", pan_sub="स्थायी खाता संख्या कार्ड",
-        name="नाम", pan="पैन", dob_lbl="जन्म तिथि", father="पिता का नाम",
-        gst_title="पंजीकरण प्रमाणपत्र", gst_sub="वस्तु एवं सेवा कर",
-        legal="कानूनी नाम", trade="व्यापार नाम", addr="पंजीकृत पता", reg="पंजीकरण की तिथि",
-        udy_title="उद्यम पंजीकरण प्रमाणपत्र", udy_no="उद्यम पंजीकरण संख्या",
-        ent="उद्यम का नाम", typ="उद्यम का प्रकार", org="संगठन का प्रकार",
-        bank_title="बैंक विवरण", acct="खाता संख्या", period="विवरण अवधि",
+        pan_title="आयकर विभाग",
+        pan_sub="स्थायी खाता संख्या कार्ड",
+        name="नाम",
+        pan="पैन",
+        dob_lbl="जन्म तिथि",
+        father="पिता का नाम",
+        gst_title="पंजीकरण प्रमाणपत्र",
+        gst_sub="वस्तु एवं सेवा कर",
+        legal="कानूनी नाम",
+        trade="व्यापार नाम",
+        addr="पंजीकृत पता",
+        reg="पंजीकरण की तिथि",
+        udy_title="उद्यम पंजीकरण प्रमाणपत्र",
+        udy_no="उद्यम पंजीकरण संख्या",
+        ent="उद्यम का नाम",
+        typ="उद्यम का प्रकार",
+        org="संगठन का प्रकार",
+        bank_title="बैंक विवरण",
+        acct="खाता संख्या",
+        period="विवरण अवधि",
         hdr=["दिनांक", "विवरण", "नामे", "जमा", "शेष"],
     ),
     "gu": dict(
-        pan_title="આવકવેરા વિભાગ", pan_sub="કાયમી ખાતા નંબર કાર્ડ",
-        name="નામ", pan="પાન", dob_lbl="જન્મ તારીખ", father="પિતાનું નામ",
-        gst_title="નોંધણી પ્રમાણપત્ર", gst_sub="વસ્તુ અને સેવા કર",
-        legal="કાનૂની નામ", trade="વેપાર નામ", addr="નોંધાયેલ સરનામું", reg="નોંધણીની તારીખ",
-        udy_title="ઉદ્યમ નોંધણી પ્રમાણપત્ર", udy_no="ઉદ્યમ નોંધણી નંબર",
-        ent="એકમનું નામ", typ="એકમનો પ્રકાર", org="સંસ્થાનો પ્રકાર",
-        bank_title="બેંક નિવેદન", acct="ખાતા નંબર", period="નિવેદન અવધિ",
+        pan_title="આવકવેરા વિભાગ",
+        pan_sub="કાયમી ખાતા નંબર કાર્ડ",
+        name="નામ",
+        pan="પાન",
+        dob_lbl="જન્મ તારીખ",
+        father="પિતાનું નામ",
+        gst_title="નોંધણી પ્રમાણપત્ર",
+        gst_sub="વસ્તુ અને સેવા કર",
+        legal="કાનૂની નામ",
+        trade="વેપાર નામ",
+        addr="નોંધાયેલ સરનામું",
+        reg="નોંધણીની તારીખ",
+        udy_title="ઉદ્યમ નોંધણી પ્રમાણપત્ર",
+        udy_no="ઉદ્યમ નોંધણી નંબર",
+        ent="એકમનું નામ",
+        typ="એકમનો પ્રકાર",
+        org="સંસ્થાનો પ્રકાર",
+        bank_title="બેંક નિવેદન",
+        acct="ખાતા નંબર",
+        period="નિવેદન અવધિ",
         hdr=["તારીખ", "વિગત", "ઉધાર", "જમા", "બાકી"],
     ),
 }
@@ -79,12 +118,36 @@ _NAMES = {  # fully invented
     "gu": ("ટેસ્ટ ટ્રેડર્સ", "રમેશ ટેસ્ટકુમાર", "પ્લોટ 12, સેમ્પલ રોડ, અમદાવાદ"),
 }
 _NARR = {
-    "en": ["Opening Balance", "NEFT Sample Supplier", "UPI Customer Receipt", "Cash Deposit",
-           "Cheque 000123", "Electricity Bill", "RTGS Vendor Payment", "Interest Credit"],
-    "hi": ["प्रारंभिक शेष", "एनईएफटी आपूर्तिकर्ता", "यूपीआई ग्राहक प्राप्ति", "नकद जमा",
-           "चेक 000123", "बिजली बिल", "आरटीजीएस भुगतान", "ब्याज जमा"],
-    "gu": ["પ્રારંભિક બાકી", "એનઇએફટી સપ્લાયર", "યુપીઆઈ ગ્રાહક જમા", "રોકડ જમા",
-           "ચેક 000123", "વીજળી બિલ", "આરટીજીએસ ચુકવણી", "વ્યાજ જમા"],
+    "en": [
+        "Opening Balance",
+        "NEFT Sample Supplier",
+        "UPI Customer Receipt",
+        "Cash Deposit",
+        "Cheque 000123",
+        "Electricity Bill",
+        "RTGS Vendor Payment",
+        "Interest Credit",
+    ],
+    "hi": [
+        "प्रारंभिक शेष",
+        "एनईएफटी आपूर्तिकर्ता",
+        "यूपीआई ग्राहक प्राप्ति",
+        "नकद जमा",
+        "चेक 000123",
+        "बिजली बिल",
+        "आरटीजीएस भुगतान",
+        "ब्याज जमा",
+    ],
+    "gu": [
+        "પ્રારંભિક બાકી",
+        "એનઇએફટી સપ્લાયર",
+        "યુપીઆઈ ગ્રાહક જમા",
+        "રોકડ જમા",
+        "ચેક 000123",
+        "વીજળી બિલ",
+        "આરટીજીએસ ચુકવણી",
+        "વ્યાજ જમા",
+    ],
 }
 
 
@@ -94,20 +157,44 @@ def make_doc(doc_type: str, lang: str, n_rows: int = 8, seed: int = 11) -> Synth
     did = f"{doc_type}_{lang}"
     if doc_type == "pan_card":
         pan = "TESTP4321Q"  # invented, valid shape
-        lines = [L["pan_title"], L["pan_sub"], f"{L['name']}: {owner}", f"{L['father']}: {owner}",
-                 f"{L['dob_lbl']}: 01/01/1980", f"{L['pan']}: {pan}"]
+        lines = [
+            L["pan_title"],
+            L["pan_sub"],
+            f"{L['name']}: {owner}",
+            f"{L['father']}: {owner}",
+            f"{L['dob_lbl']}: 01/01/1980",
+            f"{L['pan']}: {pan}",
+        ]
         fields = {"pan": pan, "name": owner, "dob": "01/01/1980"}
         return SynthDoc(did, doc_type, lang, lines, fields)
     if doc_type == "gst_certificate":
         gstin = "24TESTP4321Q1Z8"
-        lines = [L["gst_title"], L["gst_sub"], f"GSTIN: {gstin}", f"{L['legal']}: {t}",
-                 f"{L['trade']}: {t}", f"{L['addr']}: {addr}", f"{L['reg']}: 01/04/2022"]
-        fields = {"gstin": gstin, "legal_name": t, "address": addr, "registration_date": "01/04/2022"}
+        lines = [
+            L["gst_title"],
+            L["gst_sub"],
+            f"GSTIN: {gstin}",
+            f"{L['legal']}: {t}",
+            f"{L['trade']}: {t}",
+            f"{L['addr']}: {addr}",
+            f"{L['reg']}: 01/04/2022",
+        ]
+        fields = {
+            "gstin": gstin,
+            "legal_name": t,
+            "address": addr,
+            "registration_date": "01/04/2022",
+        }
         return SynthDoc(did, doc_type, lang, lines, fields)
     if doc_type == "udyam_registration":
         no = "UDYAM-GJ-01-0012345"
-        lines = [L["udy_title"], f"{L['udy_no']}: {no}", f"{L['ent']}: {t}",
-                 f"{L['typ']}: Micro", f"{L['org']}: Proprietary", f"{L['addr']}: {addr}"]
+        lines = [
+            L["udy_title"],
+            f"{L['udy_no']}: {no}",
+            f"{L['ent']}: {t}",
+            f"{L['typ']}: Micro",
+            f"{L['org']}: Proprietary",
+            f"{L['addr']}: {addr}",
+        ]
         fields = {"udyam_no": no, "enterprise": t, "address": addr}
         return SynthDoc(did, doc_type, lang, lines, fields)
     if doc_type == "bank_statement":
@@ -127,7 +214,11 @@ def make_doc(doc_type: str, lang: str, n_rows: int = 8, seed: int = 11) -> Synth
                 cr, bal = f"{amt:,.2f}", bal + amt
             rows.append([f"{1 + i * 3:02d}/04/2024", narr, dr, cr, f"{bal:,.2f}"])
         acct = "123456789012"
-        lines = [f"{t}  {L['bank_title']}", f"{L['acct']}: {acct}", f"{L['period']}: 01/04/2024 - 30/04/2024"]
+        lines = [
+            f"{t}  {L['bank_title']}",
+            f"{L['acct']}: {acct}",
+            f"{L['period']}: 01/04/2024 - 30/04/2024",
+        ]
         fields = {"account": acct, "closing_balance": rows[-1][4], "opening_balance": rows[1][4]}
         return SynthDoc(did, doc_type, lang, lines, fields, table=rows)
     raise ValueError(doc_type)
@@ -146,7 +237,9 @@ def multipage_bank(lang: str = "en", pages: int = 3) -> SynthDoc:
 # -------------------------------------------------------------------------- rendering
 def _browser() -> str | None:
     env = os.environ.get("FINAI_BROWSER")
-    return next((p for p in ([env] if env else []) + list(BROWSERS) if p and Path(p).exists()), None) or shutil.which("msedge")
+    return next(
+        (p for p in ([env] if env else []) + list(BROWSERS) if p and Path(p).exists()), None
+    ) or shutil.which("msedge")
 
 
 def _html(doc: SynthDoc, page_no: int | None = None) -> str:
@@ -159,10 +252,18 @@ def _html(doc: SynthDoc, page_no: int | None = None) -> str:
         body.append(f"<div class='l'>{_esc(ln)}</div>")
     html_rows = ""
     if table_rows:
-        html_rows = "<table>" + "".join(
-            "<tr>" + "".join(f"<{'th' if i == 0 else 'td'}>{_esc(c)}</{'th' if i == 0 else 'td'}>" for c in r) + "</tr>"
-            for i, r in enumerate(table_rows)
-        ) + "</table>"
+        html_rows = (
+            "<table>"
+            + "".join(
+                "<tr>"
+                + "".join(
+                    f"<{'th' if i == 0 else 'td'}>{_esc(c)}</{'th' if i == 0 else 'td'}>" for c in r
+                )
+                + "</tr>"
+                for i, r in enumerate(table_rows)
+            )
+            + "</table>"
+        )
     return (
         "<!doctype html><meta charset='utf-8'><style>"
         "body{margin:60px;font-family:'Nirmala UI','Segoe UI',Arial,sans-serif;font-size:30px;color:#111;background:#fff}"
@@ -180,7 +281,7 @@ def _out_path(args: list[str]) -> Path | None:
     for a in args:
         for k in ("--screenshot=", "--print-to-pdf="):
             if a.startswith(k):
-                return Path(a[len(k):])
+                return Path(a[len(k) :])
     return None
 
 
@@ -191,9 +292,18 @@ def _run_browser(args: list[str], timeout: int = 90) -> None:
     prof = str(Path(tempfile.gettempdir()) / "kycbot-synth-browser-profile")  # reused; Edge lingers
     if True:
         subprocess.run(  # noqa: S603 - fixed argv built here
-            [b, "--headless", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
-             f"--user-data-dir={prof}", *args],
-            capture_output=True, timeout=timeout, check=False,
+            [
+                b,
+                "--headless",
+                "--disable-gpu",
+                "--hide-scrollbars",
+                "--no-first-run",
+                f"--user-data-dir={prof}",
+                *args,
+            ],
+            capture_output=True,
+            timeout=timeout,
+            check=False,
         )
         out = _out_path(args)  # headless Edge can return before the file is flushed
         for _ in range(100):
@@ -212,8 +322,14 @@ def render_png(doc: SynthDoc, page_no: int | None = None):
             h = Path(d) / "p.html"
             h.write_text(_html(doc, page_no), "utf-8")
             out = Path(d) / "p.png"
-            _run_browser([f"--window-size={WIDTH},{HEIGHT}", "--force-device-scale-factor=1",
-                          f"--screenshot={out}", h.as_uri()])
+            _run_browser(
+                [
+                    f"--window-size={WIDTH},{HEIGHT}",
+                    "--force-device-scale-factor=1",
+                    f"--screenshot={out}",
+                    h.as_uri(),
+                ]
+            )
             if out.exists():
                 return Image.open(out).convert("RGB").copy()
     if doc.lang != "en":
@@ -300,7 +416,9 @@ def scanned_pdf(imgs, dpi: int = 150, jpeg: bool = False, quality: int = 90) -> 
     imgs = [i.convert("RGB") for i in imgs]
     if jpeg:
         b = io.BytesIO()
-        imgs[0].save(b, "PDF", save_all=True, append_images=imgs[1:], resolution=dpi, quality=quality)
+        imgs[0].save(
+            b, "PDF", save_all=True, append_images=imgs[1:], resolution=dpi, quality=quality
+        )
         return b.getvalue()
     objs: list[bytes] = []
     kids = []
@@ -316,9 +434,15 @@ def scanned_pdf(imgs, dpi: int = 150, jpeg: bool = False, quality: int = 90) -> 
             f"/Resources << /XObject << /Im0 {image_id} 0 R >> >> >>".encode(),
             f"<< /Length {len(content)} >>\nstream\n".encode() + content + b"\nendstream",
             f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB "
-            f"/BitsPerComponent 8 /Filter /FlateDecode /Length {len(data)} >>\nstream\n".encode() + data + b"\nendstream",
+            f"/BitsPerComponent 8 /Filter /FlateDecode /Length {len(data)} >>\nstream\n".encode()
+            + data
+            + b"\nendstream",
         ]
-    allobjs = [b"<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(imgs)} >>".encode(), *objs]
+    allobjs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(imgs)} >>".encode(),
+        *objs,
+    ]
     out = bytearray(b"%PDF-1.4\n")
     offs = []
     for n, body in enumerate(allobjs, 1):
@@ -348,7 +472,9 @@ def phone_photo(img, seed: int = 5, quality: int = 45, scale: float = 0.55):
     dx, dy = int(w * 0.025), int(h * 0.02)
     quad = (dx, dy, -dx // 2, h - dy, w + dx // 2, h, w - dx, 0)
     im = im.transform((w, h), Image.QUAD, quad, Image.BICUBIC, fillcolor=(235, 235, 235))
-    im = im.rotate(rng.uniform(-2.5, 2.5), expand=True, fillcolor=(225, 225, 225), resample=Image.BICUBIC)
+    im = im.rotate(
+        rng.uniform(-2.5, 2.5), expand=True, fillcolor=(225, 225, 225), resample=Image.BICUBIC
+    )
     arr = np.asarray(im).astype("float32")
     yy = np.linspace(0.78, 1.05, arr.shape[0])[:, None, None]  # uneven lighting
     arr = arr * yy

@@ -28,6 +28,7 @@ from finai.ai.llm import Transport
 from finai.ai.ocr import OcrEngine, OcrUnavailable, make_engine
 from finai.ai.privacy import PrivacyBlocked, PrivacyGate
 from finai.applications import AppError
+from finai.ids import opaque_id
 from finai.storage import StorageError
 
 TERMINAL_BAD = {
@@ -223,7 +224,7 @@ class PipelineWorker:
             "doc_type=excluded.doc_type, result_json=excluded.result_json, document_sha256=excluded.document_sha256, "
             "superseded_at=NULL",
             (
-                "ext-" + uuid.uuid4().hex[:14],
+                opaque_id("ext"),
                 job["application_id"],
                 job["document_id"],
                 job["document_version"],
@@ -295,7 +296,9 @@ class PipelineWorker:
                 engine=self._engine(),
                 limits=self.limits,
                 langs=self.langs,
-                parser="legacy" if self._engine_injected else os.environ.get("FINAI_PARSER", "auto"),
+                parser="legacy"
+                if self._engine_injected
+                else os.environ.get("FINAI_PARSER", "auto"),
             )
             try:
                 _mask_stored_text(read)  # identifiers are masked before anything is persisted

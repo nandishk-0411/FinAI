@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import uuid
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
@@ -38,6 +37,7 @@ from finai.ai.communication import REASONS, CommunicationAgent, notify
 from finai.ai.modelcall import ask
 from finai.applications import AppError
 from finai.gates import pii_guard
+from finai.ids import opaque_id
 
 ACTIONS = (
     "read_documents",
@@ -155,7 +155,7 @@ class Supervisor:
         self.max_iterations, self.retry_budget = max_iterations, retry_budget
         self.step_timeout, self.lease, self.poll = step_timeout, lease_seconds, poll_seconds
         self.clock = clock
-        self.worker_id = worker_id or "sup-" + uuid.uuid4().hex[:8]
+        self.worker_id = worker_id or opaque_id("sup")
         self._assign: AssignmentService | None = None
 
     # ---- collaborators -----------------------------------------------------------------------
@@ -180,7 +180,7 @@ class Supervisor:
     def on_upload(self, app_id: str, trigger: str = "upload") -> dict:
         """Called when a document is uploaded or replaced: create or restart the run (durable)."""
         now = _iso(self.clock())
-        rid = "run-" + uuid.uuid4().hex[:14]
+        rid = opaque_id("run")
         self.db.run(
             "INSERT INTO supervisor_runs(id,application_id,status,trigger,iteration,max_iterations,retry_budget,"
             "retries_used,next_tick_at,started_at,updated_at) VALUES(?,?,?,?,0,?,?,0,?,?,?) "
@@ -566,7 +566,7 @@ class Supervisor:
             "fallback_reason,status,idempotency_key,attempts,max_attempts,timeout_seconds,error_code,created_at,"
             "completed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,0,0,?,?,?)",
             (
-                "act-" + uuid.uuid4().hex[:14],
+                opaque_id("act"),
                 run["id"],
                 run["application_id"],
                 self._seq(run["id"]),
@@ -577,7 +577,7 @@ class Supervisor:
                 "model",
                 err,
                 "rejected",
-                "rej-" + uuid.uuid4().hex,
+                opaque_id("rej"),
                 err,
                 now,
                 now,
@@ -680,7 +680,7 @@ class Supervisor:
                 (attempts, now, p.mode, p.fallback_reason, prior["id"]),
             )
             return prior["id"]
-        aid = "act-" + uuid.uuid4().hex[:14]
+        aid = opaque_id("act")
         self.db.run(
             "INSERT INTO agent_actions(id,run_id,application_id,seq,action,target,evidence_json,explanation,mode,"
             "fallback_reason,status,idempotency_key,attempts,max_attempts,timeout_seconds,created_at,started_at) "

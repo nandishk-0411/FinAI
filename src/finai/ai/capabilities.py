@@ -43,7 +43,12 @@ def artifacts_path() -> Path | None:
 
 def model_files_present() -> dict:
     """Which Docling model families exist locally (layout, tableformer, rapidocr models)."""
-    out: dict = {"artifacts_path": None, "layout": False, "tableformer": False, "rapidocr_models": False}
+    out: dict = {
+        "artifacts_path": None,
+        "layout": False,
+        "tableformer": False,
+        "rapidocr_models": False,
+    }
     ap = artifacts_path()
     roots: list[Path] = []
     if ap and ap.is_dir():
@@ -72,8 +77,12 @@ def tesseract_info() -> dict:
 
     b = find_tesseract()
     td = tessdata_dir()
-    info: dict = {"binary": b, "tessdata_dir": td, "languages": [],
-                  "tsv_config": bool(td and (Path(td) / "configs" / "tsv").exists()) if td else None}
+    info: dict = {
+        "binary": b,
+        "tessdata_dir": td,
+        "languages": [],
+        "tsv_config": bool(td and (Path(td) / "configs" / "tsv").exists()) if td else None,
+    }
     if b:
         try:
             info["languages"] = sorted(TesseractEngine(b).languages())
@@ -83,8 +92,11 @@ def tesseract_info() -> dict:
 
 
 def cache_dir_writable() -> dict:
-    cands = [artifacts_path(), Path(os.environ.get("HF_HOME", "")) if os.environ.get("HF_HOME") else None,
-             Path(tempfile.gettempdir())]
+    cands = [
+        artifacts_path(),
+        Path(os.environ.get("HF_HOME", "")) if os.environ.get("HF_HOME") else None,
+        Path(tempfile.gettempdir()),
+    ]
     res = {}
     for c in cands:
         if c is None:
@@ -130,8 +142,13 @@ def smoke_convert() -> dict:
         ImageDraw.Draw(im).text((30, 60), "Capability Check 12345", fill="black")
         b = io.BytesIO()
         im.save(b, "PNG")
-        r2 = read_document("smoke.png", b.getvalue(), document_id="smoke-img", parser="docling",
-                           options=ReadOptions(preprocess=False))
+        r2 = read_document(
+            "smoke.png",
+            b.getvalue(),
+            document_id="smoke-img",
+            parser="docling",
+            options=ReadOptions(preprocess=False),
+        )
         res["ocr"] = "12345" in r2.text().replace(" ", "")
         res["ocr_engine"] = r2.engine
     except Exception as e:  # noqa: BLE001
@@ -161,7 +178,9 @@ def _tiny_pdf() -> bytes:
 
 
 def capability_report(*, smoke: bool = False) -> dict:
-    wanted = [x.strip() for x in os.environ.get("FINAI_OCR_LANGS", "en,hi,gu").split(",") if x.strip()]
+    wanted = [
+        x.strip() for x in os.environ.get("FINAI_OCR_LANGS", "en,hi,gu").split(",") if x.strip()
+    ]
     tess = tesseract_info()
     rapid = _has("rapidocr") or _has("rapidocr_onnxruntime")
     models = model_files_present()
@@ -224,8 +243,10 @@ def capability_report(*, smoke: bool = False) -> dict:
 def summary(rep: dict | None = None) -> str:
     """One short string for the worker heartbeat's `ocr_engine` column."""
     r = rep or capability_report()
-    return f"docling={r['docling'] or 'no'};engines={'+'.join(r['ocr_engines']) or 'none'};" \
-           f"langs={','.join(r['languages_available'])};{r['status']}"[:200]
+    return (
+        f"docling={r['docling'] or 'no'};engines={'+'.join(r['ocr_engines']) or 'none'};"
+        f"langs={','.join(r['languages_available'])};{r['status']}"[:200]
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

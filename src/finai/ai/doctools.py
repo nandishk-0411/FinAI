@@ -153,9 +153,9 @@ class ExtractTablesIn(DocRef):
 
 
 class AltExtractionIn(DocRef):
-    reason: Literal["low_confidence", "no_text", "table_unclear", "language_unconfirmed", "other"] = (
-        "low_confidence"
-    )
+    reason: Literal[
+        "low_confidence", "no_text", "table_unclear", "language_unconfirmed", "other"
+    ] = "low_confidence"
 
 
 class EvidenceIn(_In):
@@ -326,7 +326,9 @@ def assess(rd: ReadDocument, alt_attempted: bool) -> QualityOut:
         if p.method == "none" or p.quality == "unreadable":
             issues.append(PageIssue(page=p.page, issue="no_text"))
         elif p.quality == "low":
-            issues.append(PageIssue(page=p.page, issue="low_confidence", detail=str(p.mean_confidence)))
+            issues.append(
+                PageIssue(page=p.page, issue="low_confidence", detail=str(p.mean_confidence))
+            )
         if p.rotation_degrees:
             issues.append(PageIssue(page=p.page, issue="rotated", detail=str(p.rotation_degrees)))
         if abs(p.deskew_degrees) >= 3:
@@ -349,7 +351,10 @@ def assess(rd: ReadDocument, alt_attempted: bool) -> QualityOut:
         action = "request_replacement"
         why = "No readable text found. Please upload a clearer copy."
     elif not alt_attempted:
-        action, why = "alternative_extraction", "Some pages are uncertain; trying a different reading."
+        action, why = (
+            "alternative_extraction",
+            "Some pages are uncertain; trying a different reading.",
+        )
     elif score >= 0.5:
         action, why = "human_review", "Parts of this file are hard to read; a person will check."
     else:
@@ -452,7 +457,9 @@ def extract_document_tables(ctx: ToolContext, a: ExtractTablesIn) -> TablesOut:
             header_rows=0,
             grid=grid,
         )
-        return TablesOut(document_id=rd.document_id, version=rd.version, tables=[t], source="line_rows")
+        return TablesOut(
+            document_id=rd.document_id, version=rd.version, tables=[t], source="line_rows"
+        )
     return TablesOut(document_id=rd.document_id, version=rd.version, tables=[], source="none")
 
 
@@ -467,7 +474,11 @@ def retrieve_document_evidence(ctx: ToolContext, a: EvidenceIn) -> EvidenceOut:
     items = []
     for ev in a.evidence_ids:
         m = EVIDENCE_RE.match(ev)
-        ln = by_id.get(ev) if m and m.group(1) == a.document_id and int(m.group(2)) == a.version else None
+        ln = (
+            by_id.get(ev)
+            if m and m.group(1) == a.document_id and int(m.group(2)) == a.version
+            else None
+        )
         if ln is None:
             items.append(EvidenceItemOut(evidence_id=ev, found=False))
             continue
@@ -510,9 +521,14 @@ def request_alternative_extraction(ctx: ToolContext, a: AltExtractionIn) -> AltO
     before = assess(base, False).score
     langs = sorted({lg for p in base.pages for lg in p.languages} & set(LANG_ALLOW)) or ["en"]
     current = base.engine or select_engine(langs, "fair", available=ctx.available_engines).engine
-    others = [e for e in ENGINE_ALLOW if e != current and (
-        ctx.available_engines is None or e in ctx.available_engines)]
-    engine = next((e for e in others if all(lg in ("en",) or e == "tesseract" for lg in langs)), current)
+    others = [
+        e
+        for e in ENGINE_ALLOW
+        if e != current and (ctx.available_engines is None or e in ctx.available_engines)
+    ]
+    engine = next(
+        (e for e in others if all(lg in ("en",) or e == "tesseract" for lg in langs)), current
+    )
     opts = ReadOptions(engine=engine, dpi=300, langs=langs, preprocess=True, force_ocr=True)
     rd = ctx.read(a.document_id, a.version, opts)
     after_q = assess(rd, True)
@@ -553,13 +569,49 @@ class ToolSpec:
 REGISTRY: dict[str, ToolSpec] = {
     s.name: s
     for s in (
-        ToolSpec("classify_document", "Document type, route (digital/scanned/mixed/image), page count.", DocRef, classify_document),
-        ToolSpec("extract_document_text", "Masked text lines with evidence ids, page, bbox.", ExtractTextIn, extract_document_text),
-        ToolSpec("run_document_ocr", "Force OCR with an allow-listed engine/language/dpi (max 3 runs per version).", RunOcrIn, run_document_ocr),
-        ToolSpec("extract_document_tables", "Structured tables (cells, header rows, page, bbox), masked.", ExtractTablesIn, extract_document_tables),
-        ToolSpec("assess_document_quality", "Quality score, per-page issues, recommended action.", DocRef, assess_document_quality),
-        ToolSpec("retrieve_document_evidence", "Evidence ids to page, bbox and masked snippet.", EvidenceIn, retrieve_document_evidence),
-        ToolSpec("request_alternative_extraction", "One bounded alternative read per version.", AltExtractionIn, request_alternative_extraction, read_only=False),
+        ToolSpec(
+            "classify_document",
+            "Document type, route (digital/scanned/mixed/image), page count.",
+            DocRef,
+            classify_document,
+        ),
+        ToolSpec(
+            "extract_document_text",
+            "Masked text lines with evidence ids, page, bbox.",
+            ExtractTextIn,
+            extract_document_text,
+        ),
+        ToolSpec(
+            "run_document_ocr",
+            "Force OCR with an allow-listed engine/language/dpi (max 3 runs per version).",
+            RunOcrIn,
+            run_document_ocr,
+        ),
+        ToolSpec(
+            "extract_document_tables",
+            "Structured tables (cells, header rows, page, bbox), masked.",
+            ExtractTablesIn,
+            extract_document_tables,
+        ),
+        ToolSpec(
+            "assess_document_quality",
+            "Quality score, per-page issues, recommended action.",
+            DocRef,
+            assess_document_quality,
+        ),
+        ToolSpec(
+            "retrieve_document_evidence",
+            "Evidence ids to page, bbox and masked snippet.",
+            EvidenceIn,
+            retrieve_document_evidence,
+        ),
+        ToolSpec(
+            "request_alternative_extraction",
+            "One bounded alternative read per version.",
+            AltExtractionIn,
+            request_alternative_extraction,
+            read_only=False,
+        ),
     )
 }
 
@@ -626,7 +678,14 @@ def run_document_intelligence(
         steps += 1
         try:
             out = call_tool(ctx, tool, args)
-            call = ToolCall(step=steps, tool=tool, args=args, ok=True, summary=summary(out), result=out.model_dump(mode="json"))
+            call = ToolCall(
+                step=steps,
+                tool=tool,
+                args=args,
+                ok=True,
+                summary=summary(out),
+                result=out.model_dump(mode="json"),
+            )
         except ToolError as e:
             out = None
             call = ToolCall(step=steps, tool=tool, args=args, ok=False, summary=str(e))
@@ -636,21 +695,58 @@ def run_document_intelligence(
         return out
 
     r = ref.model_dump()
-    cls = do("classify_document", r, lambda o: f"Classified as {o.doc_type} via {o.route} route ({o.pages} page(s)).")  # type: ignore[attr-defined]
+    cls = do(
+        "classify_document",
+        r,
+        lambda o: f"Classified as {o.doc_type} via {o.route} route ({o.pages} page(s)).",
+    )  # type: ignore[attr-defined]
     if cls is None:
-        return DocIntelResult(document_id=ref.document_id, version=ref.version, final_action="human_review", reason="Document could not be opened.", tool_calls=calls, steps_used=steps, max_steps=max_steps)
-    q = do("assess_document_quality", r, lambda o: f"Quality {o.score:.2f}; recommended {o.recommended_action}.")  # type: ignore[attr-defined]
+        return DocIntelResult(
+            document_id=ref.document_id,
+            version=ref.version,
+            final_action="human_review",
+            reason="Document could not be opened.",
+            tool_calls=calls,
+            steps_used=steps,
+            max_steps=max_steps,
+        )
+    q = do(
+        "assess_document_quality",
+        r,
+        lambda o: f"Quality {o.score:.2f}; recommended {o.recommended_action}.",
+    )  # type: ignore[attr-defined]
     assert isinstance(q, QualityOut)
     if q.recommended_action == "alternative_extraction" and steps < max_steps:
-        allowed = supervisor_hooks.allow_alternative(ref.document_id, ref.version, q) if supervisor_hooks else True
+        allowed = (
+            supervisor_hooks.allow_alternative(ref.document_id, ref.version, q)
+            if supervisor_hooks
+            else True
+        )
         if allowed:
-            do("request_alternative_extraction", {**r, "reason": "low_confidence"}, lambda o: f"Alternative extraction {o.status}: score {o.before_score} -> {o.after_score}.")  # type: ignore[attr-defined]
+            do(
+                "request_alternative_extraction",
+                {**r, "reason": "low_confidence"},
+                lambda o: (
+                    f"Alternative extraction {o.status}: score {o.before_score} -> {o.after_score}."
+                ),
+            )  # type: ignore[attr-defined]
             if steps < max_steps:
-                q2 = do("assess_document_quality", r, lambda o: f"Re-assessed: score {o.score:.2f}; recommended {o.recommended_action}.")  # type: ignore[attr-defined]
+                q2 = do(
+                    "assess_document_quality",
+                    r,
+                    lambda o: (
+                        f"Re-assessed: score {o.score:.2f}; recommended {o.recommended_action}."
+                    ),
+                )  # type: ignore[attr-defined]
                 if isinstance(q2, QualityOut):
                     q = q2
     if q.recommended_action == "alternative_extraction":  # budget exhausted or refused
-        q = q.model_copy(update={"recommended_action": "human_review", "reason": "A person will check this file."})
+        q = q.model_copy(
+            update={
+                "recommended_action": "human_review",
+                "reason": "A person will check this file.",
+            }
+        )
     return DocIntelResult(
         document_id=ref.document_id,
         version=ref.version,

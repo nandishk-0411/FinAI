@@ -15,10 +15,10 @@ Failure details are short sanitised sentences and codes, never document text.
 from __future__ import annotations
 
 import json
-import uuid
 from datetime import UTC, datetime, timedelta
 
 from finai.ai import PIPELINE_VERSION
+from finai.ids import opaque_id
 
 STAGES = (
     "queued",
@@ -64,8 +64,7 @@ class JobQueue:
     ) -> tuple[str, bool]:
         """Returns (job_id, created). A repeat for the same file version returns the existing job."""
         now = _iso(self.clock())
-        h = uuid.uuid4().hex  # separators keep a digit run from reading as a phone number
-        jid = f"job-{h[:6]}x{h[6:12]}x{h[12:16]}"
+        jid = opaque_id("job")
         rows = self.db.run(
             "INSERT INTO processing_jobs(id,application_id,document_id,document_version,document_sha256,"
             "pipeline_version,stage,status,attempts,max_attempts,next_attempt_at,created_at,updated_at) "

@@ -180,13 +180,15 @@ def _pdf_active_content(data: bytes) -> bool:
             return False
         root = r.trailer["/Root"]
         names = root.get("/Names") or {}
-        if any(k in root for k in ("/OpenAction", "/AA")) or any(k in names for k in ("/JavaScript", "/EmbeddedFiles")):
+        if any(k in root for k in ("/OpenAction", "/AA")) or any(
+            k in names for k in ("/JavaScript", "/EmbeddedFiles")
+        ):
             return True
         for pg in r.pages:
             if "/AA" in pg:
                 return True
             for a in pg.get("/Annots") or []:
-                act = (a.get_object().get("/A") or {})
+                act = a.get_object().get("/A") or {}
                 if act.get("/S") in ("/JavaScript", "/Launch"):
                     return True
     except Exception:  # noqa: BLE001 - unreadable structure: let the normal reader decide

@@ -16,7 +16,6 @@ document label; otherwise the template text is used. Every message passes the ex
 
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -25,6 +24,7 @@ from finai.agent3.gate import client_safe
 from finai.agents.reply_assistant import PROMISE
 from finai.ai.modelcall import ask
 from finai.applications import _opaque_id
+from finai.ids import opaque_id
 
 CREATOR = "agent:communication"
 DOC_LABELS = {
@@ -220,7 +220,7 @@ class CommunicationAgent:
             "template_id,subject_key,created_at) VALUES(?,?,?,?,?,?,?,?,?) "
             "ON CONFLICT(application_id,subject_key) DO NOTHING RETURNING id",
             (
-                "com-" + uuid.uuid4().hex[:12],
+                opaque_id("com"),
                 app_id,
                 kind,
                 "pending",

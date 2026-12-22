@@ -69,9 +69,8 @@ def select_engine(
     if all(entry(e) for e in pool):
         ranked = sorted(
             pool,
-            key=lambda e: -(
-                entry(e)["field_acc"]
-                - cost_weight * entry(e).get("seconds", DEFAULT_COST[e])
+            key=lambda e: (
+                -(entry(e)["field_acc"] - cost_weight * entry(e).get("seconds", DEFAULT_COST[e]))
             ),
         )
         best = ranked[0]

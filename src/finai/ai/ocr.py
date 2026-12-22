@@ -35,7 +35,9 @@ def _ensure_tsv_config(td: Path) -> None:
     the stock configs from the Tesseract install (idempotent, best effort)."""
     if (td / "configs" / "tsv").exists():
         return
-    binary = shutil.which("tesseract") or next((p for p in DEFAULT_TESSERACT_PATHS if Path(p).exists()), None)
+    binary = shutil.which("tesseract") or next(
+        (p for p in DEFAULT_TESSERACT_PATHS if Path(p).exists()), None
+    )
     if not binary:
         return
     src = Path(binary).parent / "tessdata" / "configs"
@@ -173,7 +175,12 @@ class TesseractEngine:
             raise OcrUnavailable("tesseract binary not found")
         if self._langs is None:
             out = subprocess.run(  # noqa: S603 - fixed argv, no shell
-                self._argv("--list-langs"), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20
+                self._argv("--list-langs"),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=20,
             ).stdout.split()
             self._langs = set(out[1:])
         return self._langs
@@ -191,7 +198,14 @@ class TesseractEngine:
             p = Path(d) / "page.png"
             img.save(p)
             proc = subprocess.run(  # noqa: S603 - fixed argv, validated language codes
-                self._argv(str(p), "stdout", "-l", "+".join(use), *extra, tail=("-c", "tessedit_create_tsv=1")),
+                self._argv(
+                    str(p),
+                    "stdout",
+                    "-l",
+                    "+".join(use),
+                    *extra,
+                    tail=("-c", "tessedit_create_tsv=1"),
+                ),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -219,7 +233,9 @@ class TesseractEngine:
             if len(c) < 12 or not c[11].strip() or float(c[10]) < 0:
                 continue
             x, y, bw, bh = (int(c[6]), int(c[7]), int(c[8]), int(c[9]))
-            wd = OcrLine(c[11].strip(), float(c[10]) / 100, _norm_box([(x, y), (x + bw, y + bh)], w, h))
+            wd = OcrLine(
+                c[11].strip(), float(c[10]) / 100, _norm_box([(x, y), (x + bw, y + bh)], w, h)
+            )
             lines.setdefault((c[1], c[2], c[3], c[4]), []).append(wd)
         out: list[OcrLine] = []
         for words in lines.values():
@@ -229,12 +245,19 @@ class TesseractEngine:
             cur = words[0]
             for wd in words[1:]:
                 gap = wd.bbox[0] - cur.bbox[2]
-                hh = max(cur.bbox[3] - cur.bbox[1], 1e-6) * (h / w)  # box heights are normalised by h
+                hh = max(cur.bbox[3] - cur.bbox[1], 1e-6) * (
+                    h / w
+                )  # box heights are normalised by h
                 if gap * 1.0 < 1.5 * hh:
                     cur = OcrLine(
                         f"{cur.text} {wd.text}",
                         min(cur.conf, wd.conf),
-                        (cur.bbox[0], min(cur.bbox[1], wd.bbox[1]), wd.bbox[2], max(cur.bbox[3], wd.bbox[3])),
+                        (
+                            cur.bbox[0],
+                            min(cur.bbox[1], wd.bbox[1]),
+                            wd.bbox[2],
+                            max(cur.bbox[3], wd.bbox[3]),
+                        ),
                     )
                 else:
                     out.append(cur)
@@ -340,13 +363,13 @@ def trim_dark_edges(img, gray, limit: float = 0.08):
     h, w = a.shape
     top, bot, left, right = 0, h, 0, w
     mh, mw = int(h * limit), int(w * limit)
-    while top < mh and a[top:top + 3, left:right].mean() < 170:
+    while top < mh and a[top : top + 3, left:right].mean() < 170:
         top += 1
-    while h - bot < mh and a[bot - 3:bot, left:right].mean() < 170:
+    while h - bot < mh and a[bot - 3 : bot, left:right].mean() < 170:
         bot -= 1
-    while left < mw and a[top:bot, left:left + 3].mean() < 170:
+    while left < mw and a[top:bot, left : left + 3].mean() < 170:
         left += 1
-    while w - right < mw and a[top:bot, right - 3:right].mean() < 170:
+    while w - right < mw and a[top:bot, right - 3 : right].mean() < 170:
         right -= 1
     box = (left, top, right, bot)
     return (img, gray) if box == (0, 0, w, h) else (img.crop(box), gray.crop(box))

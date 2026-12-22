@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -27,6 +26,7 @@ from finai.ai.llm import transport_from_env
 from finai.ai.views_schema import ensure_schema
 from finai.applications import AppError
 from finai.gates import GateError, business_pans_of, output_gate
+from finai.ids import opaque_id
 
 
 class ChatIn(BaseModel):
@@ -95,7 +95,7 @@ def replace_document(
         "old_sha256,old_size_bytes,old_doc_type,old_uploaded_at,old_summary_json,reason,replaced_by,replaced_at) "
         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
-            "rep-" + uuid.uuid4().hex[:6] + "x" + uuid.uuid4().hex[:6],
+            opaque_id("rep"),
             app_id,
             old_doc_id,
             new["id"],
@@ -316,7 +316,7 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
                 "That wording cannot be sent to a customer (identifiers, promises or internal "
                 "terms are not allowed). Please rephrase the reason.",
             ) from None
-        rid = "drr-" + uuid.uuid4().hex[:6] + "x" + uuid.uuid4().hex[:6]
+        rid = opaque_id("drr")
         svc.db.run(
             "INSERT INTO document_replacement_requests(id,application_id,document_id,reason,subject_key,"
             "requested_by,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(application_id,subject_key) DO NOTHING",

@@ -25,6 +25,7 @@ from finai.agent2.registry import MockRegistry, RegistryDataSource
 from finai.api.seed import seed_synthetic
 from finai.api.store import MemoryPacketStore, PacketStore
 from finai.gates import GateError, business_pans_of, check_packet_id, output_gate, pii_guard
+from finai.ids import letters_only_id
 
 if TYPE_CHECKING:
     from finai.applications import ApplicationService
@@ -269,7 +270,11 @@ class KycbotTools:
             (application_id,),
         )
         return [
-            {"document_id": r["document_id"], "doc_type": r["doc_type"], **json.loads(r["result_json"])["read"]}
+            {
+                "document_id": r["document_id"],
+                "doc_type": r["doc_type"],
+                **json.loads(r["result_json"])["read"],
+            }
             for r in rows
             if not document_id or r["document_id"] == document_id
         ]
@@ -310,10 +315,17 @@ class KycbotTools:
                     "quality_score": r.get("quality_score"),
                     "reading_uncertainty": r.get("reading_uncertainty"),
                     "pages": [
-                        {"page": p["page"], "method": p["method"], "confidence": p.get("mean_confidence"), "quality": p.get("quality")}
+                        {
+                            "page": p["page"],
+                            "method": p["method"],
+                            "confidence": p.get("mean_confidence"),
+                            "quality": p.get("quality"),
+                        }
                         for p in pages
                     ],
-                    "recommended_action": "accept" if r["status"] == "ok" else ("request_replacement" if r["status"] == "unreadable" else "human_review"),
+                    "recommended_action": "accept"
+                    if r["status"] == "ok"
+                    else ("request_replacement" if r["status"] == "unreadable" else "human_review"),
                     "pages_needing_attention": bad,
                 }
             )
@@ -423,7 +435,7 @@ class TraceStore:
             "INSERT INTO mcp_traces(id,application_id,caller,tool_name,inputs_json,gate_1_result,"
             "gate_2_result,status,output_preview,duration_ms,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (
-                uuid.uuid4().hex,
+                letters_only_id(),
                 t["application_id"],
                 t["caller"],
                 t["tool"],

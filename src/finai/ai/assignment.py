@@ -18,12 +18,12 @@ availability change, officer activation).
 from __future__ import annotations
 
 import json
-import uuid
 from datetime import UTC, datetime, timedelta
 
 from finai.ai.communication import notify
 from finai.ai.modelcall import ask
 from finai.applications import AppError
+from finai.ids import opaque_id
 
 DEFAULT_POLICY = {
     "strategy": "least_loaded",
@@ -294,7 +294,7 @@ class AssignmentService:
             "INSERT INTO assignment_events(id,application_id,previous_officer_id,new_officer_id,kind,reason,"
             "actor_user_id,actor_role,mode,detail_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (
-                "asg-" + uuid.uuid4().hex[:14],
+                opaque_id("asg"),
                 app_id,
                 prev,
                 new,

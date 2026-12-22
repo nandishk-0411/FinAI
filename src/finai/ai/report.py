@@ -12,7 +12,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import uuid
 from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field
@@ -24,6 +23,7 @@ from finai.ai import case_facts as cf
 from finai.ai.case_status import VERIFICATION_NOTE
 from finai.ai.llm import LlmError, Transport, structured_call
 from finai.ai.privacy import PrivacyBlocked, PrivacyGate
+from finai.ids import opaque_id
 
 DECISION_WORDS = {
     "APPROVE": "Your reviewer has approved this application.",
@@ -512,7 +512,7 @@ def persist(svc, app_id: str, rep: dict) -> dict:
     with db.tx(f"report:{app_id}"):
         cur = db.run("SELECT MAX(version) AS v FROM kyc_reports WHERE application_id=?", (app_id,))
         version = int(cur[0]["v"] or 0) + 1
-        rid = "rpt-" + uuid.uuid4().hex[:14]
+        rid = opaque_id("rpt")
         rep["officer"]["report_id"] = rep["customer"]["report_id"] = rid
         rep["officer"]["version"] = rep["customer"]["version"] = version
         rep["officer"]["status"] = rep["customer"]["status"] = rep["status"]

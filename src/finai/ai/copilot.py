@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import re
-import uuid
 from datetime import UTC, datetime
 
 from finai.agent1.reader import is_injection
@@ -29,6 +28,7 @@ from finai.ai.fields import ExtractedField
 from finai.ai.llm import LlmError, Transport, extract_json
 from finai.ai.privacy import PrivacyBlocked, PrivacyGate
 from finai.ai.report import TYPE_LABEL, requirements
+from finai.ids import opaque_id
 from finai.vectors import cosine, embed
 
 MAX_STEPS = 4
@@ -498,7 +498,7 @@ def history_for(svc, app_id: str, officer_id: str, limit: int = 40) -> list[dict
 
 
 def _store(svc, app_id, officer_id, role, body, **kw) -> str:
-    mid = "cpm-" + uuid.uuid4().hex[:6] + "x" + uuid.uuid4().hex[:6]
+    mid = opaque_id("cpm")
     svc.db.run(
         "INSERT INTO copilot_messages(id,application_id,officer_id,role,body,citations_json,tools_json,mode,provider,model,flags_json,created_at) "
         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",

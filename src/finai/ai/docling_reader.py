@@ -129,8 +129,19 @@ def _osd_rotation(img) -> int | None:
         img.save(p)
         try:
             out = subprocess.run(  # noqa: S603 - fixed argv
-                [b, str(p), "stdout", "--psm", "0", "-l", "osd", *(["--tessdata-dir", td] if td else [])],
-                capture_output=True, text=True, timeout=30,
+                [
+                    b,
+                    str(p),
+                    "stdout",
+                    "--psm",
+                    "0",
+                    "-l",
+                    "osd",
+                    *(["--tessdata-dir", td] if td else []),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
             ).stdout
         except (OSError, subprocess.TimeoutExpired):
             return None
@@ -171,13 +182,24 @@ def _norm_bbox(bbox, page_size):
         w, h = page_size.width, page_size.height
         b = bbox.to_top_left_origin(h) if hasattr(bbox, "to_top_left_origin") else bbox
         c = lambda v: max(0.0, min(1.0, v))  # noqa: E731
-        return (round(c(b.l / w), 4), round(c(b.t / h), 4), round(c(b.r / w), 4), round(c(b.b / h), 4))
+        return (
+            round(c(b.l / w), 4),
+            round(c(b.t / h), 4),
+            round(c(b.r / w), 4),
+            round(c(b.b / h), 4),
+        )
     except Exception:  # noqa: BLE001
         return None
 
 
-def _ingest(doc: dr.ReadDocument, result, method_for_page: dict[int, str], page_map: dict[int, int],
-            engine: str | None, line_state: dict) -> None:
+def _ingest(
+    doc: dr.ReadDocument,
+    result,
+    method_for_page: dict[int, str],
+    page_map: dict[int, int],
+    engine: str | None,
+    line_state: dict,
+) -> None:
     """Add one Docling ConversionResult to `doc`. `page_map` maps Docling page -> real page."""
     from docling_core.types.doc import DocItemLabel
 
@@ -188,8 +210,15 @@ def _ingest(doc: dr.ReadDocument, result, method_for_page: dict[int, str], page_
         real = page_map.get(n, n)
         method = method_for_page.get(real, "ocr")
         ocr_score = getattr(scores.get(n), "ocr_score", None)
-        ocr_score = None if ocr_score is None or (isinstance(ocr_score, float) and math.isnan(ocr_score)) else float(ocr_score)
-        line_state.setdefault("pages", {})[real] = {"method": method, "conf": ocr_score if method == "ocr" else None}
+        ocr_score = (
+            None
+            if ocr_score is None or (isinstance(ocr_score, float) and math.isnan(ocr_score))
+            else float(ocr_score)
+        )
+        line_state.setdefault("pages", {})[real] = {
+            "method": method,
+            "conf": ocr_score if method == "ocr" else None,
+        }
     tcount = len(doc.tables)
     seen: set[str] = set()
     got_cells: set[int] = set()
@@ -215,7 +244,11 @@ def _ingest(doc: dr.ReadDocument, result, method_for_page: dict[int, str], page_
                     continue  # overlapping layout clusters can carry the same cell twice
                 line_state["seen_cells"].add(key)
                 cf = getattr(c, "confidence", None)
-                conf = None if method == "text_layer" else (float(cf) if cf is not None else line_state["pages"][real]["conf"])
+                conf = (
+                    None
+                    if method == "text_layer"
+                    else (float(cf) if cf is not None else line_state["pages"][real]["conf"])
+                )
                 line_state["lines"].append((real, t, method, conf, nb))
                 got_cells.add(real)
     # 2) tables, headings, regions from the structured items
@@ -237,14 +270,38 @@ def _ingest(doc: dr.ReadDocument, result, method_for_page: dict[int, str], page_
         conf = line_state["pages"][real]["conf"]
         if type(item).__name__ == "TableItem":
             grid = [[(c.text or "").strip() for c in row] for row in item.data.grid]
-            hdr = sum(1 for row in item.data.grid if row and all(getattr(c, "column_header", False) for c in row))
-            cells = [dr.TableCell(row=r_i, col=c_i, text=(c.text or "").strip(), header=bool(getattr(c, "column_header", False)))
-                     for r_i, row in enumerate(item.data.grid) for c_i, c in enumerate(row)]
+            hdr = sum(
+                1
+                for row in item.data.grid
+                if row and all(getattr(c, "column_header", False) for c in row)
+            )
+            cells = [
+                dr.TableCell(
+                    row=r_i,
+                    col=c_i,
+                    text=(c.text or "").strip(),
+                    header=bool(getattr(c, "column_header", False)),
+                )
+                for r_i, row in enumerate(item.data.grid)
+                for c_i, c in enumerate(row)
+            ]
             tid = f"{doc.document_id}:v{doc.version}:t{tcount}"
             tcount += 1
-            doc.tables.append(dr.Table(table_id=tid, page=real, n_rows=len(grid), n_cols=max((len(r) for r in grid), default=0),
-                                       header_rows=hdr, grid=grid, cells=cells, bbox=bbox))
-            doc.regions.append(dr.Region(region_id=f"r{len(doc.regions)}", page=real, kind="table", bbox=bbox))
+            doc.tables.append(
+                dr.Table(
+                    table_id=tid,
+                    page=real,
+                    n_rows=len(grid),
+                    n_cols=max((len(r) for r in grid), default=0),
+                    header_rows=hdr,
+                    grid=grid,
+                    cells=cells,
+                    bbox=bbox,
+                )
+            )
+            doc.regions.append(
+                dr.Region(region_id=f"r{len(doc.regions)}", page=real, kind="table", bbox=bbox)
+            )
             y0 = bbox[1] if bbox else 0.0
             for i, row in enumerate(grid):
                 if any(row):
@@ -255,41 +312,86 @@ def _ingest(doc: dr.ReadDocument, result, method_for_page: dict[int, str], page_
         if not text:
             continue
         kind = getattr(label, "value", str(label))
-        doc.regions.append(dr.Region(region_id=f"r{len(doc.regions)}", page=real, kind=kind, bbox=bbox, text_preview=text[:40]))
+        doc.regions.append(
+            dr.Region(
+                region_id=f"r{len(doc.regions)}",
+                page=real,
+                kind=kind,
+                bbox=bbox,
+                text_preview=text[:40],
+            )
+        )
         if label in (DocItemLabel.SECTION_HEADER, DocItemLabel.TITLE):
-            doc.headings.append(dr.Heading(page=real, level=getattr(item, "level", 1) or 1, text=text, bbox=bbox))
+            doc.headings.append(
+                dr.Heading(page=real, level=getattr(item, "level", 1) or 1, text=text, bbox=bbox)
+            )
         if real not in got_cells:  # no per-line cells for this page: fall back to the item text
             line_state["lines"].append((real, text, method, conf, bbox))
 
 
 def _finalise(doc: dr.ReadDocument, state: dict, langs: list[str], engine: str | None) -> None:
     per_page_no: dict[int, int] = {}
+
     def pos(x):  # page, then top edge (rounded so one row is one band), then left edge
         b = x[4]
         return (x[0], round(b[1], 3) if b else 0.0, b[0] if b else 0.0)
 
     for real, text, method, conf, bbox in sorted(state["lines"], key=pos):
         per_page_no[real] = per_page_no.get(real, 0) + 1
-        doc.lines.append(dr.Line(page=real, line=per_page_no[real], text=text, method=method,
-                                 conf=None if conf is None else round(conf, 3), bbox=bbox))
+        doc.lines.append(
+            dr.Line(
+                page=real,
+                line=per_page_no[real],
+                text=text,
+                method=method,
+                conf=None if conf is None else round(conf, 3),
+                bbox=bbox,
+            )
+        )
         m = KV_LINE.match(text)
         if m and method in ("text_layer", "ocr"):
-            doc.key_values.append(dr.KeyValue(page=real, key=m.group(1).strip(), value=m.group(2).strip(),
-                                              bbox=bbox, source="label_pattern"))
+            doc.key_values.append(
+                dr.KeyValue(
+                    page=real,
+                    key=m.group(1).strip(),
+                    value=m.group(2).strip(),
+                    bbox=bbox,
+                    source="label_pattern",
+                )
+            )
     for real in sorted(state["pages"]):
         info = state["pages"][real]
         n = per_page_no.get(real, 0)
         text = " ".join(ln.text for ln in doc.lines if ln.page == real)
         if info["method"] == "text_layer":
-            doc.pages.append(PageRead(page=real, method="text_layer" if n else "none", line_count=n,
-                                      quality="ok" if n else "unreadable", languages=dr.detect_scripts(text)))
+            doc.pages.append(
+                PageRead(
+                    page=real,
+                    method="text_layer" if n else "none",
+                    line_count=n,
+                    quality="ok" if n else "unreadable",
+                    languages=dr.detect_scripts(text),
+                )
+            )
         else:
             conf = info["conf"]
-            quality = "unreadable" if not n else ("low" if (conf is not None and conf < dr.LEGIBILITY_MIN) or n < 2 else "ok")
-            doc.pages.append(PageRead(page=real, method="ocr" if n else "none", line_count=n,
-                                      mean_confidence=None if conf is None else round(conf, 3),
-                                      rotation_degrees=info.get("rot", 0), deskew_degrees=round(info.get("skew", 0.0), 1),
-                                      quality=quality, languages=dr.detect_scripts(text) if text else []))
+            quality = (
+                "unreadable"
+                if not n
+                else ("low" if (conf is not None and conf < dr.LEGIBILITY_MIN) or n < 2 else "ok")
+            )
+            doc.pages.append(
+                PageRead(
+                    page=real,
+                    method="ocr" if n else "none",
+                    line_count=n,
+                    mean_confidence=None if conf is None else round(conf, 3),
+                    rotation_degrees=info.get("rot", 0),
+                    deskew_degrees=round(info.get("skew", 0.0), 1),
+                    quality=quality,
+                    languages=dr.detect_scripts(text) if text else [],
+                )
+            )
     doc.pages.sort(key=lambda p: p.page)
 
 
@@ -304,8 +406,9 @@ def _pick_engine(opts: dr.ReadOptions, quality: str) -> str:
         raise OcrUnavailable(str(e)) from e
 
 
-def read_with_docling(name: str, data: bytes, ext: str, base: dict, limits: dr.Limits,
-                      opts: dr.ReadOptions) -> dr.ReadDocument | None:
+def read_with_docling(
+    name: str, data: bytes, ext: str, base: dict, limits: dr.Limits, opts: dr.ReadOptions
+) -> dr.ReadDocument | None:
     """Returns a ReadDocument, or None when Docling cannot be used (caller falls back to legacy)."""
     t0 = time.perf_counter()
     doc = dr.ReadDocument(**base, status=ReadStatus.OK, parser="docling")
@@ -368,17 +471,25 @@ def _read_pdf(doc, data, limits, opts, state, langs):
 
     base = {k: getattr(doc, k) for k in ("document_id", "version", "sha256")}
     if dr._pdf_active_content(data):
-        return dr._fail(base, ReadStatus.REJECTED, "This PDF contains active content and was not opened.")
+        return dr._fail(
+            base, ReadStatus.REJECTED, "This PDF contains active content and was not opened."
+        )
     reader = PdfReader(io.BytesIO(data))
     if reader.is_encrypted and not reader.decrypt(""):
-        return dr._fail(base, ReadStatus.PASSWORD_PROTECTED, "This PDF is password protected. Please upload an unlocked copy.")
+        return dr._fail(
+            base,
+            ReadStatus.PASSWORD_PROTECTED,
+            "This PDF is password protected. Please upload an unlocked copy.",
+        )
     n = len(reader.pages)
     if n == 0 or n > limits.max_pages:
         return dr._fail(base, ReadStatus.REJECTED, f"PDFs may have 1 to {limits.max_pages} pages.")
     kinds: dict[int, str] = {}
     for i, page in enumerate(reader.pages, 1):
         text = (page.extract_text() or "").strip()
-        kinds[i] = "text_layer" if (len(text) >= limits.min_text_chars and not opts.force_ocr) else "ocr"
+        kinds[i] = (
+            "text_layer" if (len(text) >= limits.min_text_chars and not opts.force_ocr) else "ocr"
+        )
     # contiguous runs of the same kind -> one Docling call each (mixed PDFs decide per page)
     runs, start = [], 1
     for i in range(2, n + 2):
@@ -388,7 +499,9 @@ def _read_pdf(doc, data, limits, opts, state, langs):
     engine_used = None
     for a, b, kind in runs:
         if kind == "text_layer":
-            res = _converter("digital", None, (), 1.0).convert(_stream("doc.pdf", data), page_range=(a, b))
+            res = _converter("digital", None, (), 1.0).convert(
+                _stream("doc.pdf", data), page_range=(a, b)
+            )
             _ingest(doc, res, {p: "text_layer" for p in range(a, b + 1)}, {}, None, state)
         else:
             for pg in range(a, b + 1):  # rasterise at opts.dpi, then the same route as an image
@@ -409,7 +522,9 @@ def _read_image(doc, data, limits, opts, state, langs):
         probe = Image.open(io.BytesIO(data))
         w, h = probe.size
         if w * h > limits.max_pixels or getattr(probe, "n_frames", 1) > 1:
-            return dr._fail(base, ReadStatus.REJECTED, "This image is too large or has several frames.")
+            return dr._fail(
+                base, ReadStatus.REJECTED, "This image is too large or has several frames."
+            )
         probe.verify()
         img = Image.open(io.BytesIO(data))
         img.load()

@@ -15,11 +15,11 @@ What happens, in one transaction (the old file is never deleted):
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime
 
 from finai import uploads
 from finai.applications import AppError, _opaque_id
+from finai.ids import opaque_id
 from finai.storage import StorageError
 
 
@@ -86,7 +86,7 @@ def replace_document(
                 svc.db.run(
                     "INSERT INTO document_versions(id,application_id,logical_id,document_id,version,sha256,"
                     "filename,status,superseded_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    ("dv-" + uuid.uuid4().hex[:12], app_id, logical, old_doc_id, 1, old["sha256"],
+                    (opaque_id("dv"), app_id, logical, old_doc_id, 1, old["sha256"],
                      old["original_filename"], "superseded", new_id, old["created_at"]),
                 )  # fmt: skip
             else:
@@ -98,7 +98,7 @@ def replace_document(
                 "INSERT INTO document_versions(id,application_id,logical_id,document_id,version,sha256,filename,"
                 "status,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
                 (
-                    "dv-" + uuid.uuid4().hex[:12],
+                    opaque_id("dv"),
                     app_id,
                     logical,
                     new_id,

@@ -7,7 +7,6 @@ fields. Managers see queue health with no customer content. Every payload passes
 from __future__ import annotations
 
 import json
-import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -19,6 +18,7 @@ from finai.ai import PIPELINE_VERSION
 from finai.ai.jobs import JobQueue, requeue_application
 from finai.ai.llm import transport_from_env
 from finai.gates import GateError, business_pans_of, output_gate
+from finai.ids import opaque_id
 
 
 class CorrectionIn(BaseModel):
@@ -199,7 +199,7 @@ def register_ai(app: FastAPI, *, who, role, svc, audit, queue: JobQueue, writer)
             "INSERT INTO field_corrections(id,application_id,document_id,evidence_id,field_name,original_value,corrected_value,reviewer_id,reason,created_at) "
             "VALUES(?,?,?,?,?,?,?,?,?,?)",
             (
-                "cor-" + uuid.uuid4().hex[:12],
+                opaque_id("cor"),
                 app_id,
                 b.document_id,
                 b.evidence_id,

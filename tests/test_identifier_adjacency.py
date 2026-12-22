@@ -68,10 +68,29 @@ def test_no_new_false_positives_on_ids_hashes_and_business_identifiers():
         "job-a1b2c3x4d5e6x7f8a",
         "doc-1234ABx5678x9f0",
         "24ABCDE1234F1Z5",  # a GSTIN: its embedded PAN is a business identifier
-        "UTRABCDE1234F",  # glued to uppercase letters: indistinguishable from a longer token
-        "ABCDE1234F5",  # a longer alphanumeric run is not a PAN
     ]
     for t in safe:
         assert not detect(t, frozenset()), t
     digest = hashlib.sha256(b"x").hexdigest()
     assert output_gate({"sha256": digest})["sha256"] == digest  # exempt only under a digest key
+
+
+@pytest.mark.parametrize(
+    "text", ["UTRABCDE1234F", "REFABCDE1234FX9", "X9ABCDE1234F", "99ABCDE1234F"]
+)
+def test_pan_glued_to_capitals_or_digits_is_caught(text):
+    from finai.agent1.redact import PAN
+
+    assert PAN.search(text), text
+
+
+def test_gstin_is_not_reported_as_an_embedded_personal_pan():
+    from finai.agent1.redact import PAN
+
+    assert not PAN.search("GSTIN: 29ABCDE1234F1Z5")
+
+
+def test_lowercase_digest_and_opaque_ids_are_not_pans():
+    from finai.agent1.redact import PAN
+
+    assert not PAN.search("sha256 9f2abcde1234fa0c and doc-1a2b3cx4d5e6fx7a8b9c")

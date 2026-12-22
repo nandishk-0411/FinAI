@@ -19,7 +19,9 @@ pytestmark = pytest.mark.real_ocr
 _CAP = capability_report()
 if _CAP["status"] == "not_ready":
     pytest.skip(f"Docling/OCR not ready: {_CAP['problems']}", allow_module_level=True)
-needs_browser = pytest.mark.skipif(sd._browser() is None, reason="Edge/Chrome needed to render fixtures")
+needs_browser = pytest.mark.skipif(
+    sd._browser() is None, reason="Edge/Chrome needed to render fixtures"
+)
 needs_tess = pytest.mark.skipif("tesseract" not in _CAP["ocr_engines"], reason="tesseract missing")
 
 
@@ -46,7 +48,9 @@ def test_digital_pdf_uses_text_layer_without_ocr_and_finds_the_table():
 def test_scanned_pdf_is_ocr_read_with_structured_table(bank):
     d, img = bank
     r = read("bank_scan.pdf", sd.scanned_pdf([img], 150), options=ReadOptions(engine="rapidocr"))
-    assert r.parser == "docling" and r.engine == "rapidocr" and [p.method for p in r.pages] == ["ocr"]
+    assert (
+        r.parser == "docling" and r.engine == "rapidocr" and [p.method for p in r.pages] == ["ocr"]
+    )
     assert r.tables and r.tables[0].n_rows >= 8 and r.tables[0].header_rows >= 1
     assert d.fields["closing_balance"] in r.text() and r.pages[0].mean_confidence > 0.8
     assert all(ln.bbox and all(0 <= v <= 1 for v in ln.bbox) for ln in r.lines)
@@ -78,13 +82,23 @@ def test_rotated_image_is_oriented_before_ocr():
     "lang,owner",
     [
         ("hi", "रमेश"),
-        pytest.param("gu", "રમેશ", marks=pytest.mark.xfail(
-            reason="measured: Docling+Tesseract reads Gujarati poorly (docs/ocr-benchmark.md); direct Tesseract below", strict=False)),
+        pytest.param(
+            "gu",
+            "રમેશ",
+            marks=pytest.mark.xfail(
+                reason="measured: Docling+Tesseract reads Gujarati poorly (docs/ocr-benchmark.md); direct Tesseract below",
+                strict=False,
+            ),
+        ),
     ],
 )
 def test_hindi_and_gujarati_via_docling_tesseract(lang, owner):
     d = sd.make_doc("pan_card", lang)
-    r = read(f"pan_{lang}.png", sd.to_png(sd.render_png(d)), options=ReadOptions(engine="tesseract", langs=["en", lang]))
+    r = read(
+        f"pan_{lang}.png",
+        sd.to_png(sd.render_png(d)),
+        options=ReadOptions(engine="tesseract", langs=["en", lang]),
+    )
     assert r.engine == "tesseract" and owner in r.text() and d.fields["pan"] in r.text()
 
 
@@ -93,7 +107,10 @@ def test_mixed_pdf_decides_per_page():
     from pypdf import PdfReader, PdfWriter
 
     w = PdfWriter()
-    for blob in (sd.digital_pdf(sd.make_doc("pan_card", "en")), sd.scanned_pdf([sd.render_png(sd.make_doc("gst_certificate", "en"))], 150)):
+    for blob in (
+        sd.digital_pdf(sd.make_doc("pan_card", "en")),
+        sd.scanned_pdf([sd.render_png(sd.make_doc("gst_certificate", "en"))], 150),
+    ):
         for p in PdfReader(io.BytesIO(blob)).pages:
             w.add_page(p)
     b = io.BytesIO()
@@ -103,8 +120,11 @@ def test_mixed_pdf_decides_per_page():
 
 
 def test_blank_blurry_and_corrupt_files_never_pass_silently():
-    for name, data in (("blank.png", sd.to_png(sd.blank_page())), ("corrupt.pdf", b"%PDF-1.4\ntruncated \x00\x01"),
-                       ("blur.png", sd.to_png(sd.blurry_unreadable(sd.render_png(sd.make_doc("pan_card", "en")))))):
+    for name, data in (
+        ("blank.png", sd.to_png(sd.blank_page())),
+        ("corrupt.pdf", b"%PDF-1.4\ntruncated \x00\x01"),
+        ("blur.png", sd.to_png(sd.blurry_unreadable(sd.render_png(sd.make_doc("pan_card", "en"))))),
+    ):
         r = read(name, data, options=ReadOptions(engine="rapidocr"))
         assert r.status != ReadStatus.OK, name
         assert r.reasons and all("Traceback" not in x for x in r.reasons)
@@ -125,7 +145,15 @@ def test_hindi_and_gujarati_direct_tesseract_reader(lang, owner):
     from finai.ai.ocr import TesseractEngine
 
     d = sd.make_doc("pan_card", lang)
-    r = read_document("p.png", sd.to_png(sd.render_png(d)), document_id="doc-real2", engine=TesseractEngine(), langs=["en", lang])
+    r = read_document(
+        "p.png",
+        sd.to_png(sd.render_png(d)),
+        document_id="doc-real2",
+        engine=TesseractEngine(),
+        langs=["en", lang],
+    )
     assert owner in r.text()
-    if lang == "hi":  # Gujarati model misreads Latin ids beside Gujarati text (measured): not asserted
+    if (
+        lang == "hi"
+    ):  # Gujarati model misreads Latin ids beside Gujarati text (measured): not asserted
         assert d.fields["pan"] in r.text()

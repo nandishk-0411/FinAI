@@ -102,6 +102,8 @@ def _ocr_items(img, engines: list) -> list[tuple[str, list[OcrLine]]]:
                 out.append((e.name, e.read_raw(img)))
         except OcrUnavailable:
             continue
+    if not out:  # nothing looked at the page: "no boxes" would mean "serve it unredacted"
+        raise RedactionError("No OCR engine could read the page.")
     return out
 
 

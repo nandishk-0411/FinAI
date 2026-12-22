@@ -111,3 +111,37 @@ def test_external_redactor_is_used_when_present_and_fallback_on_failure(monkeypa
     monkeypatch.setattr(masked_view, "_external", lambda: lambda *a, **k: 1 / 0)
     out, media, rep = masked_view.make_derivative("n.txt", b"hello", business_pan=None)
     assert rep["generator"] == "local-fallback-1"
+
+
+def test_derivative_flagged_for_manual_redaction_is_never_served(monkeypatch):
+    flagged = lambda name, data, **k: (b"UNSAFE", "image/png", {"status": "needs_manual_redaction"})
+    monkeypatch.setattr(masked_view, "_external", lambda: flagged)
+    monkeypatch.setattr(
+        masked_view, "fallback_derivative", lambda *a, **k: (b"SAFE", "image/png", {})
+    )
+    assert masked_view.make_derivative("scan.png", b"x", business_pan=None)[0] == b"SAFE"
+
+
+def test_text_documents_do_not_start_the_image_redactor(monkeypatch):
+    def boom():
+        raise AssertionError("image redactor must not be loaded for text files")
+
+    monkeypatch.setattr(masked_view, "_external", boom)
+    out, media, _ = masked_view.make_derivative("note.txt", b"hello", business_pan=None)
+    assert out == b"hello" and media.startswith("text/plain")
+
+
+def test_redactor_fails_closed_when_no_engine_could_read_the_page():
+    import pytest
+
+    from finai.ai import redact_derivative as rd
+    from finai.ai.ocr import OcrUnavailable
+
+    class Broken:
+        name = "broken"
+
+        def read_raw(self, img):
+            raise OcrUnavailable("engine died")
+
+    with pytest.raises(rd.RedactionError):
+        rd._ocr_items(object(), [Broken()])

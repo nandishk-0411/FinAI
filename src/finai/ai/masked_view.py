@@ -13,12 +13,12 @@ from __future__ import annotations
 import hashlib
 import io
 import re
-import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
 from finai.agent1.redact import AADHAAR, EMAIL, PAN, PHONE, detect
 from finai.agent1.shield import LABELED_NAME
+from finai.ids import opaque_id
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg"}
 TOKEN = re.compile(r"\[(?:AADHAAR|PHONE|EMAIL|NAME|PAN|GSTIN)\]")
@@ -217,10 +217,14 @@ def make_derivative(
     lines: list[dict] | None = None,
     pages: list[dict] | None = None,
 ) -> tuple[bytes, str, dict]:
-    ext = _external()
+    # Only pixels go to the image redactor; text files are masked as text (and skip its OCR start-up).
+    suffix = Path(name).suffix.lower()
+    ext = _external() if suffix == ".pdf" or suffix in IMAGE_EXT else None
     if ext is not None:
         try:
             out, media, rep = ext(name, data, business_pan=business_pan)
+            if isinstance(rep, dict) and rep.get("status") == "needs_manual_redaction":
+                raise ValueError("redactor could not clear every sensitive region")
             return (
                 out,
                 media,
@@ -269,7 +273,7 @@ def cached_derivative(
         "INSERT INTO derivative_cache(id,application_id,document_id,document_sha256,generator,media_type,data,report_json,created_at) "
         "VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(document_id,document_sha256,generator) DO NOTHING",
         (
-            "drv-" + uuid.uuid4().hex[:14],
+            opaque_id("drv"),
             app_id,
             doc["id"],
             doc["sha256"],
