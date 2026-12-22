@@ -19,6 +19,7 @@ from pathlib import Path
 from finai.agent1.redact import AADHAAR, EMAIL, PAN, PHONE, detect
 from finai.agent1.shield import LABELED_NAME
 from finai.ids import opaque_id
+from finai.pii import mask_spans
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg"}
 TOKEN = re.compile(r"\[(?:AADHAAR|PHONE|EMAIL|NAME|PAN|GSTIN)\]")
@@ -36,7 +37,7 @@ def _external():
 
 
 def generator_id() -> str:
-    return "redact_derivative" if _external() else "local-fallback-1"
+    return "redact_derivative-v2" if _external() else "local-fallback-2"  # v2: verified output
 
 
 def _spans(text: str, business_pan: str | None) -> list[tuple[int, int]]:
@@ -159,6 +160,28 @@ def _image_pages(data: bytes, lines, pages_meta, business_pan):
     return [im], report
 
 
+def _verified(ims, business_pan: str | None, report: dict) -> None:
+    """Read every painted page again. A page on which anything sensitive can still be read, or
+    that cannot be checked at all, is withheld: the fallback must prove it is safe, not assume it."""
+    try:
+        from finai.ai.redact_derivative import _engines, _scan_page
+
+        engines = _engines()
+    except Exception:  # noqa: BLE001 - no way to check means no way to serve
+        engines = None
+    business = frozenset({business_pan.upper()} if business_pan else ())
+    for i, im in enumerate(ims):
+        if i + 1 in report["withheld_pages"]:
+            continue
+        try:
+            clean = engines is not None and not _scan_page(im, engines, business)
+        except Exception:  # noqa: BLE001
+            clean = False
+        if not clean:
+            ims[i] = _withheld(im.size, "Masked preview withheld: it could not be proven safe.")
+            report["withheld_pages"].append(i + 1)
+
+
 def _assemble(ims) -> bytes:
     from pypdf import PdfWriter
 
@@ -186,12 +209,14 @@ def fallback_derivative(
     ext = Path(name).suffix.lower()
     lines = lines or []
     pages_meta = {p["page"]: p for p in (pages or [])}
-    base = {"generator": "local-fallback-1", "image_only": True, "metadata_stripped": True}
+    base = {"generator": "local-fallback-2", "image_only": True, "metadata_stripped": True}
     if ext == ".pdf":
         ims, rep = _pdf_pages(data, lines, pages_meta, business_pan)
+        _verified(ims, business_pan, rep)
         return _assemble(ims), "application/pdf", base | rep | {"pages": len(ims)}
     if ext in IMAGE_EXT:
         ims, rep = _image_pages(data, lines, pages_meta, business_pan)
+        _verified(ims, business_pan, rep)
         buf = io.BytesIO()
         ims[0].save(buf, "PNG")  # a fresh image: no EXIF, no text chunks
         return buf.getvalue(), "image/png", base | rep | {"pages": 1}
@@ -200,6 +225,7 @@ def fallback_derivative(
 
     try:
         txt = mask(data.decode("utf-8", "ignore"), strict=False).text
+        txt = mask_spans(txt, frozenset({"number", "email", "voter_id"}))
     except ShieldError:
         txt = "[Preview withheld: masking was uncertain.]"
     return (
@@ -228,7 +254,7 @@ def make_derivative(
             return (
                 out,
                 media,
-                {**(rep if isinstance(rep, dict) else {}), "generator": "redact_derivative"},
+                {**(rep if isinstance(rep, dict) else {}), "generator": "redact_derivative-v2"},
             )
         except Exception:  # noqa: BLE001 - fall through to the conservative local redactor
             pass

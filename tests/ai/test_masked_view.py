@@ -74,10 +74,8 @@ def test_image_derivative_is_png_without_metadata_and_withholds_unknown_position
         }
     ]
     out2, _, rep2 = masked_view.fallback_derivative("scan.png", png, business_pan=None, lines=lines)
-    assert rep2["boxes"] == 1 and not rep2["withheld_pages"]
-    px = Image.open(io.BytesIO(out2)).convert("L")
-    w, h = px.size
-    assert max(px.crop((int(0.1 * w), int(0.22 * h), int(0.5 * w), int(0.28 * h))).getdata()) == 0
+    # only one row was painted, so the phone and name are still readable: verification refuses
+    assert rep2["withheld_pages"] == [1]
 
 
 def test_rotated_scan_positions_are_not_trusted():
@@ -110,7 +108,7 @@ def test_external_redactor_is_used_when_present_and_fallback_on_failure(monkeypa
     ]
     monkeypatch.setattr(masked_view, "_external", lambda: lambda *a, **k: 1 / 0)
     out, media, rep = masked_view.make_derivative("n.txt", b"hello", business_pan=None)
-    assert rep["generator"] == "local-fallback-1"
+    assert rep["generator"] == "local-fallback-2"
 
 
 def test_derivative_flagged_for_manual_redaction_is_never_served(monkeypatch):
@@ -145,3 +143,16 @@ def test_redactor_fails_closed_when_no_engine_could_read_the_page():
 
     with pytest.raises(rd.RedactionError):
         rd._ocr_items(object(), [Broken()])
+
+
+def test_a_fallback_page_that_cannot_be_verified_is_withheld(monkeypatch):
+    from finai.ai import redact_derivative
+
+    def broken():
+        raise RuntimeError("no OCR engine")
+
+    monkeypatch.setattr(redact_derivative, "_engines", broken)
+    _, _, rep = masked_view.fallback_derivative(
+        "x.pdf", synth.digital_pdf([LINES]), business_pan=None
+    )
+    assert rep["withheld_pages"] == [1]

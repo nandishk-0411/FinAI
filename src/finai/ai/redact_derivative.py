@@ -23,7 +23,9 @@ import re
 from dataclasses import dataclass, field
 
 from finai.agent1.redact import detect
+from finai.agent1.shield import LABELED_NAME
 from finai.ai.ocr import OcrLine, OcrUnavailable, RapidOcrEngine, TesseractEngine, find_tesseract
+from finai.pii import sensitive_spans
 
 MAX_PIXELS = 40_000_000
 DPI = 200
@@ -76,6 +78,19 @@ def _line_groups(words: list[OcrLine]) -> list[list[OcrLine]]:
     return rows
 
 
+def _sensitive(text: str, business: frozenset[str]) -> list[tuple[str, int, int]]:
+    """The packet detector plus the free-text one (glued, spaced, OCR-mangled) and labelled names.
+    The business's own PAN and GSTIN stay readable."""
+    out = list(detect(text, business))
+    for cat, a, b in sensitive_spans(text):
+        value = re.sub(r"\s", "", text[a:b]).upper()
+        if cat == "gstin" or (cat == "pan" and value in business):
+            continue
+        out.append((cat, a, b))
+    out += [("name", m.start(2), m.end(2)) for m in LABELED_NAME.finditer(text)]
+    return out
+
+
 def _spans_to_boxes(items: list[OcrLine], business: frozenset[str]):
     """Yield (category, normalised box) for every sensitive match across the items of a line."""
     for row in _line_groups(items):
@@ -86,7 +101,7 @@ def _spans_to_boxes(items: list[OcrLine], business: frozenset[str]):
                 owners.append(None)
             text += wd.text
             owners += [wd] * len(wd.text)
-        for cat, a, b in detect(text, business):
+        for cat, a, b in _sensitive(text, business):
             touched = {id(o): o for o in owners[a:b] if o is not None}.values()
             for o in touched:
                 yield cat, o.bbox  # the whole OCR word/segment: over-covering is the safe side
@@ -135,7 +150,7 @@ def _pdf_char_boxes(data: bytes, idx: int, w: int, h: int, business: frozenset[s
         found = []
         # same length as `text`, so spans index pdfium characters one to one
         flat = text.replace("\r", " ").replace("\n", " ")
-        for cat, a, b in detect(flat, business):
+        for cat, a, b in _sensitive(flat, business):
             for k in range(a, b):
                 lft, bot, rgt, top = tp.get_charbox(k)  # PDF coordinates, origin bottom-left
                 found.append((cat, (lft / pw, 1 - top / ph, rgt / pw, 1 - bot / ph)))

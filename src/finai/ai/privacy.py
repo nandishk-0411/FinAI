@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from finai.agent1.redact import AADHAAR, EMAIL, PAN
 from finai.agent1.shield import GSTIN_FULL, LABELED_NAME
 from finai.ai.fields import ExtractedField
+from finai.pii import mask_spans, sensitive_spans
 
 PASSPORT = re.compile(r"\b[A-PR-WYa-pr-wy][1-9]\d{6}[1-9]\b|\b[A-Z]\d{7}\b")
 VOTER = re.compile(r"\b[A-Z]{3}\d{7}\b")
@@ -196,6 +197,7 @@ class PrivacyGate:
             t = rx.sub(ID_TOKENS[key], t)
         t = BANK_ACCT.sub(lambda m: m.group(0).replace(m.group(1), ID_TOKENS["bank_account"]), t)
         t = PASSPORT.sub(ID_TOKENS["passport"], t)
+        t = mask_spans(t)  # what the exact patterns miss: glued, spaced, lower-case, OCR-mangled
         if self.use_presidio:
             for _, a, b in sorted(_presidio_analyze(t), key=lambda s: -s[1]):
                 t = t[:a] + "[REDACTED]" + t[b:]
@@ -258,6 +260,7 @@ class PrivacyGate:
             ):
                 if rx.search(s):
                     hits.append(key)
+            hits.extend(cat for cat, _, _ in sensitive_spans(s))
             if BANK_ACCT.search(s):
                 hits.append("bank_account")
             if LABELED_NAME.search(s):

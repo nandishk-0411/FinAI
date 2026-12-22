@@ -78,7 +78,9 @@ def test_loopback_models_stay_usable_with_external_ai_off(wire):
 
 
 def test_no_module_talks_to_a_model_except_through_the_gate():
-    model_url = re.compile(r"generativelanguage|api\.anthropic\.com|/chat/completions|/api/chat\"|FINAI_DECISION_URL")
+    model_url = re.compile(
+        r"generativelanguage|api\.anthropic\.com|/chat/completions|/api/chat\"|FINAI_DECISION_URL"
+    )
     direct = re.compile(r"(?:\.http|\bhttp|httpx)\.(?:post|get|request|stream|send)\(")
     offenders = []
     for f in SRC.rglob("*.py"):
