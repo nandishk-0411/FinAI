@@ -40,7 +40,7 @@ function Inbox({ apps, err, onOpen }: { apps: App[] | null; err: string; onOpen:
   const pick = (l: string) => setStatus(status === l ? "" : l);
   return (
     <div className="stack">
-      <Hero eyebrow="Bank Officer" title="Your desk today" sub="Every case shows what was read, what the numbers say and what is worth a question. You decide. Software never does." />
+      <Hero eyebrow="Bank Officer" title="Your desk today" sub="Every case shows what was read, what the numbers say and what is worth a question. You decide. Software never does." kind="blue" />
       <div className="stat-row">
         <Stat Icon={InboxIcon} n={apps?.length ?? 0} label="Files in your inbox" tone="blue" onClick={() => setStatus("")} />
         <Stat Icon={ShieldAlert} n={count("Blocked — Fix Needed")} label="Blocked, fix needed" tone="rose" onClick={() => pick("Blocked — Fix Needed")} active={status === "Blocked — Fix Needed"} />

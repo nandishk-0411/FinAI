@@ -21,7 +21,7 @@ export default function Manager({ s }: { s: Session }) {
   }, [s, tab]);
   return (
     <div className="stack">
-      <Hero eyebrow="Branch Manager" title="Run the branch with confidence" sub="Issue expiring officer login codes, manage who has access, hand out files and read exactly who did what." />
+      <Hero eyebrow="Branch Manager" title="Run the branch with confidence" sub="Issue expiring officer login codes, manage who has access, hand out files and read exactly who did what." kind="mint" />
       <div className="stat-row">
         <Stat Icon={Folder} n={n.files} label="Files in the branch" tone="blue" />
         <Stat Icon={KeyRound} n={n.codes} label="Active login codes" tone="lilac" />

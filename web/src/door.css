@@ -130,3 +130,34 @@
   .f-people { min-height: 0; grid-template-columns: 1fr; } .f-people .f-photo { height: 60vh; }
 }
 @media (max-width: 420px) { .f-top { gap: 8px; } .f-btn.sm { padding: 0 14px; } .f-txns li { grid-template-columns: 1fr auto; } .f-txns small { display: none; } }
+
+/* ---------- extra motion ---------- */
+.f-cursor { position: fixed; z-index: 2; left: 0; top: 0; width: 520px; height: 520px; margin: -260px 0 0 -260px; translate: var(--mx, -999px) var(--my, -999px); background: radial-gradient(closest-side, rgba(242, 164, 66, .13), transparent); pointer-events: none; transition: translate .25s ease-out; }
+.f-progress { position: fixed; z-index: 30; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, var(--bronze), var(--amber)); transform: scaleX(0); transform-origin: left; }
+.f-ticker { position: relative; overflow: hidden; border-block: 1px solid var(--line); padding: 20px 0; white-space: nowrap; }
+.f-ticker div { display: inline-flex; animation: slide 32s linear infinite; }
+.f-ticker span { display: inline-flex; align-items: center; gap: 36px; padding-right: 36px; font: 500 22px var(--head); color: var(--muted); }
+.f-ticker i { width: 7px; height: 7px; rotate: 45deg; background: var(--amber); animation: pulse 2s ease-in-out infinite; }
+.f-ticker:hover div { animation-play-state: paused; }
+@keyframes slide { to { transform: translateX(-50%); } }
+@keyframes pulse { 50% { opacity: .35; scale: 1.5; } }
+@keyframes breathe { 50% { scale: 1.18; opacity: .65; } }
+@keyframes sheen { from { translate: -130% 0; } 60%, to { translate: 130% 0; } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.f-hero-object::before { animation: breathe 6s ease-in-out infinite; }
+.f-logo i { animation: pulse 3s ease-in-out infinite; }
+.f-line + .f-line > span { background: linear-gradient(100deg, var(--amber) 40%, var(--ivory) 50%, var(--amber) 60%) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 6s linear infinite; }
+.f-btn { position: relative; overflow: hidden; }
+.f-btn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, .45) 50%, transparent 65%); animation: sheen 4s ease-in-out infinite; pointer-events: none; }
+.f-links .f-link { position: relative; }
+.f-links .f-link::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 8px; height: 1px; background: var(--amber); transform: scaleX(0); transform-origin: left; transition: transform .3s; }
+.f-links .f-link:hover::after { transform: scaleX(1); }
+.f-portals { animation: rise .25s ease-out; }
+[data-tilt] { transition: transform .15s ease-out; }
+.f-web circle { transform-origin: 180px 170px; animation: pulse 2.6s ease-in-out infinite; }
+.f-web line { stroke-dasharray: 5 7; animation: flow 1.4s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -24; } }
+.f-columns button[aria-pressed="true"] { animation: glow 1.8s ease-in-out infinite; }
+@keyframes glow { 50% { filter: brightness(1.25); } }
+.f-security dl div { transition: padding .3s, border-color .3s; } .f-security dl div:hover { padding-left: 16px; border-color: var(--amber); }
+.f-foot .f-link, .f-foot a { transition: translate .2s, color .2s; } .f-foot .f-link:hover, .f-foot a:hover { translate: 5px 0; }

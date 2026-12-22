@@ -34,7 +34,7 @@ function Start({ s, apps, err, onOpen, onCreated }: { s: Session; apps: App[] | 
   ];
   return (
     <div className="stack">
-      <Hero eyebrow="Business Owner" title={`Welcome, ${first}.`} sub="Share your papers once. We read them fairly, tell you what is missing in plain words, and a real bank officer makes the decision." />
+      <Hero eyebrow="Business Owner" title={`Welcome, ${first}.`} sub="Share your papers once. We read them fairly, tell you what is missing in plain words, and a real bank officer makes the decision." kind="peach" />
       <div className="stat-row">
         <Stat Icon={Folder} n={total} label="Business files" tone="blue" />
         <Stat Icon={FileText} n={papers} label="Papers saved" tone="lilac" />

@@ -25,6 +25,48 @@ const LINKS = [["product", "Product"], ["banking", "Business Banking"], ["soluti
 const to = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth" });
 const Jump = ({ id, children }: { id: string; children: ReactNode }) => <button type="button" className="f-link" onClick={() => to(id)}>{children}</button>;
 const inr = (n: number) => "₹" + n.toLocaleString("en-IN");
+/** A figure that counts up to its new value instead of jumping. */
+function Money({ n }: { n: number }) {
+  const [v, setV] = useState(reduced() ? n : 0);
+  const from = useRef(v);
+  useEffect(() => {
+    if (reduced()) { setV(n); return; }
+    const a = from.current, t0 = performance.now();
+    let raf = requestAnimationFrame(function step(t) {
+      const k = Math.min(1, Math.max(0, (t - t0) / 700));
+      from.current = Math.round(a + (n - a) * (1 - (1 - k) ** 3)); setV(from.current);
+      if (k < 1) raf = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [n]);
+  return <>{inr(v)}</>;
+}
+
+const TICKER = ["Intelligent insights", "Account management", "Smart transactions", "Financial analytics", "Cash-flow visibility", "Business intelligence"];
+const Ticker = () => (
+  <div className="f-ticker" aria-hidden="true"><div>{[...TICKER, ...TICKER].map((t, i) => <span key={i}>{t}<i /></span>)}</div></div>
+);
+
+/** Pointer light across the page, and a gentle 3D tilt on anything marked data-tilt. */
+function usePointerMotion(root: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = root.current;
+    if (!el || reduced() || window.matchMedia("(pointer: coarse)").matches) return;
+    let last: HTMLElement | null = null;
+    const move = (e: PointerEvent) => {
+      el.style.setProperty("--mx", `${e.clientX}px`); el.style.setProperty("--my", `${e.clientY}px`);
+      const t = (e.target as HTMLElement).closest<HTMLElement>("[data-tilt]");
+      if (last && last !== t) last.style.transform = "";
+      last = t;
+      if (!t) return;
+      const r = t.getBoundingClientRect();
+      t.style.transform = `perspective(900px) rotateY(${((e.clientX - r.left) / r.width - 0.5) * 7}deg) rotateX(${(0.5 - (e.clientY - r.top) / r.height) * 7}deg)`;
+    };
+    el.addEventListener("pointermove", move);
+    return () => el.removeEventListener("pointermove", move);
+  }, [root]);
+}
+
 const Note = () => <p className="f-note">Illustrative preview with made-up figures.</p>;
 
 function webglOk(): boolean {
@@ -105,7 +147,7 @@ function People() {
   const words = "Behind every account is someone who opened the shutters this morning. KYCBOT does the paperwork arithmetic, so a person can spend the time on the person.".split(" ");
   return (
     <section className="f-people" id="about" aria-label="About KYCBOT">
-      <figure className="f-photo"><img src={shopkeeper} alt="A shop owner smiling as a customer pays at the counter" loading="lazy" /></figure>
+      <figure className="f-photo" data-tilt><img src={shopkeeper} alt="A shop owner smiling as a customer pays at the counter" loading="lazy" /></figure>
       <div className="f-people-copy">
         <p className="f-words">{words.map((w, i) => <span key={i}>{w} </span>)}</p>
         <p className="f-people-foot" data-reveal>Software reads, checks and explains. A bank officer decides. That line does not move.</p>
@@ -141,11 +183,11 @@ function Product() {
         <div><h3>Intelligent financial insights</h3>
           <ul>{INSIGHTS.map((x, i) => <li key={x.t}><button type="button" aria-pressed={ins === i} onClick={() => setIns(i)}>{x.t}</button></li>)}</ul>
         </div>
-        <blockquote aria-live="polite" key={ins}><p>{INSIGHTS[ins].n}</p><footer>{INSIGHTS[ins].a}</footer></blockquote>
+        <blockquote aria-live="polite" key={ins} data-tilt><p>{INSIGHTS[ins].n}</p><footer>{INSIGHTS[ins].a}</footer></blockquote>
       </article>
 
       <article className="f-accounts" data-reveal>
-        <div className="f-total"><span>Across accounts</span><b>{inr(total)}</b></div>
+        <div className="f-total"><span>Across accounts</span><b data-tilt><Money n={total} /></b></div>
         <div>
           <h3>Business account management</h3>
           <div className="f-bar" aria-hidden="true">{ACCOUNTS.map(([n, v]) => <i key={n} style={{ flexGrow: hidden.includes(n) ? 0.001 : v }} />)}</div>
@@ -176,7 +218,7 @@ function CashFlow() {
     <section className="f-flow" id="banking" aria-label="Business Banking">
       <div className="f-flow-head">
         <h2>Cash flow,<br />seen coming.</h2>
-        <div><span>Closing position, {MONTHS[m]}</span><b>{inr(FLOW[m] * 14500)}</b></div>
+        <div><span>Closing position, {MONTHS[m]}</span><b><Money n={FLOW[m] * 14500} /></b></div>
       </div>
       <svg viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label={`Sample cash position over a year, ${MONTHS[m]} selected`}>
         <defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#E88F36" stopOpacity=".42" /><stop offset="1" stopColor="#E88F36" stopOpacity="0" /></linearGradient></defs>
@@ -205,12 +247,12 @@ function Solutions() {
       <div className="f-analytics" data-reveal>
         <h2>Analytics without the dashboard noise.</h2>
         <h3>Financial analytics</h3>
-        <div className="f-columns">{FLOW.map((v, i) => <button type="button" key={i} aria-pressed={bar === i} aria-label={`${MONTHS[i]}: ${inr(v * 9800)}`} onClick={() => setBar(i)} onPointerEnter={() => setBar(i)} style={{ height: `${v}%` }} />)}</div>
-        <p className="f-readout"><span>{MONTHS[bar]} sales</span><b>{inr(FLOW[bar] * 9800)}</b></p>
+        <div className="f-columns" data-tilt>{FLOW.map((v, i) => <button type="button" key={i} aria-pressed={bar === i} aria-label={`${MONTHS[i]}: ${inr(v * 9800)}`} onClick={() => setBar(i)} onPointerEnter={() => setBar(i)} style={{ height: `${v}%` }} />)}</div>
+        <p className="f-readout"><span>{MONTHS[bar]} sales</span><b><Money n={FLOW[bar] * 9800} /></b></p>
       </div>
       <div className="f-signals" data-reveal>
         <h3>Business financial intelligence</h3>
-        <div className="f-web">
+        <div className="f-web" data-tilt>
           <svg viewBox="0 0 360 330" aria-hidden="true">{SIGNALS.map(([n, , x, y], i) => <line key={n} x1="180" y1="170" x2={x} y2={y} className={sig === i ? "on" : ""} />)}<circle cx="180" cy="170" r="30" /></svg>
           {SIGNALS.map(([n, , x, y], i) => <button type="button" key={n} aria-pressed={sig === i} onClick={() => setSig(i)} onPointerEnter={() => setSig(i)} style={{ left: `${x / 3.6}%`, top: `${y / 3.3}%` }}>{n}</button>)}
         </div>
@@ -232,6 +274,8 @@ const SECURITY = [
 export default function FrontDoor({ go }: { go: Go }) {
   const root = useRef<HTMLDivElement>(null);
 
+  usePointerMotion(root);
+
   useLayoutEffect(() => {
     if (reduced()) return;
     const lenis = new Lenis({ lerp: 0.1 });
@@ -247,6 +291,19 @@ export default function FrontDoor({ go }: { go: Go }) {
       gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach((el) => {
         gsap.from(el, { opacity: 0, y: 56, duration: 1, ease: "power3.out", scrollTrigger: { trigger: el, start: "top 85%" } });
       });
+      const onView = (trigger: string) => ({ trigger, start: "top 75%" });
+      gsap.to(".f-progress", { scaleX: 1, ease: "none", scrollTrigger: { start: 0, end: "max", scrub: 0.3 } });
+      gsap.utils.toArray<HTMLElement>(".f-photo img").forEach((el) => {
+        gsap.fromTo(el, { yPercent: -7, scale: 1.18 }, { yPercent: 7, scale: 1.18, ease: "none", scrollTrigger: { trigger: el.parentElement, start: "top bottom", end: "bottom top", scrub: true } });
+      });
+      gsap.utils.toArray<HTMLElement>(".front h2").forEach((el) => {
+        gsap.fromTo(el, { clipPath: "inset(0 100% -20% 0)" }, { clipPath: "inset(0 0% -20% 0)", duration: 1.3, ease: "power3.inOut", scrollTrigger: { trigger: el, start: "top 85%" } });
+      });
+      gsap.from(".f-columns button", { scaleY: 0, transformOrigin: "bottom", duration: 0.9, stagger: 0.06, ease: "back.out(1.5)", scrollTrigger: onView(".f-columns") });
+      gsap.from(".f-txns li", { x: 80, duration: 0.7, stagger: 0.1, ease: "power3.out", scrollTrigger: onView(".f-txns ul") });
+      gsap.from(".f-bar i", { scaleX: 0, transformOrigin: "left", duration: 1, stagger: 0.2, ease: "power3.out", scrollTrigger: onView(".f-bar") });
+      gsap.from(".f-web button", { scale: 0, duration: 0.6, stagger: 0.1, ease: "back.out(2)", scrollTrigger: onView(".f-web") });
+      gsap.from(".f-foot > *", { y: 30, opacity: 0, duration: 0.7, stagger: 0.08, scrollTrigger: { trigger: ".f-foot", start: "top 95%" } });
     });
     // Pinned chapters only where there is room for them.
     mm.add("(min-width: 900px) and (min-height: 640px)", () => {
@@ -259,12 +316,16 @@ export default function FrontDoor({ go }: { go: Go }) {
   return (
     <div className="front" ref={root}>
       <div className="f-glow" aria-hidden="true" />
+      <div className="f-cursor" aria-hidden="true" />
+      <div className="f-progress" aria-hidden="true" />
       <Nav go={go} />
       <main>
         <Hero go={go} />
+        <Ticker />
         <People />
         <Product />
         <CashFlow />
+        <Ticker />
         <Solutions />
         <section className="f-security" aria-label="Trust and security">
           <div>
