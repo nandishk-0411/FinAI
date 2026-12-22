@@ -6,9 +6,23 @@ from finai.ai import PIPELINE_VERSION
 from finai.ai import case_facts as cf
 from finai.ai.case_status import VERIFICATION_NOTE, progress
 from finai.ai.report import final_summary, owner_progress_summary, requirements
+from finai.ai.wording import label, sentence
 from finai.ai.worker import TRANSIENT_MODEL_ERRORS
 
 EXCEPTION_STATUSES = ("discrepancy_found", "unable_to_read")
+
+
+def type_label(e: dict) -> str:
+    """What to call the file. Never "being identified" once reading has ended, however it ended."""
+    kind = (e["extraction"] or {}).get("doc_type")
+    if kind and kind != "unknown":
+        return sentence(label(kind))
+    if kind is None and e["outcome"]["code"] in ("waiting", "reading"):
+        was = e["previous"][-1]["old_doc_type"] if e["previous"] else None
+        if was and was != "unknown":
+            return f"Replacement for your {label(was)}"
+        return "Type shown once it is read"
+    return "Type not recognised"
 
 
 def _doc_owner(e: dict, locked: bool) -> dict:
@@ -16,9 +30,8 @@ def _doc_owner(e: dict, locked: bool) -> dict:
     return {
         "document_id": d["id"],
         "filename": d["original_filename"],
-        "document_type": TYPE_NAMES.get(e["extraction"]["doc_type"], None)
-        if e["extraction"]
-        else None,
+        "document_type": sentence(label(e["extraction"]["doc_type"])) if e["extraction"] else None,
+        "type_label": type_label(e),
         "version": e["version"],
         "uploaded_at": d["created_at"],
         "size_bytes": d["size_bytes"],
@@ -47,23 +60,6 @@ def _doc_owner(e: dict, locked: bool) -> dict:
             }
         ],
     }
-
-
-TYPE_NAMES = {
-    "pan_card": "PAN card",
-    "gst_certificate": "GST certificate",
-    "bank_statement": "Bank statement",
-    "partnership_deed": "Partnership deed",
-    "tax_invoice": "Tax invoice",
-    "shop_act_licence": "Shop Act licence",
-    "balance_sheet": "Balance sheet",
-    "profit_and_loss": "Profit and loss statement",
-    "itr": "Income tax return",
-    "aadhaar": "Aadhaar",
-    "udyam_registration": "Udyam registration",
-    "incorporation_certificate": "Certificate of incorporation",
-    "unknown": "Document",
-}
 
 
 def owner_list_item(facts: dict) -> dict:
@@ -149,7 +145,12 @@ def owner_overview(facts: dict, transport=None, allow_external=False) -> dict:
 # ---- officer ---------------------------------------------------------------------------------
 def case_flags(facts: dict) -> dict:
     exc = [c for c in facts["checks"] if c["status"] in EXCEPTION_STATUSES]
-    bad_jobs = [j for j in facts["jobs"] if j["status"] in ("needs_human", "failed")]
+    # a replaced file's failed reading is history, not something still wrong with the case
+    bad_jobs = [
+        e["job"]
+        for e in facts["entries"]
+        if e["job"] and e["job"]["status"] in ("needs_human", "failed")
+    ]
     return {
         "exceptions": len(exc) + len(bad_jobs),
         "needs_replacement": sum(e["outcome"]["needs_replacement"] for e in facts["entries"]),

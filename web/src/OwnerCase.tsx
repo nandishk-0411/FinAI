@@ -77,7 +77,7 @@ export default function OwnerCase({ s, id, offline, onBack }: { s: Session; id: 
       <PageHead
         title={d.business_name} back={{ label: "All applications", onClick: onBack }}
         sub={<>Application ID <CopyId value={d.application_id} label="Copy application ID" /></>}
-        chips={<><Chip tone={stageTone(d.stage_slug)}>{d.stage}</Chip><Chip tone={d.assigned_officer ? "info" : "neutral"}>Officer: {d.assigned_officer ?? "Being assigned"}</Chip></>}
+        chips={<><Chip tone={stageTone(d.stage_slug)}>{d.stage}</Chip><Chip tone={d.assigned_officer ? "info" : "neutral"}>{d.assigned_officer ?? "Officer being assigned"}</Chip></>}
         actions={<button className="btn sm" onClick={() => void ov.reload()} disabled={ov.loading}><RefreshCw size={14} aria-hidden="true" />Refresh</button>}
       />
       {ov.error && <ErrorState message={`Could not refresh: ${ov.error}`} onRetry={() => void ov.reload()} />}
@@ -176,7 +176,7 @@ function DocRow({ doc, up, offline, onReplace, onDismiss }: { doc: OwnerDoc; up?
         <span className="doc-ico" aria-hidden="true"><FileText size={18} /></span>
         <div className="doc-name">
           <b>{doc.filename}</b>
-          <span className="muted">{doc.document_type ?? "Document type being identified"} · version {doc.version} · {fmtSize(doc.size_bytes)} · added {fmtDate(doc.uploaded_at)}</span>
+          <span className="muted">{doc.type_label} · version {doc.version} · {fmtSize(doc.size_bytes)} · added {fmtDate(doc.uploaded_at)}</span>
         </div>
         <div className="doc-status">
           <Chip tone={checkTone(doc.status.code)} title="Result of the document check. This is not a KYC decision.">{doc.status.label}</Chip>

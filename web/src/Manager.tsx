@@ -60,7 +60,7 @@ function Overview({ d }: { d: OpsOverview }) {
           {Object.keys(d.supervisor.model_proposals_rejected).length > 0 && <p className="muted">Model proposals rejected: {Object.entries(d.supervisor.model_proposals_rejected).map(([k, v]) => `${titleCase(k)} ×${v}`).join(", ")}</p>}
           {d.supervisor.failed_actions > 0 && <p><Chip tone="danger">{d.supervisor.failed_actions} failed action{d.supervisor.failed_actions > 1 ? "s" : ""}</Chip></p>}
         </Card>
-        <Card title="Reading jobs" sub="Durable document-reading queue">
+        <Card title="Reading jobs" sub="Every reading so far, including files replaced since">
           <div className="chip-row">{Object.entries(d.jobs.by_status).map(([k, v]) => <Chip key={k} tone={jobTone(k)}>{titleCase(k)}: {v}</Chip>)}</div>
           <dl className="kv"><dt>Retries</dt><dd>{d.jobs.retries}</dd><dt>Expired leases</dt><dd>{d.jobs.expired_leases}</dd>
             <dt>Processing time (median)</dt><dd>{sec(ps.p50)}</dd><dt>95th percentile</dt><dd>{sec(ps.p95)}</dd><dt>Slowest</dt><dd>{sec(ps.max)}</dd><dt>Jobs measured</dt><dd>{ps.count}</dd></dl>

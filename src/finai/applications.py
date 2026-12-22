@@ -50,6 +50,33 @@ def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "business"
 
 
+# "nothing else is needed", "you're all set", "no further documents are required"
+DENIES_NEED = re.compile(
+    r"\bnothing\b|\ball set\b|\ball done\b|\bno (?:more|further|other|additional)\b"
+    r"|\b(?:not|n't|n\u2019t) (?:need|require|have to)\b|\beverything\b[^.]{0,40}\b(?:order|complete|received)\b"
+    r"|\bhave (?:all|everything)\b|\bno (?:documents?|files?|action)\b",
+    re.I,
+)
+
+
+def mentions(answer: str, need: dict, needs: list[dict]) -> bool:
+    """Does the answer name this requirement, in whatever words? The filename with or without its
+    ending, or the kind of document when only one requirement is about that kind."""
+    from finai.ai.wording import label
+
+    def norm(s: str) -> str:
+        return re.sub(r"[\W_]+", " ", s.lower()).strip()
+
+    text = f" {norm(answer)} "
+    if need["file"]:
+        stem = norm(need["file"].rsplit(".", 1)[0])
+        if f" {norm(need['file'])} " in text or (len(stem) > 5 and f" {stem} " in text):
+            return True
+    if need["kind"] != "unknown" and sum(n["kind"] == need["kind"] for n in needs) == 1:
+        return f" {norm(label(need['kind']))} " in text
+    return norm(need["text"]) in text
+
+
 def _j(v) -> str | None:
     return None if v is None else json.dumps(v)
 
@@ -570,6 +597,9 @@ class ApplicationService:
 
         facts = case_facts.load(self, self.ai_queue, app_id)
         names = {e["doc"]["id"]: e["doc"]["original_filename"] for e in facts["entries"]}
+        kinds = {
+            e["doc"]["id"]: e["extraction"]["doc_type"] for e in facts["entries"] if e["extraction"]
+        }
         out = []
         for r in report.requirements(facts):
             name = names.get(r["document_id"])
@@ -577,6 +607,7 @@ class ApplicationService:
                 {
                     "ref": r["document_id"] or r.get("document_type") or r["kind"],
                     "file": name,
+                    "kind": r.get("document_type") or kinds.get(r["document_id"], "unknown"),
                     "text": f"{name}: {r['message']}" if name else r["message"],
                 }
             )
@@ -1119,11 +1150,15 @@ class ApplicationService:
             full["status_text"] = facts["stage"].message
             full["case_partner"] = {"owner_checklist": [r["text"] for r in reqs]}
         out = reply(audience, text, full, self.decider)
-        missing = [r for r in reqs if (r["file"] or r["text"]) not in out["text"]]
+        missing = [r for r in reqs if not mentions(out["text"], r, reqs)]
         if missing:  # never let an answer leave out, or deny, something the owner must do
             needed = "Still needed from you: " + " ".join(r["text"] for r in reqs)
             if out["decider"].startswith("unavailable"):
                 out["text"] = f"{out['text']} From your file: {needed}"
+            elif not DENIES_NEED.search(out["text"]):  # right as far as it goes: add the rest
+                rest = " ".join(r["text"] for r in missing)
+                out["text"] = f"{out['text']} Still needed from you: {rest}"
+                out["decider"] += " (a reminder was added by rules)"
             else:
                 out["text"] = f"{full['status_text']} {needed}"
                 out["decider"] = "rules only, not AI-written (the model omitted a requirement)"

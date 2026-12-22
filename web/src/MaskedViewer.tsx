@@ -7,7 +7,7 @@ type Loaded = { kind: "pdf" | "image"; url: string; withheld: number[] } | { kin
 
 /** Shows the server-generated redacted derivative only. Sensitive areas are painted into the pixels (or the
  *  text is masked) on the server; nothing here hides anything with CSS, and no original file is ever requested. */
-export default function MaskedViewer({ s, appId, doc, page, line, onClose }: { s: Session; appId: string; doc: CaseDoc; page: number | null; line: number | null; onClose: () => void }) {
+export default function MaskedViewer({ s, appId, doc, page, line, onClose }: { s: Session; appId: string; doc: Pick<CaseDoc, "document_id" | "filename" | "version">; page: number | null; line: number | null; onClose: () => void }) {
   const [view, setView] = useState<Loaded | null>(null);
   const [busy, setBusy] = useState(true);
   const [err, setErr] = useState("");

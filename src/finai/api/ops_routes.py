@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from finai.ai import PIPELINE_VERSION, roles
 from finai.ai.assignment import AssignmentService
-from finai.ai.replacement import replace_document, versions
+from finai.ai.replacement import versions
 from finai.ai.supervisor import Supervisor
 from finai.gates import GateError, business_pans_of, output_gate
 
@@ -244,14 +244,18 @@ def exception_metrics(svc, sup: Supervisor) -> list[dict]:
     db, now = svc.db, _now()
     out: list[dict] = []
     for r in db.run(
-        "SELECT id,application_id,stage,status,attempts,failure_code,updated_at FROM processing_jobs "
-        "WHERE status IN ('needs_human','failed') ORDER BY updated_at DESC LIMIT 50"
+        # only the current files of open cases: a replaced file or a closed case is history
+        "SELECT j.application_id,j.stage,j.status,j.attempts,j.failure_code,j.updated_at "
+        "FROM processing_jobs j JOIN documents d ON d.id=j.document_id "
+        "JOIN applications a ON a.id=j.application_id WHERE j.status IN ('needs_human','failed') "
+        "AND d.superseded_at IS NULL AND a.status<>'decided' ORDER BY j.updated_at DESC LIMIT 500"
     ):
         out.append({"type": "job_" + r["status"], "application_id": r["application_id"], "stage": r["stage"],
                     "code": r["failure_code"], "attempts": r["attempts"], "at": r["updated_at"]})  # fmt: skip
     for r in db.run(
-        "SELECT application_id,status,stop_reason,updated_at FROM supervisor_runs "
-        "WHERE status IN ('escalated','failed') ORDER BY updated_at DESC LIMIT 50"
+        "SELECT r.application_id,r.status,r.stop_reason,r.updated_at FROM supervisor_runs r "
+        "JOIN applications a ON a.id=r.application_id WHERE r.status IN ('escalated','failed') "
+        "AND a.status<>'decided' ORDER BY r.updated_at DESC LIMIT 500"
     ):
         out.append({"type": "supervisor_" + r["status"], "application_id": r["application_id"],
                     "code": r["stop_reason"], "at": r["updated_at"]})  # fmt: skip
@@ -521,10 +525,11 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
 
     @app.post("/api/applications/{app_id}/documents/{doc_id}/replace")
     def replace(app_id: str, doc_id: str, file: Annotated[UploadFile, File()], u=owner):
+        from finai.api.case_routes import replace_document  # the one flow that also keeps history
+
         data = file.file.read(svc.cfg.direct_upload_max + 1)
-        return safe(
-            replace_document(svc, u, app_id, doc_id, file.filename or "", file.content_type, data)
-        )
+        r = replace_document(svc, u, app_id, doc_id, file.filename or "", file.content_type, data)
+        return safe({k: r[k] for k in ("id", "replaces", "version", "original_filename", "stage")})
 
     @app.post("/api/applications/{app_id}/supervisor/run")
     def run_supervisor(app_id: str, u=Depends(who)):

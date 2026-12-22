@@ -9,6 +9,7 @@ from __future__ import annotations
 from finai.ai import PIPELINE_VERSION
 from finai.ai.checks import REQUIRED_DOCS, CheckResult
 from finai.ai.investigator import Outcome
+from finai.ai.wording import label
 
 DECISION_WORDS = ("approve", "reject", "decline")
 
@@ -39,15 +40,15 @@ def build_briefing(
     rep = outcome.report if outcome else None
     questions = []
     for c in checks:
+        if c.kind == "document_completeness":
+            continue  # asked below, one question per missing paper
         if c.status.value == "discrepancy_found":
             questions.append(f"Please explain: {c.detail}")
         elif c.status.value == "unable_to_read":
             questions.append(
                 "Can you provide a clearer copy of the document that was hard to read?"
             )
-    questions += [
-        f"Can you provide your {t.replace('_', ' ')}?" for t in required if t not in types
-    ]
+    questions += [f"Can you provide your {label(t)}?" for t in required if t not in types]
     return {
         "business": {
             "name": application["business_name"],
@@ -66,7 +67,7 @@ def build_briefing(
         "investigator": None if rep is None else rep.model_dump(),
         "investigator_status": None if outcome is None else outcome.status,
         "discrepancies": [c.detail for c in checks if c.status.value == "discrepancy_found"],
-        "missing_evidence": [t for t in required if t not in types],
+        "missing_evidence": [label(t) for t in required if t not in types],
         "follow_up_questions": list(dict.fromkeys(questions))[:8],
         "officer_corrections": [
             {

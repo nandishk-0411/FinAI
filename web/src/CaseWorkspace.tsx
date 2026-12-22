@@ -12,7 +12,8 @@ const checkStatus: Record<string, { label: string; tone: Tone }> = {
   not_verified: { label: "Not verified", tone: "neutral" }, format_checked: { label: "Format checked", tone: "info" },
   discrepancy_found: { label: "Discrepancy found", tone: "warn" }, information_matched: { label: "Information matched", tone: "ok" },
 };
-type Open = { doc: CaseDoc; page: number | null; line: number | null };
+const docType = (t: string | null) => (t && t !== "unknown" ? titleCase(t) : "Type not recognised");
+type Open = { doc: Pick<CaseDoc, "document_id" | "filename" | "version">; page: number | null; line: number | null };
 
 export default function CaseWorkspace({ s, id, offline, onBack }: { s: Session; id: string; offline: boolean; onBack: () => void }) {
   const ws = useLoad((signal) => api.workspace(s, id, signal), [s, id], (d) => (d && d.stage.slug === "completed" ? 30000 : 8000));
@@ -144,7 +145,7 @@ function RequestCopy({ s, appId, doc, reload }: { s: Session; appId: string; doc
   );
 }
 
-function Documents({ d, s, view, onView, onClose, onEvidence, reload }: { d: Workspace; s: Session; view: Open | null; onView: (doc: CaseDoc) => void; onClose: () => void; onEvidence: (id: string) => void; reload: () => void }) {
+function Documents({ d, s, view, onView, onClose, onEvidence, reload }: { d: Workspace; s: Session; view: Open | null; onView: (doc: Open["doc"]) => void; onClose: () => void; onEvidence: (id: string) => void; reload: () => void }) {
   return (
     <div className="k-stack">
       <div id="viewer-anchor" />
@@ -155,7 +156,7 @@ function Documents({ d, s, view, onView, onClose, onEvidence, reload }: { d: Wor
             <li key={x.document_id} className="doc-row">
               <div className="doc-top">
                 <span className="doc-ico" aria-hidden="true"><FileText size={18} /></span>
-                <div className="doc-name"><b>{x.filename}</b><span className="muted">{x.type ? titleCase(x.type) : "Type not identified"} · version {x.version} · {x.mime_type} · added {fmtDate(x.uploaded_at)}</span></div>
+                <div className="doc-name"><b>{x.filename}</b><span className="muted">{docType(x.type)} · version {x.version} · {x.mime_type} · added {fmtDate(x.uploaded_at)}</span></div>
                 <div className="doc-status"><Chip tone={checkTone(x.check_outcome.code)}>{x.check_outcome.label}</Chip></div>
               </div>
               <p className="muted">{x.check_outcome.detail}</p>
@@ -169,7 +170,7 @@ function Documents({ d, s, view, onView, onClose, onEvidence, reload }: { d: Wor
                 {d.stage.slug !== "completed" && <RequestCopy s={s} appId={d.application.id} doc={x} reload={reload} />}
                 {x.previous_versions.length > 0 && (
                   <details className="versions"><summary>Previous versions ({x.previous_versions.length})</summary>
-                    <ol>{x.previous_versions.map((p) => <li key={p.document_id}><b>Version {p.version}</b> {p.filename} · added {fmtDate(p.uploaded_at)}{p.replaced_at ? ` · replaced ${fmtDate(p.replaced_at)}` : ""}</li>)}</ol>
+                    <ol>{x.previous_versions.map((p) => <li key={p.document_id}><b>Version {p.version}</b> {p.filename} · added {fmtDate(p.uploaded_at)}{p.replaced_at ? ` · replaced ${fmtDate(p.replaced_at)}` : ""} <button className="btn sm" onClick={() => onView(p)} aria-label={`View masked copy of ${p.filename}, version ${p.version}`}><Eye size={14} aria-hidden="true" />View masked copy</button></li>)}</ol>
                   </details>)}
               </div>
             </li>))}</ul>
@@ -190,10 +191,10 @@ function Evidence({ d, onOpen }: { d: Workspace; onOpen: (e: EvidenceRef) => voi
             const doc = d.documents.find((x) => x.document_id === e.document_id);
             return (
               <tr key={e.evidence_id}>
-                <td>{doc?.filename ?? e.doc_type}<br /><small className="muted">v{e.version}</small></td><td>{titleCase(e.field)}</td>
+                <td>{doc?.filename ?? docType(e.doc_type)}<br /><small className="muted">v{e.version}</small></td><td>{titleCase(e.field)}</td>
                 <td className="mono">{e.value}{e.suspected_injection && <> <Chip tone="warn">Instruction-like text ignored</Chip></>}</td>
                 <td>{e.page}{e.line ? ` · line ${e.line}` : ""}</td><td>{titleCase(e.method)}</td><td>{Math.round(e.reading_uncertainty * 100)}%</td>
-                <td><button className="btn sm" onClick={() => onOpen(e)} aria-label={`Open ${e.field} in ${doc?.filename ?? "document"}, page ${e.page}`}>Open</button></td>
+                <td><button className="btn sm" onClick={() => onOpen(e)} aria-label={`Open ${titleCase(e.field)} in ${doc?.filename ?? "document"}, page ${e.page}`}>Open</button></td>
               </tr>);
           })}</tbody></table></div>
       )}

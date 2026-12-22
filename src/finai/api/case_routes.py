@@ -253,6 +253,13 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
             raise HTTPException(404, "Unknown document.")
         d = dict(rows[0])
         facts_ext = cf.load(svc, queue, app_id)["exts"].get(doc_id)
+        if facts_ext is None:  # an earlier version: its own reading still says what to hide
+            old = svc.db.run(
+                "SELECT result_json FROM document_extractions WHERE document_id=? "
+                "AND application_id=? ORDER BY created_at DESC LIMIT 1",
+                (doc_id, app_id),
+            )
+            facts_ext = json.loads(old[0]["result_json"]) if old else None
         try:
             data, media, rep = masked_view.cached_derivative(svc, app_id, d, facts_ext)
         except Exception:  # noqa: BLE001 - storage error, checksum mismatch, unreadable file

@@ -115,6 +115,9 @@ class CommunicationAgent:
     # ---- public entry points ---------------------------------------------------------------
     def status_update(self, app_id: str, event: str, *, doc_id: str | None = None) -> dict:
         label = self._label(app_id, doc_id) if doc_id else ""
+        if event == "replacement_received":  # not read yet: name the file it takes the place of
+            old = self.svc.doc_row(doc_id).get("replaces_document_id")
+            label = self._label(app_id, old) if self._type(old) in DOC_LABELS else label
         text = STATUS_TEXT[event].format(label=label)
         return self._deliver(app_id, "status_update", text, f"status:{event}:{doc_id or ''}", event)
 
@@ -171,13 +174,17 @@ class CommunicationAgent:
         return self._deliver(app_id, kind, text, f"{kind}:{subject}", kind, force_draft=True)
 
     # ---- internals ---------------------------------------------------------------------------
-    def _label(self, app_id: str, doc_id: str | None) -> str:
+    def _type(self, doc_id: str | None) -> str:
+        """The type its latest reading found; a superseded file keeps the type it had."""
         rows = self.svc.db.run(
-            "SELECT doc_type FROM document_extractions WHERE document_id=? AND superseded_at IS NULL "
+            "SELECT doc_type FROM document_extractions WHERE document_id=? "
             "ORDER BY created_at DESC LIMIT 1",
             (doc_id,),
         )
-        t = rows[0]["doc_type"] if rows else "unknown"
+        return rows[0]["doc_type"] if rows else "unknown"
+
+    def _label(self, app_id: str, doc_id: str | None) -> str:
+        t = self._type(doc_id)
         if t in DOC_LABELS:
             return DOC_LABELS[t]
         order = [d["id"] for d in self.svc.documents(app_id)]

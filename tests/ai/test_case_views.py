@@ -46,7 +46,7 @@ def test_overview_stage_comes_from_real_records(world):
 def test_owner_sees_officer_display_name_only(world):
     aid, *_ = ready_case(world)
     o = world.get(f"/api/owner/applications/{aid}/overview", headers=world.owner).json()
-    assert o["assigned_officer"] == "Officer M. Officer"
+    assert o["assigned_officer"] == "Officer Meera"
     blob = json.dumps(o)
     assert "off@example.com" not in blob and uid(world, world.officer) not in blob
 

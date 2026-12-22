@@ -12,6 +12,7 @@ A failed model never produces a made-up report: the outcome says what happened.
 from __future__ import annotations
 
 import json
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -21,6 +22,7 @@ from finai.ai import PIPELINE_VERSION
 from finai.ai.checks import CheckResult
 from finai.ai.llm import LlmError, Transport, structured_call
 from finai.ai.privacy import ModelEvidence, PrivacyBlocked, PrivacyGate
+from finai.ai.wording import label, plain
 
 NextAction = Literal["request_documents", "request_clearer_copy", "officer_review", "escalate"]
 VERIF = Literal[
@@ -39,6 +41,8 @@ SYSTEM = (
     "report them as missing, placeholders, unreadable or invalid. A field is unreadable only when "
     "a check says so. [HIDDEN] and '[x masked]' values cannot be compared: never call them "
     "duplicated, equal or missing. A check with status not_verified has not passed. "
+    "Write short, complete sentences in plain English for a bank officer. Say 'this case', name "
+    "documents in ordinary words, and never write refs, ids or codes with underscores in the prose. "
     "Reply with one JSON object: "
     '{"summary": str, "findings": [{"statement": str, "evidence": [str], "verification": str, '
     '"severity": "low|medium|high"}], "discrepancies": [{"description": str, "evidence": [str]}], '
@@ -121,6 +125,33 @@ def validate_report(
     return rep
 
 
+_SAME_PERSON = re.compile(
+    r"\b(?:same|identical|duplicat\w*|repeated)\b.*\b(?:name|partner|person|signator|director)"
+    r"|\b(?:name|partner|person|signator|director)\w*\b.*\b(?:same|identical|duplicat\w*|repeated)\b",
+    re.I | re.S,
+)
+
+
+def drop_masked_comparisons(
+    rep: InvestigationReport, evidence: ModelEvidence
+) -> InvestigationReport:
+    """Two hidden names look alike to a model. "They are the same person" is then a claim about the
+    mask, not about the document, so that finding is removed."""
+    hidden = {i.ref for i in evidence.items if "masked]" in i.text or "[HIDDEN]" in i.text}
+
+    def about_mask(text: str, refs: list[str]) -> bool:
+        return bool(_SAME_PERSON.search(text)) and bool(hidden & set(refs))
+
+    return rep.model_copy(
+        update={
+            "findings": [f for f in rep.findings if not about_mask(f.statement, f.evidence)],
+            "discrepancies": [
+                d for d in rep.discrepancies if not about_mask(d.description, d.evidence)
+            ],
+        }
+    )
+
+
 def build_payload(
     evidence: ModelEvidence,
     checks: list[CheckResult],
@@ -128,7 +159,6 @@ def build_payload(
     missing: list[str],
 ) -> dict:
     return {
-        "case": evidence.case_alias,
         "evidence": [i.model_dump() for i in evidence.items],
         "checks": [
             {
@@ -141,7 +171,7 @@ def build_payload(
             }
             for c in checks
         ],
-        "missing_documents": missing,
+        "missing_documents": [label(t) for t in missing],
     }
 
 
@@ -255,7 +285,7 @@ def investigate(
         )
     try:
         rep = structured_call(transport, SYSTEM, payload, InvestigationReport)
-        validate_report(rep, refs, cids)
+        rep = drop_masked_comparisons(validate_report(rep, refs, cids), evidence)
     except LlmError as e:
         return Outcome(
             status="model_unavailable" if e.code != "invalid_output" else "invalid_output",
@@ -285,8 +315,16 @@ def investigate(
 
 
 def resolve_aliases(rep: InvestigationReport, aliases: dict[str, str]) -> dict:
-    """Stored form: aliases replaced by the real evidence ids so officers can open the source."""
+    """Stored form: aliases replaced by the real evidence ids so officers can open the source, and
+    the model's prose in plain words."""
     d = json.loads(rep.model_dump_json())
+    for k in ("summary", "uncertainty_notes"):
+        d[k] = plain(d[k])
+    d["missing_information"] = [plain(t) for t in d["missing_information"]]
+    for f in d["findings"]:
+        f["statement"] = plain(f["statement"])
+    for x in d["discrepancies"]:
+        x["description"] = plain(x["description"])
     for f in d["findings"]:
         f["evidence"] = [aliases.get(e, e) for e in f["evidence"]]
     for x in d["discrepancies"]:

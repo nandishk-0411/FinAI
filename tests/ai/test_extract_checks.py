@@ -69,7 +69,7 @@ def test_completeness_by_entity_type():
     gst = mk("d1", synth.GST_LINES)
     r = run_checks([gst], entity_type="proprietorship", today=date(2026, 12, 21))
     c = by_kind(r, "document_completeness")[0]
-    assert c.status == Verification.DISCREPANCY and "pan_card" in c.detail
+    assert c.status == Verification.DISCREPANCY and "PAN card" in c.detail
     assert (
         by_kind(run_checks([gst], today=date(2026, 12, 21)), "document_completeness")[0].status
         == Verification.NOT_VERIFIED

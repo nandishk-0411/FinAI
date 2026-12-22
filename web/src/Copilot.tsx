@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, Send } from "lucide-react";
 import { api, errText, type CaseDoc, type Citation, type CopilotMsg, type CopilotReply, type Session } from "./api";
-import { FLAG_NOTE, fmtTime } from "./plain";
+import { FLAG_NOTE, fmtTime, titleCase } from "./plain";
 import { Callout, Chip, EmptyState, ErrorState, ModeBadge, Skeleton, useLoad } from "./ds";
 
 const QUICK = ["Which documents disagree with each other?", "Summarise the open issues in this case", "What should the owner be asked to send?"];
 
 export function EvidenceChip({ c, docs, onOpen }: { c: Citation; docs: CaseDoc[]; onOpen: (c: Citation) => void }) {
-  const name = docs.find((d) => d.document_id === c.document_id)?.filename ?? c.type ?? "document";
+  const name = docs.find((d) => d.document_id === c.document_id)?.filename ?? (c.type ? titleCase(c.type) : "document");
   return (
-    <button type="button" className="ev-chip" onClick={() => onOpen(c)} title={c.text} aria-label={`Open evidence: ${name}, page ${c.page}${c.field ? `, ${c.field}` : ""}`}>
-      <span>{name}</span><b>p.{c.page}</b>{c.field && <i>{c.field}</i>}
+    <button type="button" className="ev-chip" onClick={() => onOpen(c)} title={c.text} aria-label={`Open evidence: ${name}, page ${c.page}${c.field ? `, ${titleCase(c.field)}` : ""}`}>
+      <span>{name}</span><b>p.{c.page}</b>{c.field && <i>{titleCase(c.field)}</i>}
     </button>
   );
 }

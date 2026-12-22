@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from tests.agentic.conftest import make_worker, uid, uploaded_case
-from tests.ai.conftest import new_case
+from tests.ai.conftest import new_case, upload
 
 
 def seed_jobs(world, durations):
@@ -102,11 +102,8 @@ def test_exceptions_pending_assignment_failed_jobs_and_escalations(world):
         world.asg.upsert_profile(uid(world, e), "away")
     aid = new_case(world)
     world.asg.assign(aid)
-    world.svc.db.run(
-        "INSERT INTO processing_jobs(id,application_id,document_id,document_version,document_sha256,pipeline_version,"
-        "stage,status,attempts,max_attempts,failure_code,next_attempt_at,created_at,updated_at) "
-        "VALUES('job-f','APP-Y','d',1,'0','v','reading','needs_human',3,3,'corrupt','2026-01-01','2026-01-01','2026-01-01')"
-    )
+    upload(world, aid, "bad.pdf", b"%PDF-1.4\n not really a pdf")
+    assert make_worker(world).drain() == ["needs_human"]
     ex = world.get("/api/manager/ops/exceptions", headers=world.manager).json()["exceptions"]
     types = {e["type"] for e in ex}
     assert {"pending_assignment", "job_needs_human"} <= types

@@ -630,7 +630,8 @@ class SampleDecisionClient:
                 text = "Nothing further is needed from you right now. The branch team is reviewing."
             return {"text": text, "citations": facts["refs"][:3]}
         if re.search(r"status|where|progress|stage|how long", q):
-            return {"text": f"Your file is {facts['status_text']}.", "citations": []}
+            s = facts["status_text"]  # the pipeline gives a whole sentence, the older flow a phrase
+            return {"text": s if s[:1].isupper() else f"Your file is {s}.", "citations": []}
         if not owner and re.search(
             r"why|flag|issue|concern|invoice|gst|clause|summary|memory|visit", q
         ):

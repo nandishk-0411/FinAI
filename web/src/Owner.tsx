@@ -70,7 +70,7 @@ function AppRow({ a, onOpen }: { a: OwnerListItem; onOpen: () => void }) {
       <div className="app-meta">
         <Chip tone={stageTone(a.stage_slug)}>{a.stage}</Chip>
         <span className="muted">{a.documents} document{a.documents === 1 ? "" : "s"}{a.outstanding_requirements ? ` · ${a.outstanding_requirements} need${a.outstanding_requirements === 1 ? "s" : ""} you` : ""}</span>
-        <span className="muted">Officer: {a.assigned_officer ?? "Being assigned"}</span>
+        <span className="muted">{a.assigned_officer ?? "Officer being assigned"}</span>
         <span className="muted">Updated {fmtDate(a.updated_at)}</span>
       </div>
       <button className="btn primary sm" onClick={onOpen} aria-label={`Open application ${a.application_id}`}>Open <ArrowRight size={14} aria-hidden="true" /></button>

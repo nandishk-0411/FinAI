@@ -71,7 +71,7 @@ def test_officer_report_is_full_and_evidence_linked(world):
     assert o["narrative"]["mode"] in ("deterministic", "unavailable")
     assert (
         o["provenance"]["pipeline_version"]
-        and o["assigned_officer"]["display_name"] == "Officer M. Officer"
+        and o["assigned_officer"]["display_name"] == "Officer Meera"
     )
     assert o["agent_recommendations"]["human_review_required"] is True
 
@@ -118,9 +118,7 @@ def test_report_persisted_at_decision_and_customer_gets_final_summary(world):
     assert o["decision"]["outcome"] == "APPROVE" and o["status"] == "final"
     c = world.get(f"/api/owner/applications/{aid}/report", headers=world.owner).json()
     fs = c["final_summary"]
-    assert (
-        fs["available"] and fs["outcome"] == "APPROVE" and fs["reviewed_by"] == "Officer M. Officer"
-    )
+    assert fs["available"] and fs["outcome"] == "APPROVE" and fs["reviewed_by"] == "Officer Meera"
     assert "Reviewed the documents carefully" not in json.dumps(
         c
     )  # the officer's reason stays internal

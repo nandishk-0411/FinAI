@@ -136,7 +136,7 @@ export type OwnerListItem = { application_id: string; business_name: string; sta
 export type CheckStatus = { code: "waiting" | "reading" | "readable_consistent" | "team_review" | "clearer_copy" | "replace_required" | string; label: string; detail: string };
 export type DocHistory = { version: number; filename: string; uploaded_at: string; replaced_at: string | null; current?: boolean };
 export type OwnerDoc = {
-  document_id: string; filename: string; document_type: string | null; version: number; uploaded_at: string; size_bytes: number;
+  document_id: string; filename: string; document_type: string | null; type_label: string; version: number; uploaded_at: string; size_bytes: number;
   status: CheckStatus; verification: string; final_decision: string; needs_replacement: boolean; can_replace: boolean; failure_reason: string | null; history: DocHistory[];
 };
 export type Outstanding = { kind: "replace_document" | "provide_document" | "rescan_requested" | string; document_id: string | null; message: string; blocking: boolean };

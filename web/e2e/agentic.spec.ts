@@ -93,7 +93,7 @@ test.describe.serial("agentic KYC scenario", () => {
     await expect(page).toHaveURL(/#\/files\/APP-/);
     state.appId = page.url().split("/").pop()!;
     await expect(page.getByText("No documents yet")).toBeVisible();
-    await expect(page.getByText("Being assigned")).toBeVisible();
+    await expect(page.getByText("Officer being assigned")).toBeVisible();
     const timings: number[] = [];
     page.on("requestfinished", (r) => {
       if (r.method() === "POST" && /\/documents$/.test(new URL(r.url()).pathname)) timings.push(r.timing().responseEnd);
@@ -110,7 +110,7 @@ test.describe.serial("agentic KYC scenario", () => {
     await expect(docs.getByText(/hard to read/i)).toBeVisible();
     await expect(page.getByText("Not yet verified against an official source.").first()).toBeVisible();
     await expect(page.getByRole("list", { name: "Processing stages" }).getByRole("listitem")).toHaveCount(8);
-    await expect(page.getByText(/Officer: Officer .*/)).toBeVisible({ timeout: READ });
+    await expect(page.getByText(/^Officer (R\. Nair|Demo)$/)).toBeVisible({ timeout: READ });
     await expect(page.getByRole("heading", { name: "Decision" })).toBeVisible();
     await expect(page.getByText("Not decided yet")).toBeVisible();
     await expect(page.getByText(/not a KYC decision/i).first()).toBeVisible();

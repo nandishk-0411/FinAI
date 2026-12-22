@@ -80,3 +80,20 @@ This documentation branch is separate from active functional and UI branches. In
 - Next: portal fixes, live Case Partner and RAG tests, evaluation, integration of PR 70, full run,
   worker host comparison.
 
+### 22 December 2026: portal fixes
+- Branch / owner: `fix/privacy-release`, functional session.
+- Fixed, each with a regression test (`tests/agentic/test_reported_issues.py`, `tests/test_clean_preview.py`):
+  plain wording instead of `CASE_1`, `pan_card` and "shape format check"; officer shown as "Officer Demo"
+  instead of "Officer D. Officer"; a replacement file says what it replaces while it is read; required
+  papers are labelled "Required" and nothing is asked for on a completed case; the owner chatbot keeps a
+  correct AI answer and only adds what it left out; no duplicate-partner finding from two masked names;
+  manager exceptions no longer count replaced files or decided cases; the API and worker no longer crash
+  each other when both create the demo accounts at the same moment.
+- Checked and sound: the owner's final report holds no internal detail; manager figures match the stored
+  records (now a test). Officers can open masked copies of replaced versions.
+- Tests: Python without the OCR-marked tests 813 passed, 2 skipped (need Ollama), 1 xfailed (Gujarati); the
+  seeding fix and its test came after that run and were run on their own. Playwright 21 of 21. Ruff and the
+  production build pass.
+- Limits kept on purpose: an officer's field correction does not unlock approval, the owner must replace the
+  file; `ai/doctools.py` is tested but nothing calls it.
+

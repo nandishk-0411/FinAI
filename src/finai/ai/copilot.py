@@ -28,7 +28,8 @@ from finai.ai import case_facts as cf
 from finai.ai.fields import ExtractedField
 from finai.ai.llm import LlmError, Transport, extract_json
 from finai.ai.privacy import PrivacyBlocked, PrivacyGate
-from finai.ai.report import TYPE_LABEL, requirements
+from finai.ai.report import requirements
+from finai.ai.wording import label, plain, sentence
 from finai.ids import opaque_id
 from finai.mcp_client import McpBlocked
 from finai.mcp_server import COPILOT_SESSION
@@ -419,7 +420,7 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
         cites += _cites(r)
     if re.search(r"missing|requir|outstanding|need|ask", q):
         r = tools.run("explain_missing_requirements", {})
-        miss = [TYPE_LABEL.get(t, t) for t in r["missing_document_types"]]
+        miss = [label(t) for t in r["missing_document_types"]]
         parts.append(
             (
                 "Missing document types: " + ", ".join(miss) + ". "
@@ -472,7 +473,10 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
         if r["matches"]:
             parts.append(
                 "Closest matches in this case's documents:\n"
-                + "\n".join(f"- ({m['type']}, page {m['page']}) {m['text']}" for m in r["matches"])
+                + "\n".join(
+                    f"- ({sentence(label(m['type']))}, page {m['page']}) {m['text']}"
+                    for m in r["matches"]
+                )
             )
             cites += _cites(r)
     return "\n".join(parts), cites
@@ -488,7 +492,7 @@ def _finish(
     valid = [c for c in dict.fromkeys(cites) if c in tools.index]
     if len(valid) != len(set(cites)):
         tools.flags.add("fabricated_citation_dropped")
-    answer = (answer or "").strip()
+    answer = plain(tools.name_documents((answer or "").strip()))
     if APPROVAL.search(answer) or OUTCOME_LANGUAGE.search(answer):
         tools.flags.add("decision_language_removed")
         answer, valid, insufficient = "I can't give a decision. A bank officer decides.", [], False
@@ -629,7 +633,7 @@ def ask(
     if transport is not None:
         try:
             answer, cites, insufficient = _model_loop(transport, message, past, tools)
-            answer, cites = tools.name_documents(answer), tools.resolve(cites)
+            cites = tools.resolve(cites)
             if any(c not in tools.index for c in cites):
                 # one invented citation makes the whole answer untrustworthy, not just that line
                 tools.flags.add("fabricated_citation_dropped")

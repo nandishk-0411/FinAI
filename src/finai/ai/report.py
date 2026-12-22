@@ -23,6 +23,7 @@ from finai.ai import case_facts as cf
 from finai.ai.case_status import VERIFICATION_NOTE
 from finai.ai.llm import LlmError, Transport, structured_call
 from finai.ai.privacy import PrivacyBlocked, PrivacyGate
+from finai.ai.wording import label
 from finai.ids import opaque_id
 
 DECISION_WORDS = {
@@ -33,21 +34,6 @@ DECISION_WORDS = {
 NEXT_STEPS = {
     "APPROVE": "The bank will contact you about the next steps.",
     "ESCALATE_HARD_FAIL": "The bank will contact you if anything more is needed.",
-}
-TYPE_LABEL = {
-    "pan_card": "PAN card",
-    "gst_certificate": "GST certificate",
-    "bank_statement": "bank statement",
-    "partnership_deed": "partnership deed",
-    "tax_invoice": "tax invoice",
-    "shop_act_licence": "Shop Act licence",
-    "balance_sheet": "balance sheet",
-    "profit_and_loss": "profit and loss statement",
-    "itr": "income tax return",
-    "aadhaar": "Aadhaar",
-    "udyam_registration": "Udyam registration",
-    "incorporation_certificate": "certificate of incorporation",
-    "unknown": "document",
 }
 _FALSE_VERIFIED = re.compile(r"\b(?:officially|externally|independently)\s+verified\b", re.I)
 
@@ -112,7 +98,9 @@ _cache: dict[str, tuple[str, dict]] = {}
 
 def requirements(facts: dict) -> list[dict]:
     """What the owner still has to do, in owner-safe words, from stored facts."""
-    out = []
+    out: list[dict] = []
+    if facts["stage"].stage == "Completed":
+        return out  # files are locked once a decision is recorded
     for e in facts["entries"]:
         if e["outcome"]["needs_replacement"]:
             out.append(
@@ -148,8 +136,8 @@ def requirements(facts: dict) -> list[dict]:
                     "kind": "provide_document",
                     "document_id": None,
                     "document_type": t,
-                    "message": f"Please provide your {TYPE_LABEL.get(t, t.replace('_', ' '))}.",
-                    "blocking": False,
+                    "message": f"Please provide your {label(t)}.",
+                    "blocking": True,
                 }
             )
     return out
@@ -173,7 +161,8 @@ def owner_progress_summary(
         )
     if reqs:
         parts.append(f"{len(reqs)} item(s) need your attention.")
-    parts.append("A bank officer makes the final decision.")
+    if stage.stage != "Completed":
+        parts.append("A bank officer makes the final decision.")
     template = " ".join(parts)
     payload = {
         "stage": stage.stage,
@@ -316,7 +305,12 @@ def _issues(facts: dict) -> tuple[list[dict], list[dict]]:
         if c["status"] in ("discrepancy_found", "unable_to_read")
     ]
     unresolved += [
-        {"kind": "missing_document", "status": "missing", "detail": f"Missing: {t}", "evidence": []}
+        {
+            "kind": "missing_document",
+            "status": "missing",
+            "detail": f"Missing: {label(t)}",
+            "evidence": [],
+        }
         for t in facts["missing_types"]
     ]
     resolved = [
@@ -329,7 +323,7 @@ def _issues(facts: dict) -> tuple[list[dict], list[dict]]:
     ] + [
         {
             "kind": "officer_correction",
-            "detail": f"Reading of '{c['field_name']}' corrected by an officer: {c['reason']}",
+            "detail": f"Reading of '{label(c['field_name'])}' corrected by an officer: {c['reason']}",
             "at": c["created_at"],
         }
         for c in facts["corrections"]
@@ -498,7 +492,7 @@ def build_report(
                 "uploaded_at": e["doc"]["created_at"],
                 "check_outcome": {k: e["outcome"][k] for k in ("code", "label", "detail")},
                 "verification": VERIFICATION_NOTE,
-                "needs_replacement": e["outcome"]["needs_replacement"],
+                "needs_replacement": e["outcome"]["needs_replacement"] and not final,
             }
             for e in facts["entries"]
         ],

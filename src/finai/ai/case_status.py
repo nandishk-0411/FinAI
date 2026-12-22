@@ -262,6 +262,8 @@ def progress(stage: str) -> int:
 def officer_display_name(full_name: str | None) -> str:
     """Professional name for customers: initial and surname only, no email or id."""
     parts = [p for p in re.split(r"\s+", re.sub(r"[^A-Za-z .'-]", " ", full_name or "")) if p]
+    # "Demo Officer" is a name plus the role: the role is said once, in front
+    parts = [p for p in parts if p.lower() not in ("officer", "kyc", "credit")]
     if not parts:
         return "Your bank officer"
     if len(parts) == 1:

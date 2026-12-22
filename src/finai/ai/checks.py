@@ -20,6 +20,7 @@ from finai.agent2.identifiers import PAN_RX, gstin_check_char, gstin_checksum_ok
 from finai.agent2.registry import RegistryDataSource
 from finai.ai.docread import ReadDocument
 from finai.ai.fields import ExtractedField, Verification
+from finai.ai.wording import label, sentence
 from finai.smart_checker import _date, _num
 
 V = Verification
@@ -104,7 +105,7 @@ def run_checks(
         add(
             "document_completeness",
             V.DISCREPANCY if missing else V.MATCHED,
-            ("Missing: " + ", ".join(missing))
+            ("Missing: " + ", ".join(label(t) for t in missing))
             if missing
             else "All required document types are present.",
         )
@@ -116,10 +117,11 @@ def run_checks(
         )
 
     for d, fs in docs:
+        what = sentence(label(d.doc_type))
         if d.status.value in ("unreadable", "needs_review") or any(
             p.quality != "ok" for p in d.pages
         ):
-            add("readability", V.UNREADABLE, f"{d.doc_type}: one or more pages are hard to read.")
+            add("readability", V.UNREADABLE, f"{what}: one or more pages are hard to read.")
         # 8. required fields and signature
         for spec in REQUIRED_FIELDS.get(d.doc_type, ()):
             if not _vals(fs, spec):
@@ -127,7 +129,7 @@ def run_checks(
                 add(
                     "required_field",
                     V.UNREADABLE if unread else V.NOT_VERIFIED,
-                    f"{d.doc_type}: '{spec.split('|')[0]}' "
+                    f"{what}: '{label(spec.split('|')[0])}' "
                     + ("is unreadable." if unread else "was not found."),
                     [f.evidence.evidence_id for f in unread],
                 )
@@ -137,7 +139,7 @@ def run_checks(
             add(
                 "signature",
                 V.NOT_VERIFIED,
-                f"{d.doc_type}: no signature block found. A signature mark cannot be confirmed from text.",
+                f"{what}: no signature block found. A signature mark cannot be confirmed from text.",
             )
 
     # 2/3. PAN and GSTIN
@@ -147,7 +149,9 @@ def run_checks(
         add(
             "pan_format",
             V.FORMAT_CHECKED if ok else V.NOT_VERIFIED,
-            "PAN has a valid shape." if ok else "PAN does not have a valid shape as read.",
+            "The PAN is in the correct format. This is not a registry check."
+            if ok
+            else "The PAN is not in the correct format as read.",
             [f.evidence.evidence_id],
         )
     if len({(f.normalized or f.observed) for f in pans}) > 1:
@@ -163,7 +167,7 @@ def run_checks(
             add(
                 "gstin_format",
                 V.NOT_VERIFIED,
-                "GSTIN does not have a valid shape as read.",
+                "The GSTIN is not in the correct format as read.",
                 [f.evidence.evidence_id],
             )
         elif not gstin_checksum_ok(g):
@@ -177,7 +181,8 @@ def run_checks(
             add(
                 "gstin_format",
                 V.FORMAT_CHECKED,
-                "GSTIN shape and check character are valid. This is not a registry check.",
+                "The GSTIN is in the correct format and its check character is right. "
+                "This is not a registry check.",
                 [f.evidence.evidence_id],
             )
             for p in pans:  # 10. cross-document: the PAN embedded in the GSTIN
@@ -211,14 +216,14 @@ def run_checks(
             add(
                 "date_readable",
                 V.UNREADABLE,
-                f"'{f.name}' is not a readable date.",
+                f"'{label(f.name)}' is not a readable date.",
                 [f.evidence.evidence_id],
             )
         elif f.name in ("registration_date", "date_of_registration", "invoice_date") and d > today:
             add(
                 "date_plausible",
                 V.DISCREPANCY,
-                f"'{f.name}' is in the future.",
+                f"'{label(f.name)}' is in the future.",
                 [f.evidence.evidence_id],
             )
         elif f.name in ("valid_to", "valid_until", "expiry_date") and d < today:
