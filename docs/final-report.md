@@ -107,7 +107,7 @@ providers to `ollama`, set `FINAI_OLLAMA_URL`, run the two skipped tests.
 
 Apply in this order, **before** deploying the code (queries filter on `documents.superseded_at`):
 
-1. `20261221120000_ai_pipeline.sql`
+1. `20261221130000_ai_pipeline.sql`
 2. `20261222000001_agentic_supervisor.sql`
 3. `20261222000100_agentic_views.sql`
 4. `20261222000200_document_replacement_requests.sql`

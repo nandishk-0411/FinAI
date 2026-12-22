@@ -55,7 +55,7 @@ Value-exact (share of ground-truth values found verbatim): PNG clean 0.900, imag
 
 ## Migration requirements
 
-`supabase/migrations/20261221120000_ai_pipeline.sql`: additive and idempotent, creates `processing_jobs`, `document_extractions`, `field_corrections`, `worker_heartbeats`, `ai_case_results`, all RLS-on with no policies. Apply to **staging first**; production needs your approval. No existing data is touched. Rollback: unset `FINAI_AI_PIPELINE`; tables may stay or be dropped.
+`supabase/migrations/20261221130000_ai_pipeline.sql`: additive and idempotent, creates `processing_jobs`, `document_extractions`, `field_corrections`, `worker_heartbeats`, `ai_case_results`, all RLS-on with no policies. Apply to **staging first**; production needs your approval. No existing data is touched. Rollback: unset `FINAI_AI_PIPELINE`; tables may stay or be dropped.
 
 ## Worker hosting
 

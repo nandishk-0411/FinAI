@@ -32,7 +32,7 @@ Stages: Upload, Stored, Queued, Reading, Privacy Check, Smart Checking, Investig
 |---|---|
 | Reader, OCR, classification, extraction | `src/finai/ai/{docread,ocr,classify,extract,fields}.py` |
 | Privacy shield | `src/finai/ai/privacy.py` (reuses `agent1/shield.py`, `agent1/redact.py`) |
-| Durable jobs and worker | `src/finai/ai/{jobs,worker}.py`, migration `supabase/migrations/20261221120000_ai_pipeline.sql`, SQLite mirror in `db.py` |
+| Durable jobs and worker | `src/finai/ai/{jobs,worker}.py`, migration `supabase/migrations/20261221130000_ai_pipeline.sql`, SQLite mirror in `db.py` |
 | Checks | `src/finai/ai/checks.py` (reuses `agent2/identifiers.py`, `smart_checker.py` helpers) |
 | Investigator, briefing, model transports | `src/finai/ai/{investigator,briefing,llm}.py` |
 | MCP tools | `mcp_server.py` (`get_document_evidence`, `get_verification_status`, `list_missing_documents`, `get_investigator_findings`), `mcp_client.py` (trusted principal) |
@@ -91,7 +91,7 @@ Free local model: install Ollama, `ollama pull qwen2.5:7b`, set `FINAI_LLM_PROVI
 
 ## Deploy and rollback
 
-1. Review the migration `20261221120000_ai_pipeline.sql` (additive, idempotent, RLS on, no policies). Apply to a **staging** project first. It was not applied anywhere by this work.
+1. Review the migration `20261221130000_ai_pipeline.sql` (additive, idempotent, RLS on, no policies). Apply to a **staging** project first. It was not applied anywhere by this work.
 2. Merge the branch only after review. With no flags set, API behaviour is unchanged.
 3. Start the worker (local or container) with `FINAI_AI_PIPELINE=1` and `FINAI_DEMO_MODE=1` for a synthetic trial.
 4. Rollback: unset `FINAI_AI_PIPELINE` (uploads stop enqueuing; the worker idles). Existing rows are harmless; the tables can stay. To remove: `drop table ai_case_results, field_corrections, document_extractions, processing_jobs, worker_heartbeats;` after export if needed.
