@@ -49,15 +49,31 @@ const noSideScroll = async (page: Page) =>
 test("landing page leads to every portal and to sign-up", async ({ browser }) => {
   const { ctx, page } = await fresh(browser);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Every small business has a story/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/From complex paperwork\s+to clear financial decisions/);
   await page.getByRole("navigation", { name: "Page sections" }).getByRole("button", { name: "Investigator" }).click();
   await expect.poll(() => page.locator("#investigator").evaluate((e) => Math.abs(Math.round(e.getBoundingClientRect().top)))).toBeLessThan(3);
   await noSideScroll(page);
   // The workflow rail jumps to a stage and the figure follows.
-  await page.getByRole("button", { name: /^Execute\./ }).click();
-  await expect(page.getByRole("button", { name: /^Execute\./ })).toHaveAttribute("aria-current", "step");
-  await expect(page.locator(".a-stage").nth(4)).toHaveCSS("opacity", "1");
-  await expect(page.locator(".a-stage").nth(1)).toBeHidden();
+  await page.getByRole("button", { name: /^Explain\./ }).click();
+  await expect(page.getByRole("button", { name: /^Explain\./ })).toHaveAttribute("aria-current", "step");
+  await expect(page.locator('.a-stage[data-stage="4"]')).toHaveCSS("opacity", "1");
+  await expect(page.locator('.a-stage[data-stage="1"]').first()).toBeHidden();
+  // The Smart Checker applies the real arithmetic and GSTIN rules to whatever the visitor types.
+  const slate = page.locator("#checker");
+  await expect(slate).toContainText("₹8,750, but the total reads ₹9,750. The difference is ₹1,000.");
+  await slate.getByLabel("Written total").fill("8750");
+  await expect(slate).toContainText("Information matched.");
+  await slate.getByLabel("Quantity").fill("");
+  await expect(slate).toContainText("Unable to check. A value is missing.");
+  await slate.getByLabel("GSTIN format").fill("29SYNTF0001R1ZJ");
+  await expect(slate).toContainText("The check character does not match.");
+  await slate.getByLabel("GSTIN format").fill("29SYNTF0001R1ZI");
+  await expect(slate).toContainText("This does not prove the number is registered.");
+  // The blocked-action example is labelled and never changes the decision.
+  const block = page.getByRole("region", { name: "A blocked action" });
+  await block.getByRole("button", { name: "Send the request" }).click();
+  await expect(block).toContainText("Blocked. A case with a failed check cannot be approved.");
+  await expect(block).toContainText("Illustrative demonstration");
   for (const [name, role] of [["Business Owner", "owner"], ["KYC Officer", "officer"], ["Manager", "manager"]]) {
     await page.goto("/#/");
     await page.getByRole("button", { name: "Login", exact: true }).click();
