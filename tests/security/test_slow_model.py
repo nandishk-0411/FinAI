@@ -70,8 +70,9 @@ def test_a_late_step_in_a_replacement_cannot_put_a_read_file_back_to_waiting(wor
 
 
 def test_an_owner_note_that_invents_loans_or_completeness_is_not_shown():
-    from finai.ai import report
     from tests.ai.agentic import Scripted
+
+    from finai.ai import report
 
     for invented in (
         "A loan officer has been assigned to your file.",
