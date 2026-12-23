@@ -33,6 +33,7 @@ EXPLAINED = {
     "business_name_consistency": "name",
     "address_consistency": "address",
     "duplicate_document": "duplicate",
+    "qr_code": "qr",
     "readability": "unreadable",
     "required_field": "unreadable",
     "date_readable": "unreadable",

@@ -20,7 +20,7 @@ from pathlib import Path
 
 from finai.agent1.reader import CANNOT_READ
 from finai.agent1.shield import ShieldError, mask
-from finai.ai import PIPELINE_VERSION, explanations, masked_view, visits
+from finai.ai import PIPELINE_VERSION, explanations, masked_view, qr, visits
 from finai.ai import corrections as fixes
 from finai.ai.briefing import build_briefing
 from finai.ai.checks import CheckResult, overall
@@ -415,6 +415,11 @@ class PipelineWorker:
                     "ocr_unavailable",
                     "Scanned-file reading is not available on this worker.",
                     True,
+                )
+            if read.status in (ReadStatus.OK, ReadStatus.NEEDS_REVIEW):
+                self._alive()
+                read.qr_codes = qr.inspect(
+                    d["original_filename"], data, fields, restricted=read.restricted
                 )
             self._store_extraction(job, read, fields)
             self._prepare_masked_copy(app_id, d, fields)

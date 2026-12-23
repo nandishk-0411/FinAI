@@ -69,6 +69,17 @@ class PageRead(BaseModel):
     languages: list[str] = []
 
 
+class QrCode(BaseModel):
+    """How a QR code compares with the print. Its contents are deliberately not here."""
+
+    model_config = ConfigDict(extra="forbid")
+    page: int
+    result: Literal["agrees", "differs", "not_comparable", "unreadable", "instructions"]
+    agrees: list[str] = []  # names of the printed details, never their values
+    differs: list[str] = []
+    evidence_ids: list[str] = []
+
+
 class ReadStatus(StrEnum):
     OK = "ok"
     NEEDS_REVIEW = "needs_review"  # readable in part; ask for a clearer copy or have a person look

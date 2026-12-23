@@ -512,6 +512,14 @@ EXPLAIN = {
         ],
         "The original statement, or a copy from the bank or accountant that issued it.",
     ),
+    "qr": (
+        "The print or the QR code may have been changed after the paper was issued.",
+        [
+            "A character of the print was read wrongly from the scan.",
+            "The QR code of an earlier version of the paper was printed on a corrected one.",
+        ],
+        "A fresh copy downloaded from the issuer's own website, with its QR code.",
+    ),
     "name": (
         "The papers may belong to two different businesses.",
         [

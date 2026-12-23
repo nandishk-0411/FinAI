@@ -78,21 +78,21 @@ current paper of the same case.
 slightly tilted, reads well.
 
 ## 4. The six QR questions
-1. **Decoding: not supported.** QR contents are never read, so they are never compared with the printed text.
+QR reading was missing in the first round and was added on 23 December (`src/finai/ai/qr.py`). It uses OpenCV, which the reader already had.
+1. **Decoding:** all 9 readable codes on the 29 test papers are found (PDF, scan, phone photo, sideways page); no false alarm on the other pages.
+   Papers read before this change have no QR result until they are uploaded again.
 2. **Masked copies:** no QR code, photograph, signature, hidden text or original PDF metadata was left. A QR scanner found nothing in the 29
-   copies checked, none has a text layer, and most were looked at by eye.
+   copies checked, none has a text layer, and most were looked at by eye. What a code contains is never stored or shown: only which details agree.
 3. **Stamps, watermarks, tables:** stamps and tables read well on straight scans; see section 3 for what fails.
-4. **Printed text against a QR that says something else:** not detected, because of 1.
-5. **Blurred or damaged QR:** no effect; the paper is read as if the code were not there, and nobody is told.
-6. **Hidden instructions:** text inside a QR code or PDF metadata never reaches an agent. Instructions in the page text are read, flagged and
-   ignored, and are now a finding the officer must settle.
+4. **Printed text against the QR:** GSTIN, PAN, Udyam number, invoice number, date, total and business name are compared. A difference is a finding
+   the officer must settle.
+5. **Blurred or damaged QR:** "could not be read" when the code is still recognisable. A ruined one, as on test paper 07, is not noticed, and the site
+   does not claim that there was none.
+6. **Hidden instructions** inside a code are reported to the officer, never repeated, and never reach an agent.
 
-Three different things, not to be mixed: decoding a QR code (missing), checking that papers agree with each other (works), and confirming with
-the government source (does not exist here; the site never claims it).
-
-**Recommended:** decode QR codes in the reader, compare GSTIN, PAN, invoice number, date and total with the print, and show "QR agrees",
-"QR differs" or "QR could not be read". A free library read 5 of 9 test codes tried. Do not present it as verification: only a check of the issuer's digital
-signature would show that.
+Three different things, not to be mixed: reading a QR code (works), checking that papers agree with each other (works), and confirming with
+the government source (does not exist here; the site never claims it). The digital signature inside official e-invoice codes is **not** checked, and the
+encrypted codes on real PAN cards cannot be compared. An Aadhaar code is never read.
 
 ## 5. Privacy and access
 - Refused every time: another owner's case, another officer's case, other people's files, manager pages for officers and owners, staff pages for
@@ -137,7 +137,7 @@ signature would show that.
 - **Rejection.** An officer can approve, ask for more, or escalate; nobody can record "rejected". It needs a decision value, the owner's
   wording, reports, memory and figures in all three portals, and a rule for who may reject: about a day with tests, plus UI. Recommendation:
   not before the expo. Say that a refusal goes to a manager by escalation.
-- **QR reading** and **a branch choice**: sections 4 and 2.
+- **A branch choice**: section 2.
 - **A manager cannot decide.** An escalated case is given back with instructions; the officer then decides.
 - **No check with any government source.**
 

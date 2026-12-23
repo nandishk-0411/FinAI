@@ -115,6 +115,7 @@ def review(svc, queue, app_id: str, legacy_overall: str | None = None) -> Review
         fields = [ExtractedField.model_validate(f) for f in data["fields"]]
         h.update(f"{d['id']}:{read.status.value}:".encode())
         h.update(json.dumps([f.observed for f in fields]).encode())
+        h.update("".join(q.model_dump_json() for q in read.qr_codes).encode())
         current.append((read, fields))
         if job and job["status"] in ("failed", "needs_human"):
             # the reading exists but a later step gave up: a person may accept that, knowingly

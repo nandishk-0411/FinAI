@@ -20,7 +20,7 @@ from finai.agent2.identifiers import PAN_RX, gstin_check_char, gstin_checksum_ok
 from finai.agent2.registry import RegistryDataSource
 from finai.ai.docread import ReadDocument
 from finai.ai.fields import ExtractedField, Verification
-from finai.ai.wording import label, sentence
+from finai.ai.wording import label, listed, sentence
 from finai.smart_checker import _date, _num
 
 V = Verification
@@ -134,6 +134,33 @@ def run_checks(
                 "information. It was ignored. Treat this document with care.",
                 [f.evidence.evidence_id for f in planted],
             )
+        for q in d.qr_codes:  # the code against the print of the same paper
+            same, other = listed(q.agrees), listed(q.differs)
+            if q.result == "instructions":
+                add(
+                    "planted_instructions",
+                    V.DISCREPANCY,
+                    f"{what}: its QR code contains text written to steer a computer or its reader. It "
+                    "was ignored. Treat this document with care.",
+                )
+            elif q.result == "unreadable":
+                add("qr_code", V.NOT_VERIFIED, f"{what}: has a QR code that could not be read.")
+            elif q.result == "not_comparable":
+                add(
+                    "qr_code",
+                    V.NOT_VERIFIED,
+                    f"{what}: its QR code was read, but holds nothing that can be compared with the print.",
+                )
+            else:
+                add(
+                    "qr_code",
+                    V.DISCREPANCY if q.differs else V.MATCHED,
+                    f"{what}: the QR code and the print show a different {other}."
+                    if q.differs
+                    else f"{what}: the QR code shows the same {same} as the print. This compares two "
+                    "parts of one paper; it is not a check with the issuer.",
+                    q.evidence_ids,
+                )
         # 8. required fields and signature
         for spec in REQUIRED_FIELDS.get(d.doc_type, ()):
             if not _vals(fs, spec):

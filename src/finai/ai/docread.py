@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from finai.agent1.constants import LEGIBILITY_MIN
 from finai.ai.classify import RESTRICTED, RULES, classify
-from finai.ai.fields import PageRead, ReadStatus, TableRow
+from finai.ai.fields import PageRead, QrCode, ReadStatus, TableRow
 from finai.ai.ocr import OcrEngine, OcrUnavailable, prepare_image
 from finai.uploads import TYPES
 
@@ -141,6 +141,7 @@ class ReadDocument(BaseModel):
     quality_score: float | None = None  # 0..1 overall reading quality
     reading_uncertainty: float | None = None  # 1 - mean OCR confidence (None for exact text)
     elapsed_seconds: float | None = None
+    qr_codes: list[QrCode] = []  # outcome only, never the contents (finai.ai.qr)
 
     def text(self) -> str:
         return "\n".join(ln.text for ln in self.lines)

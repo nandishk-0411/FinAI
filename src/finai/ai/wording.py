@@ -20,7 +20,7 @@ TYPE_LABEL = {
     "address_proof": "address proof",
     "unknown": "document",
 }
-_ACRONYMS = {"pan": "PAN", "gst": "GST", "gstin": "GSTIN", "kyc": "KYC", "ocr": "OCR"}
+_ACRONYMS = {"pan": "PAN", "gst": "GST", "gstin": "GSTIN", "kyc": "KYC", "ocr": "OCR", "qr": "QR"}
 # snake_case words, but not when they are part of a filename, path or id
 _CODE = re.compile(r"(?<![\w./:-])[a-z]+(?:_[a-z0-9]+)+(?!\w|[.:/-]\w)")
 _CASE = re.compile(r"\b(?:case\s+)?CASE_\d+\b")
@@ -37,6 +37,11 @@ def label(code: str) -> str:
 def count(n: int, thing: str) -> str:
     """`1 file`, `2 files`."""
     return f"{n} {thing}" + ("" if n == 1 else "s")
+
+
+def listed(items: list[str]) -> str:
+    """`a`, `a and b`, `a, b and c`."""
+    return " and ".join(x for x in (", ".join(items[:-1]), *items[-1:]) if x)
 
 
 def sentence(text: str) -> str:
