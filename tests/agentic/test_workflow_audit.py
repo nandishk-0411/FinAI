@@ -33,9 +33,9 @@ def test_a_finished_case_is_assigned_while_other_files_still_wait(world):
     first, *_ = uploaded_case(world)
     second, *_ = uploaded_case(world, world.owner2)
     w = make_worker(world)
-    for _ in range(2):  # the two files of the first case
+    for _ in range(3):  # the cases take turns: first, second, first
         assert w.run_once() == "succeeded"
-    assert world.queue.stats()["queued"] == 2  # the second case has not been read yet
+    assert world.queue.stats()["queued"] == 1  # the second case still has a file waiting
     assert officer_of(world, first) and not officer_of(world, second)
 
 

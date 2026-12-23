@@ -252,6 +252,19 @@ def _ocr_page(engine: OcrEngine, img, langs: list[str], limits: Limits):
     return best[1], best[2], skew
 
 
+def native_dpi(page, floor: int = 150, ceil: int = 300) -> int | None:
+    """Resolution of the page's embedded scan, from its pixel width vs page width in points.
+    Rendering at that resolution avoids resampling the scan (up-sampling blurs small Indic glyphs)."""
+    try:
+        imgs = list(page.images)
+        if not imgs:
+            return None
+        px = max(i.image.size[0] for i in imgs)
+        return int(max(floor, min(ceil, round(px / float(page.mediabox.width) * 72))))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 # An A4 page at 300 dpi. Some scanners write one point per pixel, which makes the page look four times
 # too large; drawing that at 150 dpi took 37 million pixels a page and exhausted the reader's memory.
 PAGE_PIXELS = 9_000_000
@@ -422,7 +435,7 @@ def _read_pdf(doc, data, engine, limits, langs) -> ReadDocument | None:
             continue
         if engine is None:
             raise OcrUnavailable("scanned page and no OCR engine")
-        img = _render_pdf_page(data, i, limits.render_dpi)
+        img = _render_pdf_page(data, i, native_dpi(page) or limits.render_dpi)
         _add_ocr_page(doc, img, i + 1, engine, limits, langs)
         lineno += 1
     return None

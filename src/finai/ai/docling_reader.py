@@ -500,19 +500,6 @@ def dr_scores(doc: dr.ReadDocument) -> float:
     return round(sum(vals) / len(vals), 3) if vals else 0.0
 
 
-def native_dpi(page, floor: int = 150, ceil: int = 300) -> int | None:
-    """Resolution of the page's embedded scan, from its pixel width vs page width in points.
-    Rendering at that resolution avoids resampling the scan (up-sampling blurs small Indic glyphs)."""
-    try:
-        imgs = list(page.images)
-        if not imgs:
-            return None
-        px = max(i.image.size[0] for i in imgs)
-        return int(max(floor, min(ceil, round(px / float(page.mediabox.width) * 72))))
-    except Exception:  # noqa: BLE001
-        return None
-
-
 def _read_pdf(doc, data, limits, opts, state, langs):
     from pypdf import PdfReader
 
@@ -554,7 +541,11 @@ def _read_pdf(doc, data, limits, opts, state, langs):
             _ingest(doc, res, {p: "text_layer" for p in range(a, b + 1)}, {}, None, state)
         else:
             for pg in range(a, b + 1):  # rasterise at opts.dpi, then the same route as an image
-                dpi = native_dpi(reader.pages[pg - 1]) if opts.dpi == dr.ReadOptions().dpi else None
+                dpi = (
+                    dr.native_dpi(reader.pages[pg - 1])
+                    if opts.dpi == dr.ReadOptions().dpi
+                    else None
+                )
                 img = dr._render_pdf_page(data, pg - 1, dpi or opts.dpi)
                 engine_used = _ocr_pil(doc, img, pg, opts, state, langs)
     doc.engine = engine_used
