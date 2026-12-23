@@ -61,6 +61,9 @@ class CheckResult:
         return d
 
 
+UNCLEAR_TOTAL = "The total could not be checked: part of the table was not read clearly."
+
+
 def _vals(fields: list[ExtractedField], *names: str) -> list[ExtractedField]:
     want = {n for spec in names for n in spec.split("|")}
     return [f for f in fields if f.name in want and f.observed != CANNOT_READ]
@@ -291,10 +294,13 @@ def run_checks(
                 r"(?i)\s*(sub\s*-?\s*total|(total\s+)?taxable\s+(value|amount))", r.cells[0]
             ):
                 if run and abs(sum(run) - amt) > Decimal("0.01"):
+                    gaps = 0 in shapes  # as below: a row read in pieces is no proof
                     add(
                         "table_total",
-                        V.DISCREPANCY,
-                        f"Rows add up to {sum(run)}, but the subtotal states {amt}.",
+                        V.NOT_VERIFIED if gaps else V.DISCREPANCY,
+                        UNCLEAR_TOTAL
+                        if gaps
+                        else f"Rows add up to {sum(run)}, but the subtotal states {amt}.",
                         [f"{d.document_id}:v{d.version}:p{r.page}:l{r.line}"],
                     )
                 run, shapes = [amt], set()  # taxes below are added to the subtotal, not to the rows
@@ -312,7 +318,7 @@ def run_checks(
                         V.MATCHED if ok else V.NOT_VERIFIED if gaps else V.DISCREPANCY,
                         "Rows add up to the stated total."
                         if ok
-                        else "The total could not be checked: part of the table was not read clearly."
+                        else UNCLEAR_TOTAL
                         if gaps
                         else f"Rows add up to {s}, but the document states {amt}.",
                         [f"{d.document_id}:v{d.version}:p{r.page}:l{r.line}"],
@@ -320,7 +326,10 @@ def run_checks(
                 run, shapes = [], set()
             else:
                 run.append(amt)
-                shapes.add(0 if r.cells[0] in r.amounts else len(r.amounts))
+                # no words at all, or only the row's serial number was read as an amount
+                named = any(re.search(r"[^\W\d_]", c) for c in r.cells)
+                torn = not named or r.cells[0] == r.amounts[-1]
+                shapes.add(0 if torn else len(r.amounts))
     assets = _vals(allf, "total_assets")
     liab = _vals(allf, "total_liabilities", "total_liabilities_and_equity")
     if assets and liab:

@@ -15,7 +15,7 @@ from finai.ids import opaque_id
 from finai.redaction import FIGURE_FIELDS, safe_text
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg"}
-GENERATOR = "allowlist-4"  # a new id, so copies cached by the older detector are never served again
+GENERATOR = "allowlist-5"  # a new id, so copies cached by the older detector are never served again
 
 
 def make_derivative(name: str, data: bytes, *, forbidden: tuple[str, ...] = ()):

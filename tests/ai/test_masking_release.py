@@ -9,7 +9,7 @@ from tests.ai import synth
 
 from finai.ai import masked_view
 from finai.ai import redact_derivative as rd
-from finai.redaction import HIDDEN, safe_text
+from finai.redaction import HIDDEN, officer_words, safe_text
 
 pytestmark = pytest.mark.real_ocr
 try:
@@ -271,3 +271,65 @@ def test_codes_people_act_on_survive_response_masking():
         version = letters_only(hashlib.sha256(str(i).encode()).hexdigest()[:20])
         code = invite_code()
         assert mask_identifiers(version) == version and mask_identifiers(code) == code
+
+
+def shown(line: str) -> str:
+    words = line.split()
+    return " ".join(w for w, ok in zip(words, officer_words(words), strict=True) if ok)
+
+
+def test_an_officer_can_follow_the_figures_of_an_invoice():
+    row = shown("1 Cotton Meenakshi 5208 40 1,250.00 50,000.00")
+    assert row == "1 5208 40 1,250.00 50,000.00"
+    assert shown("Opening Balance 85,000.00") == "Opening Balance 85,000.00"
+    assert shown("Traders Invoice No. KST/26-27/0113 Dated 12/11/2026").endswith("12/11/2026")
+    assert "KST/26-27/0113" in shown("Invoice No. KST/26-27/0113")
+    assert shown("Qty:40") == "Qty:40"
+
+
+@pytest.mark.parametrize(
+    "line,secret",
+    [
+        ("Paid 2345 6789 0123 1,250.00", "6789"),  # Aadhaar next to money
+        ("UPI 98450 12345 500.00", "12345"),
+        ("9845012345 500.00", "98450"),
+        ("A/c 50100123456789 1,200.00", "50100"),
+        ("Bengaluru 560034 1,200.00", "560034"),
+        ("Date of Birth 14/03/1987", "1987"),
+        ("Dated 01/01/2026 DOB 14/03/1987", "1987"),
+        ("Date 14/03/1987", "1987"),  # OCR may have lost "of Birth"
+        ("14/03/1987", "1987"),
+        (f"Invoice No. {PAN}", "4821"),
+        (f"Invoice No. {GSTIN}", "4821"),
+        ("Invoice No. 9845012345", "98450"),
+        ("Qty:9845012345", "98450"),
+        ("Meenakshi 1,250.00", "Meenakshi"),
+    ],
+)
+def test_the_officer_rule_cannot_be_used_to_show_a_private_value(line, secret):
+    assert secret not in shown(line)
+
+
+def test_a_model_gets_no_more_than_before():
+    assert safe_text("1 Cotton 5208 40 1,250.00") == HIDDEN
+    assert "12/11/2026" not in safe_text("Traders Dated 12/11/2026")
+
+
+@needs_ocr
+def test_one_misread_word_is_covered_and_the_page_stays(monkeypatch):
+    seen = []
+    real = rd._leaks
+
+    def one_odd_word(page, engines, forbidden):
+        out = real(page, engines, forbidden)
+        seen.append(out)
+        if len(seen) == 1:
+            return [rd.OcrLine("odd", 0.9, (0.0, 0.0, 0.05, 0.05))]
+        return out
+
+    monkeypatch.setattr(rd, "_leaks", one_odd_word)
+    _, _, rep = masked_view.make_derivative("x.png", synth.png(card(INVOICE)))
+    assert rep["withheld_pages"] == [] and len(seen) == 2
+    monkeypatch.setattr(rd, "_leaks", lambda *a: [rd.OcrLine("odd", 0.9, (0, 0, 0.1, 0.1))])
+    _, _, rep = masked_view.make_derivative("x.png", synth.png(card(INVOICE)))
+    assert rep["withheld_pages"] == [1]  # it never became clean

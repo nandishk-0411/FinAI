@@ -325,7 +325,8 @@ def make_engine(preference: str = "auto", langs: list[str] | None = None) -> Ocr
 
 # --------------------------------------------------------------------------- image preparation
 def estimate_skew(gray, max_angle: float = 8.0, step: float = 0.5) -> float:
-    """Projection-profile search: the angle whose row sums are most peaked is the text baseline."""
+    """Projection-profile search: the angle whose row sums are most peaked is the text baseline.
+    Returns how far the page is turned, counter-clockwise; `straighten` turns it back."""
     import numpy as np
     from PIL import Image
 
@@ -345,6 +346,12 @@ def estimate_skew(gray, max_angle: float = 8.0, step: float = 0.5) -> float:
             best, best_score = a, score
         a += step
     return -best if abs(best) >= step else 0.0
+
+
+def straighten(img, skew: float):
+    from PIL import Image
+
+    return img.rotate(-skew, resample=Image.BICUBIC, expand=True, fillcolor=(255, 255, 255))
 
 
 def flatten_background(gray):
@@ -399,7 +406,7 @@ def prepare_image(img, *, max_side: int = 3000, min_side: int = 1400):
     img, gray = trim_dark_edges(img, gray)
     skew = estimate_skew(gray)
     if abs(skew) >= 0.5:
-        img = img.rotate(skew, expand=True, fillcolor=(255, 255, 255))
+        img = straighten(img, skew)
         gray = ImageOps.autocontrast(flatten_background(img.convert("L")), cutoff=1)
         img, gray = trim_dark_edges(img, gray)
     return ImageOps.colorize(gray, "black", "white").convert("RGB"), skew

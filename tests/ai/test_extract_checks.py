@@ -319,3 +319,14 @@ def test_planted_instructions_are_a_finding_the_officer_must_settle():
     r = by_kind(run_checks([got([*lines, evil])[:2]]), "planted_instructions")
     assert [x.status for x in r] == [Verification.DISCREPANCY] and r[0].evidence_ids
     assert "approved" not in r[0].detail  # the planted words themselves are not repeated
+
+
+def test_a_row_read_in_two_pieces_is_not_called_a_wrong_subtotal():
+    # from a real scan: "Printed bed sheet" was read twice, the second time without its amount
+    torn = [*INVOICE_TABLE[:5], "2  6304", *INVOICE_TABLE[5:], "Total  77,880.00"]
+    r = by_kind(run_checks([got(torn)[:2]]), "table_total")
+    assert Verification.DISCREPANCY not in [x.status for x in r]
+    # a serial number in front of every row is not a gap: a wrong total is still found
+    plain = [*INVOICE_TABLE[:5], "Total  96,000.00"]
+    r = by_kind(run_checks([got(plain)[:2]]), "table_total")
+    assert [x.status for x in r] == [Verification.DISCREPANCY]

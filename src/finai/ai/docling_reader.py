@@ -96,6 +96,7 @@ def _converter(kind: str, engine: str | None, langs: tuple[str, ...], scale: flo
         opts = PdfPipelineOptions(do_ocr=False, do_table_structure=True, images_scale=1.0, **kw)
     else:
         if engine == "tesseract":
+            _keep_page_direction()
             td = tessdata_dir()
             ocr = TesseractCliOcrOptions(
                 lang=[LANG_TESSERACT[lg] for lg in langs if lg in LANG_TESSERACT] or ["eng"],
@@ -117,6 +118,16 @@ def _converter(kind: str, engine: str | None, langs: tuple[str, ...], scale: flo
     )
     _CONVERTERS[key] = conv
     return conv
+
+
+def _keep_page_direction() -> None:
+    """Docling turns the page once more on Tesseract's guess, even when Tesseract itself is unsure, and a
+    short upright page came out upside down. `orient` has already made the page upright by then."""
+    from docling.models.stages.ocr import tesseract_ocr_cli_model as m
+
+    if not hasattr(m, "_parse_orientation"):  # Docling is pinned; a new version needs a new look
+        raise RuntimeError("Docling changed how it turns pages: review _keep_page_direction")
+    m._parse_orientation = lambda _osd: 0
 
 
 def _stream(name: str, data: bytes):
@@ -161,9 +172,11 @@ def _osd_rotation(img) -> int | None:
 
 
 def orient(img, langs: list[str]):
-    """Upright the image: OSD first, else score 4 rotations with the fast direct engine."""
+    """Upright the image: OSD first, else score 4 rotations with the fast direct engine. OSD can be
+    sure and wrong on a short page with a slanted watermark, so turning a page is always scored."""
     rot = _osd_rotation(img)
-    if rot is None:
+    if rot != 0:
+        turns = (0, 90, 180, 270) if rot is None else (0, rot)
         try:
             from finai.ai.ocr import make_engine
 
@@ -171,7 +184,7 @@ def orient(img, langs: list[str]):
             best = (-1.0, 0)
             small = img.copy()
             small.thumbnail((1400, 1400))
-            for r in (0, 90, 180, 270):
+            for r in turns:
                 im = small if r == 0 else small.rotate(-r, expand=True, fillcolor=(255, 255, 255))
                 lines = eng.read(im, langs)
                 mean = sum(ln.conf for ln in lines) / len(lines) if lines else 0.0
@@ -180,7 +193,7 @@ def orient(img, langs: list[str]):
                     best = (sc, r)
             rot = best[1]
         except OcrUnavailable:
-            rot = 0
+            rot = rot or 0
     return (img if not rot else img.rotate(-rot, expand=True, fillcolor=(255, 255, 255))), rot
 
 

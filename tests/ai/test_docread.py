@@ -8,7 +8,13 @@ from tests.ai import synth
 
 from finai.ai.docread import Limits, read_document
 from finai.ai.fields import ReadStatus
-from finai.ai.ocr import OcrUnavailable, TesseractEngine, estimate_skew, make_engine
+from finai.ai.ocr import (
+    OcrUnavailable,
+    TesseractEngine,
+    estimate_skew,
+    make_engine,
+    prepare_image,
+)
 
 if not (_ilu.find_spec("rapidocr") or _ilu.find_spec("rapidocr_onnxruntime")):
     pytest.skip("no RapidOCR package installed", allow_module_level=True)
@@ -81,6 +87,14 @@ def test_small_skew_is_estimated_and_corrected(engine):
     assert 1.5 <= abs(skew) <= 4.5
     r = _read("k.jpg", synth.jpeg(im), engine)
     assert any("GSTIN" in ln.text for ln in r.lines)
+
+
+@pytest.mark.parametrize("turn", [-4, -2, 2, 4])
+def test_a_tilted_page_is_turned_back_not_further(turn):
+    page = synth.page_image(synth.GST_LINES, rotate=0).convert("RGB")
+    tilted = page.rotate(turn, expand=True, fillcolor=(255, 255, 255))
+    out, skew = prepare_image(tilted)
+    assert skew * turn > 0 and abs(estimate_skew(out.convert("L"))) <= 0.5
 
 
 def test_blurry_scan_is_not_reported_as_clean(engine):

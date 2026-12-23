@@ -57,6 +57,50 @@ def allowed_words(words: list[str]) -> list[bool]:
     return out
 
 
+_MONEY = re.compile(r"(?:Rs\.?|INR)?(?:\d{1,3}(?:,\d{2,3})+|\d{1,7})\.\d\d", re.I)
+_LABELLED = re.compile(r"(?:qty|quantity|rate|amount|total)[:.]\d{1,6}(?:\.\d\d)?", re.I)
+_FORM_WORDS = frozenset(
+    "balance business closing credit debit hsn opening original particulars period recipient sac "
+    "statement supply taxable terms withdrawal deposit".split()
+)
+_COUNT = re.compile(r"\d{1,4}")
+_DATE = re.compile(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}")
+_BILL_NO = re.compile(r"[A-Z]{0,5}(?:[/\-]?\d{1,6})(?:[/\-]\d{1,6}){1,3}", re.I)
+_DATE_LABEL = re.compile(r"(?:\bdated|\b(?:invoice|bill|due|ack|acknowledgement) date)\W*$", re.I)
+_NO_LABEL = re.compile(r"\b(?:invoice|bill) (?:no|number)\W*$", re.I)
+_BIRTH = re.compile(r"birth|\bdob\b|\bborn\b|जन्म|જન્મ", re.I)
+
+
+def officer_words(words: list[str]) -> list[bool]:
+    """`allowed_words`, plus the figures an officer needs to follow an invoice. For masked copies
+    only: a model never gets more than `allowed_words`. None of these shapes fits a PAN, GSTIN,
+    Aadhaar, phone or account number, and a date is shown only right after a label that cannot
+    mean a birth date."""
+    out = allowed_words(words)
+    cores = [_CORE.sub("", w) for w in words]
+    birth = bool(_BIRTH.search(" ".join(words)))
+    money = [bool(_MONEY.fullmatch(c)) for c in cores]
+    for i, core in enumerate(cores):
+        if out[i] or not core:
+            continue
+        before = " ".join(words[max(0, i - 3) : i])
+        if money[i] or core.lower() in _FORM_WORDS or _LABELLED.fullmatch(core):
+            out[i] = True
+        elif _DATE.fullmatch(core):
+            out[i] = not birth and bool(_DATE_LABEL.search(before))
+        elif _NO_LABEL.search(before) and _BILL_NO.fullmatch(core):
+            out[i] = sum(c.isdigit() for c in core) <= 9 and not sensitive_spans(core)
+        elif any(money) and _COUNT.fullmatch(core):
+            # serial number, HSN code, quantity. Longer runs could be a phone or Aadhaar in pieces
+            a = b = i
+            while a and _COUNT.fullmatch(cores[a - 1]):
+                a -= 1
+            while b + 1 < len(cores) and _COUNT.fullmatch(cores[b + 1]):
+                b += 1
+            out[i] = len("".join(cores[a : b + 1])) <= 7
+    return out
+
+
 # extracted fields that are invoice figures, safe to show; every other value goes through the rule
 FIGURE_FIELDS = frozenset({"invoice_no", "invoice_date", "qty", "rate", "total", "item"})
 

@@ -16,14 +16,23 @@ import io
 import re
 from dataclasses import dataclass, field
 
-from finai.ai.ocr import OcrLine, OcrUnavailable, RapidOcrEngine, TesseractEngine, find_tesseract
+from finai.ai.ocr import (
+    OcrLine,
+    OcrUnavailable,
+    RapidOcrEngine,
+    TesseractEngine,
+    estimate_skew,
+    find_tesseract,
+    straighten,
+)
 from finai.pii import sensitive_spans
-from finai.redaction import allowed_words
+from finai.redaction import officer_words
 
 MAX_PIXELS = 40_000_000  # an uploaded picture larger than this is refused
 PAGE_PIXELS = 9_000_000  # a PDF page is drawn no larger than A4 at 300 dpi
 DPI = 200
 PAD = 3  # pixels added around each box
+COVER_ROUNDS = 2
 MIN_CONF = 0.6  # a word read with less confidence than this is never copied
 
 
@@ -113,7 +122,7 @@ def _classify(items: list[OcrLine]) -> list[tuple[OcrLine, bool]]:
             parts = it.text.split()
             spans.append((it, len(words), len(words) + len(parts)))
             words += parts
-        ok = allowed_words(words)
+        ok = officer_words(words)
         out += [(it, a < b and all(ok[a:b])) for it, a, b in spans]
     return out
 
@@ -154,24 +163,34 @@ def _compose(img, items: list[OcrLine]):
     return page, proof, shown, len(hidden)
 
 
-def _unsafe(page, engines, forbidden: list[str]) -> bool:
-    """Read the finished page again. Anything that should not be readable fails the page."""
+def _leaks(page, engines, forbidden: list[str]) -> list[OcrLine] | None:
+    """Read the finished page again: what is readable and should not be. None means that a known private
+    value is readable somewhere, so no part of the page can be trusted."""
+    out: list[OcrLine] = []
     for _, items in _ocr_items(page, engines):
         text = "\n".join(" ".join(w.text for w in row) for row in _line_groups(items))
-        if sensitive_spans(text):
-            return True
         compact = _compact(text)
-        if any(f in compact for f in forbidden):
-            return True
+        if any(f in compact for f in forbidden) or sensitive_spans(text):
+            return None
         for row in _line_groups(items):
-            words = [w for it in row if it.conf >= MIN_CONF for w in it.text.split()]
+            pairs = [(it, w) for it in row if it.conf >= MIN_CONF for w in it.text.split()]
+            flags = officer_words([w for _, w in pairs])
             # fragments of one or two characters are noise from box edges, not identifying words
-            if any(
-                not ok and len(re.sub(r"\W", "", w)) >= 3
-                for w, ok in zip(words, allowed_words(words), strict=True)
-            ):
-                return True
-    return False
+            out += [
+                it
+                for (it, w), ok in zip(pairs, flags, strict=True)
+                if not ok and len(re.sub(r"\W", "", w)) >= 3
+            ]
+    return out
+
+
+def _cover(img, items: list[OcrLine], fill):
+    from PIL import ImageDraw
+
+    d = ImageDraw.Draw(img)
+    for it in items:
+        x0, y0, x1, y1 = _px(it.bbox, *img.size)
+        d.rectangle((x0 - PAD, y0 - PAD, x1 + PAD, y1 + PAD), fill=fill)
 
 
 def _notice(size: tuple[int, int], text: str):
@@ -222,11 +241,23 @@ def make_redacted_derivative(
     is_pdf = name.lower().endswith(".pdf")
     pages = []
     for idx, img in _render_pages(name, data):
+        skew = estimate_skew(img.convert("L"))
+        if abs(skew) >= 0.5:  # boxes are level: on a tilted line they cut into the next word
+            img = straighten(img, skew)
         items = _ocr_items(img, engines[:1])[0][1]
         page, proof, shown, hidden = _compose(img, items)
         rep.boxes["hidden"] = rep.boxes.get("hidden", 0) + hidden
         rep.boxes["shown"] = rep.boxes.get("shown", 0) + shown
-        if not items or _unsafe(proof, engines, values):
+        leaks = _leaks(proof, engines, values) if items else None
+        for _ in range(
+            COVER_ROUNDS
+        ):  # one misread word must not hide a whole page: cover it, look again
+            if not leaks:
+                break
+            _cover(page, leaks, (0, 0, 0))
+            _cover(proof, leaks, (255, 255, 255))
+            leaks = _leaks(proof, engines, values)
+        if leaks is None or leaks:
             rep.residual_pages.append(idx + 1)
             page = _notice(img.size, "Masked preview withheld. This page needs manual review.")
         pages.append(page)
