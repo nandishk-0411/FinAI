@@ -204,6 +204,7 @@ def document_outcome(
     requested_reason: str | None = None,
     cross_checked: bool = True,
     unclassified: bool = False,
+    earlier_check: bool = False,
 ) -> dict:
     """The outcome of the DOCUMENT CHECK only. It is not a KYC decision and never says verified.
     `requested_reason`: the owner-safe reason when the assigned officer asked for a replacement."""
@@ -250,6 +251,12 @@ def document_outcome(
             "code": "reading",
             "label": "Being read and checked",
             "detail": "We are reading this file now.",
+        }
+    if earlier_check:  # finished by the old check; the document reader has never opened it
+        return base | {
+            "code": "waiting",
+            "label": "Not read by the document reader yet",
+            "detail": "This file went through an earlier, simpler check only.",
         }
     if has_discrepancy:
         return base | {

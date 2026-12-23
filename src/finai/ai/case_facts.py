@@ -128,6 +128,7 @@ def load(svc, queue, app_id: str) -> dict:
             unclassified=bool(ex)
             and ex["read"].get("reasons") == [UNCLASSIFIED_REASON]
             and not any(f["observed"] == CANNOT_READ for f in ex["fields"]),
+            earlier_check=svc.cfg.ai_pipeline and not ex and not latest,
             # no pipeline jobs means the legacy check, which compares everything in one pass
             cross_checked=not jobs or bool(checks and ai["status"] != "stale_replaced"),
         )

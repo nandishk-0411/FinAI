@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 
 from finai.ai.case_status import escalation
 from finai.ai.communication import notify
+from finai.ai.jobs import held_cases
 from finai.ai.modelcall import ask
 from finai.applications import AppError
 from finai.ids import opaque_id
@@ -333,7 +334,10 @@ class AssignmentService:
             (limit,),
         )
         n = 0
+        held = held_cases()
         for r in rows:
+            if r["application_id"] in held:
+                continue
             try:
                 res = self.assign(r["application_id"])
             except Exception:  # noqa: BLE001 - one broken case must not keep the others waiting
