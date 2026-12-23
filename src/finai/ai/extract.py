@@ -137,15 +137,20 @@ PRINTED_LABELS = {
     "account_number": ("account number", "account no"),
     "name": ("name", "नाम / name"),
     "father_name": ("father's name", "पिता का नाम / father's name"),
+    "total_assets": ("total assets",),
+    "total_liabilities": ("total liabilities", "total liabilities and equity"),
+    "net_profit": ("net profit",),
     "date_of_birth": ("date of birth", "जन्म की तारीख / date of birth"),
 }
 _PRINTED = {label: name for name, labels in PRINTED_LABELS.items() for label in labels}
 _NAMES = {"legal_name", "trade_name", "business_name", "account_name", "name", "father_name"}
+_AMOUNTS = {"total_assets", "total_liabilities", "net_profit"}
 _DATES = {"date_of_registration", "invoice_date", "date_of_birth"}
 
 
 def _cells(text: str) -> list[str]:
-    cells = [c.strip() for c in re.split(r"\s{2,}|\t", text) if c.strip()]
+    # a ruled line beside the text is often read as a bar
+    cells = [c for x in re.split(r"\s{2,}|\t", text) if (c := x.strip(" |"))]
     if len(cells) > 1 and re.fullmatch(r"\(?\d{1,2}[.)]?", cells[0]):
         cells = cells[1:]  # the row's serial number
     return (
@@ -164,6 +169,8 @@ def _fits(name: str, value: str) -> bool:
         return False
     if name in _NAMES:
         return not re.search(r"\d", value) and len(value) <= 80
+    if name in _AMOUNTS:
+        return _num(value) is not None
     if name in _DATES or name.endswith("date"):
         return _date(value) is not None
     if name in ("account_number", "invoice_no", "udyam_number"):
@@ -296,7 +303,9 @@ def extract_fields(doc: ReadDocument) -> list[ExtractedField]:
             one = _label_and_value(cells[0] if len(cells) == 1 else text)
             pairs = [one] if one else []
         for name, value in {n: (n, v) for n, v in reversed(pairs)}.values():
-            if name in ("registration_number", "gstin_uin") and GSTIN_RX.fullmatch(value):
+            if name in ("registration_number", "gstin_uin") and GSTIN_RX.fullmatch(
+                re.sub(r"\s", "", value)
+            ):
                 name = "gstin"  # what form GST REG-06 calls it
             if not value or UNREADABLE_MARKS.search(value):
                 out.append(

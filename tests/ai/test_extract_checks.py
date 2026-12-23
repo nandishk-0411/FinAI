@@ -242,6 +242,17 @@ def test_invoice_subtotal_and_taxes_are_not_added_twice():
     assert [x.status for x in r] == [Verification.DISCREPANCY] and "subtotal" in r[0].detail
 
 
+def test_both_sides_of_a_balance_sheet_row_are_read():
+    row = "Total Liabilities  1,525,000.00  Total Assets  {}"
+    for assets, want in (
+        ("1,525,000.00", Verification.MATCHED),
+        ("1,625,000.00", Verification.DISCREPANCY),
+    ):
+        d, fs, f = got(["Balance Sheet as at 31st March 2026", row.format(assets)])
+        assert f["total_assets"] == assets and f["total_liabilities"] == "1,525,000.00"
+        assert [x.status for x in by_kind(run_checks([(d, fs)]), "balance_sheet")] == [want]
+
+
 def test_address_proofs_have_their_own_type():
     bill = "Electricity Bill\nConsumer Number 000\nService Address 14 Example Lane\nDue Date 01/12/2026"
     assert classify(bill)[0] == "address_proof"

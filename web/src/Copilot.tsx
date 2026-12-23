@@ -29,7 +29,12 @@ export default function Copilot({ s, id, docs, offline, onOpenEvidence, onOpenDr
   const base: Row[] = (hist.data?.messages ?? []).map((m) => ({ id: m.id, role: m.role, body: m.body, citations: m.citations, mode: m.mode, flags: m.flags, created_at: m.created_at }));
   const seen = new Set(base.map((m) => m.id));
   const rows = [...base, ...extra.filter((m) => !seen.has(m.id))];
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [rows.length]);
+  const shown = useRef<number | null>(null); // the saved history must not pull the page down when it opens
+  useEffect(() => {
+    if (hist.data === null) return;
+    if (shown.current !== null && rows.length > shown.current) end.current?.scrollIntoView({ block: "nearest" });
+    shown.current = rows.length;
+  }, [hist.data, rows.length]);
 
   async function ask(q: string) {
     const body = q.trim();

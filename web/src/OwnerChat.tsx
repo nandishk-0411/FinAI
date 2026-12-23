@@ -15,7 +15,12 @@ export default function OwnerChat({ s, id, offline }: { s: Session; id: string; 
   const [err, setErr] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const msgs = (log.data ?? []).filter((m) => !m.is_draft);
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [msgs.length]);
+  const shown = useRef<number | null>(null); // the saved history must not pull the page down when it opens
+  useEffect(() => {
+    if (log.data === null) return;
+    if (shown.current !== null && msgs.length > shown.current) end.current?.scrollIntoView({ block: "nearest" });
+    shown.current = msgs.length;
+  }, [log.data, msgs.length]);
 
   async function ask(q: string) {
     const body = q.trim();
