@@ -307,6 +307,11 @@ def test_a_case_from_before_the_reader_can_be_carried_on_after_the_release(
     assert new.get(f"/api/owner/applications/{aid}/overview", headers=owner).is_success
 
     worker = make_worker(new)
+    monkeypatch.setenv("FINAI_HOLD_CASES", f"APP-11111111,{aid}")  # blocked beats named
+    monkeypatch.setenv("FINAI_ADOPT_CASES", aid)
+    worker.drain()
+    assert not new.svc.db.run("select 1 as x from supervisor_runs")
+    monkeypatch.delenv("FINAI_HOLD_CASES")
     for name in ("", "APP-00000000", aid):  # only a case the owner has named is ever touched
         monkeypatch.setenv("FINAI_ADOPT_CASES", name)
         assert not new.svc.db.run("select 1 as x from supervisor_runs")
@@ -341,26 +346,32 @@ def test_the_backup_restores_to_the_same_data_on_the_live_structure(empty, tmp_p
             )
         )
     )
-    folder = tmp_path / "copy"
+    copy, pw = tmp_path / "copy.enc", "a long test password"
     try:
-        note = backup.take(folder, empty.get_uri(), "https://x.example", "k", http)
+        note = backup.take(copy, pw, empty.get_uri(), "https://x.example", "k", http)
         assert note["tables"]["applications"]["rows"] == 1 and len(note["files"]) == 1
         with pytest.raises(backup.Stop, match="not empty"):  # never over existing data
-            backup.restore(folder, empty.get_uri())
+            backup.restore(copy, pw, empty.get_uri())
         # the release's steps lose nothing, and the copy still goes into the old structure
         apply(empty, [n for n in every() if n not in PRODUCTION])
         assert rows(empty, "select business_name from applications")[0]["business_name"]
         with pytest.raises(backup.Stop, match="same migrations"):
-            backup.restore(folder, empty.get_uri())
-        assert backup.prove(folder)["tables"] == note["tables"]
-        table = folder / "tables" / "applications.txt"
-        table.write_bytes(table.read_bytes().replace(aid.encode(), b"APP-00000000"))
+            backup.restore(copy, pw, empty.get_uri())
+        assert backup.prove(copy, pw)["tables"] == note["tables"]
+        sealed = copy.read_bytes()
+        assert b"backup-owner@example.com" not in sealed and aid.encode() not in sealed
+        with pytest.raises(backup.Stop, match="Wrong password"):
+            backup.prove(copy, "another password")
+        copy.write_bytes(sealed[:-9] + bytes([sealed[-9] ^ 1]) + sealed[-8:])
         with pytest.raises(backup.Stop, match="damaged"):
-            backup.prove(folder)
+            backup.prove(copy, pw)
+        with pytest.raises(backup.Stop, match="exists"):
+            backup.take(copy, pw, empty.get_uri())
     finally:
         empty.psql("drop schema storage cascade")
 
 
-def test_the_backup_is_refused_inside_a_git_folder():
-    with pytest.raises(backup.Stop, match="Git"):
-        backup.take(MIG / "never", "postgresql://nobody")
+def test_the_backup_is_refused_in_git_and_shared_folders(tmp_path):
+    for place, why in ((MIG / "x.enc", "Git"), (tmp_path / "OneDrive - Bank" / "x.enc", "shared")):
+        with pytest.raises(backup.Stop, match=why):
+            backup.take(place, "p", "postgresql://nobody")
