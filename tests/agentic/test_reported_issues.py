@@ -47,6 +47,21 @@ def test_replacing_one_file_does_not_read_the_others_again(world):
     assert len(new) == 1 and new[0]["document_id"] not in before
 
 
+def test_a_finding_about_a_replaced_file_is_not_shown_while_the_new_copy_waits(world):
+    aid, inv = case_with_invoice(world, INV_BAD)
+    found = lambda: [
+        c for c in workspace(world, aid)["checks"] if c["status"] == "discrepancy_found"
+    ]  # noqa: E731
+    assert any(e.startswith(inv["id"]) for c in found() for e in c["evidence_ids"])
+    assert (
+        replace(world, aid, inv["id"], "invoice2.pdf", pdf(INV_BAD + ["Copy: 2"])).status_code
+        == 200
+    )
+    assert not [c for c in found() if any(e.startswith(inv["id"]) for e in c["evidence_ids"])]
+    make_worker(world).drain()  # the new copy has the same fault, so the finding comes back
+    assert any(c["evidence_ids"] for c in found())
+
+
 def test_the_same_rescan_request_clicked_twice_is_recorded_once(world):
     aid, _ = case_with_invoice(world, INV_BAD)
     h = officer_of(world, aid)

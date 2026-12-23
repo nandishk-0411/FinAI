@@ -74,6 +74,14 @@ def load(svc, queue, app_id: str) -> dict:
         )
     ]
     current = {d["id"] for d in docs}
+    if ai and ai["status"] == "stale_replaced":
+        # A file was replaced and the new copy is not checked yet. A finding that rests on the old
+        # copy is not a finding about this case any more; the re-run brings back what still holds.
+        checks = [
+            c
+            for c in checks
+            if (ids := c.get("evidence_ids")) and all(e.split(":", 1)[0] in current for e in ids)
+        ]
     asked = {r["document_id"]: r["reason"] for r in doc_requests if r["document_id"] in current}
     corrections = [
         dict(r)
