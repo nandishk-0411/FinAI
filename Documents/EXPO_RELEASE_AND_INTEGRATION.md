@@ -27,13 +27,16 @@ refused masked copy is not requested again on its own; the owner never sees inte
 **B. Backup (owner)**. The Supabase plan is the free one, so do not count on a ready backup to restore from. `pg_dump` on the project
 laptop is version 16 and refuses this server (17.12), and a database dump holds none of the uploaded files. `scripts/backup.py` copies
 every table at one moment, read-only, and every stored file.
-- [ ] `python scripts/backup.py take C:\Users\<you>\KYCBOT-backup\live-before-release.enc`. It asks for a new backup password, the
+- [x] `python scripts/backup.py take C:\Users\<you>\KYCBOT-backup\live-before-release.enc`. It asks for a new backup password, the
       **Session pooler** string (port 5432), the database password and the service_role key, all hidden. The copy is one encrypted file; nothing
       readable is written. Git, OneDrive and shared folders are refused. **Keep the backup password safe: without it the copy is useless.**
-- [ ] `python scripts/backup.py prove <the same file>`. It restores into an empty local database built from our migrations, compares
+- [x] `python scripts/backup.py prove <the same file>`. It restores into an empty local database built from our migrations, compares
       every table byte for byte, and deletes that database. **No "PROVED", no release.** Tested on production's structure with made-up data
       (`tests/test_migrations_postgres.py`).
-- [ ] On 23 December production held 9 users, 5 cases, 8 files and 1 decision.
+- [x] **Done and proved on 23 December, 16:19 UTC:** 18 tables, 1,080 rows (8 users, 5 cases, 8 documents, 1 decision) and 8 files; the restored copy
+      was identical and every file matched the fingerprint production had noted. If production is used again before the release, take a new one.
+- Not in the backup: Supabase's own list of Google sign-ins. The release does not touch it. In a *new* project people's Google accounts would have
+  to be linked again.
 - To go back to it: an empty Supabase project with the same four migrations, then `backup.py restore`, then upload the files folder.
 
 **C. Database (owner)**
@@ -93,7 +96,7 @@ read even then. It has no officer, so no officer sees its photos now.
 
 ## 3. After the release
 
-- [ ] **First: sign in with Google** in each role. The sign-in code is the same as on the version now live, all 9 accounts are linked to Google, and
+- [ ] **First: sign in with Google** in each role. The sign-in code is the same as on the version now live, all 8 accounts are linked to Google, and
       the new sign-in page was checked in Google-only mode for each role; the real round trip through Google can only be tried here.
 - [ ] Sign in as each role; upload one made-up invoice with a wrong total; ask for a new file; replace it; decide.
 - [ ] Reload and sign in again: everything is still there. Download both reports.

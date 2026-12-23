@@ -336,6 +336,9 @@ def test_the_backup_restores_to_the_same_data_on_the_live_structure(empty, tmp_p
     ).json()["id"]
     empty.psql(
         "create schema storage; create table storage.objects(name text, bucket_id text, metadata jsonb);"
+        "insert into documents(id,application_id,owner_user_id,original_filename,storage_path,"
+        "mime_type,size_bytes,sha256) select 'd1',id,owner_user_id,'one.pdf','x','application/pdf',5,"
+        f"'{backup.sha(b'%PDF-')}' from applications;"
         "insert into storage.objects values ('u/a/one.pdf','pannadesk-documents','{\"size\": 5}'),"
         "('x','another-bucket','{\"size\": 1}');"
     )
@@ -357,7 +360,9 @@ def test_the_backup_restores_to_the_same_data_on_the_live_structure(empty, tmp_p
         assert rows(empty, "select business_name from applications")[0]["business_name"]
         with pytest.raises(backup.Stop, match="same migrations"):
             backup.restore(copy, pw, empty.get_uri())
-        assert backup.prove(copy, pw)["tables"] == note["tables"]
+        proof = backup.prove(copy, pw)
+        assert proof["tables"] == note["tables"] and proof["matching"] == 1
+        backup.tell(proof, "PROVED")
         sealed = copy.read_bytes()
         assert b"backup-owner@example.com" not in sealed and aid.encode() not in sealed
         with pytest.raises(backup.Stop, match="Wrong password"):
