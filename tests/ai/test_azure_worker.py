@@ -27,6 +27,7 @@ def azure(monkeypatch):
         "state": "Enabled",
         "regions": ["Central India", "southeastasia"],
         "blocked": set(),
+        "service": "Registered",
         "cores": 4,
         "family": 4,
         "calls": [],
@@ -38,6 +39,8 @@ def azure(monkeypatch):
             return {"id": "sub"}
         if a[0] == "rest":
             return {"state": world["state"], "subscriptionPolicies": world["policy"]}
+        if a[:2] == ("provider", "show"):
+            return {"registrationState": world["service"]}
         if a[:2] == ("policy", "assignment"):
             return [{"parameters": {"listOfAllowedLocations": {"value": world["regions"]}}}]
         if a[:2] == ("vm", "list-skus"):
@@ -100,6 +103,12 @@ def test_refuses_a_disabled_subscription_and_too_few_processors(azure):
         aw.check()
     azure["state"] = "Disabled"
     with pytest.raises(aw.Stop, match="not Enabled"):
+        aw.check()
+
+
+def test_a_new_account_is_told_to_switch_the_service_on(azure):
+    azure["service"] = "NotRegistered"
+    with pytest.raises(aw.Stop, match="not switched on"):
         aw.check()
 
 

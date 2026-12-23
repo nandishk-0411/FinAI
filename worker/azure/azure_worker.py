@@ -152,6 +152,13 @@ def options():
 def check():
     subscription()
     print("Subscription: Azure for Students, enabled, spending limit ON.")
+    if (az("provider", "show", "-n", "Microsoft.Compute") or {}).get(
+        "registrationState"
+    ) != "Registered":
+        raise Stop(
+            "Azure's machine service is not switched on for this account yet, so no processors are "
+            "listed. It is free:\n  az provider register -n Microsoft.Compute --wait"
+        )
     found = options()
     if not found:
         raise Stop("No 4 GB machine is available to this subscription. Nothing was created.")
