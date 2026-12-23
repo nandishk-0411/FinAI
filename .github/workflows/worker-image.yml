@@ -3,7 +3,7 @@ name: Worker image
 on:
   push:
     branches: ["integration/**"]
-    paths: ["worker/**", "src/finai/**", ".dockerignore", ".github/workflows/worker-image.yml"]
+    paths: ["worker/**", "src/finai/**", "web/**", ".dockerignore", ".github/workflows/worker-image.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,3 +28,23 @@ jobs:
       - name: Refuses to start without its database settings
         run: |
           if timeout 180 docker run --rm --network none -e FINAI_AI_PIPELINE=1 -e FINAI_DEMO_MODE=1 kycbot-doc-worker; then exit 1; else code=$?; test "$code" -ne 124; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: The whole workflow in a browser, on scans read by this image
+        working-directory: web
+        env:
+          E2E_PARSER: docling
+          E2E_PYTHON: ./e2e/in_image.sh
+          E2E_SHOTS: "1"
+        run: |
+          npm ci && npm run build && npx playwright install --with-deps chromium
+          npx playwright test agentic.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: docs/screenshots/*.png
+          retention-days: 3

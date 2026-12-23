@@ -83,6 +83,12 @@ test("landing page leads to every portal and to sign-up", async ({ browser }) =>
   await page.goto("/#/");
   await page.getByRole("button", { name: /Get Started/ }).first().click();
   await expect(page).toHaveURL(/#\/signup\/owner/);
+  // the form always follows the address, also when only the address changes
+  await expect(page.getByRole("tab", { name: "Create Account" })).toHaveAttribute("aria-selected", "true");
+  await page.goto("/#/signin/owner");
+  await expect(page.getByRole("tab", { name: "Sign In" })).toHaveAttribute("aria-selected", "true");
+  await page.goto("/#/signup/owner");
+  await expect(page.getByRole("tab", { name: "Create Account" })).toHaveAttribute("aria-selected", "true");
   await ctx.close();
 });
 

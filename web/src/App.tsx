@@ -97,7 +97,7 @@ export default function App() {
   );
   if (phase === "anon" || !s || !user) {
     const m = authRoute.exec(path);
-    if (m) return <Suspense fallback={<div className="boot" role="status">Opening sign in…</div>}><Auth mode={m[1] === "signin" ? "in" : "up"} role={m[2] as Role} onIn={signIn} onBack={() => go("/")} offline={offline} /></Suspense>;
+    if (m) return <Suspense fallback={<div className="boot" role="status">Opening sign in…</div>}><Auth key={path} mode={m[1] === "signin" ? "in" : "up"} role={m[2] as Role} onIn={signIn} onBack={() => go("/")} offline={offline} /></Suspense>;
     return <Suspense fallback={<div className="boot" role="status">Opening KYCBOT…</div>}><FrontDoor go={(mode, role) => go(`/${mode === "in" ? "signin" : "signup"}/${role}`)} /></Suspense>;
   }
   const view: View = path === "/profile" ? "profile" : path === "/security" ? "security" : "home";
