@@ -13,7 +13,10 @@ refused masked copy is not requested again on its own; the owner never sees inte
 
 `main` deploys to the live site. **Merging needs the owner's approval, and the database must be ready first.**
 
-**A. Ready to start**
+**A. Ready to start.** The release waits until every box here is ticked.
+- [x] The document reader is built on Azure and reads a sample page there.
+- [ ] The two preview keys are entered (**owner**).
+- [ ] The whole scanned workflow has passed on the preview, in all three portals, with several cases and officers.
 - [ ] The branch passes CI and "Worker image", and the owner has tried the preview in all three roles.
 - [ ] The document reader has read the test invoice on the preview (`/api/ready` says `document_reader: running`).
 
@@ -45,6 +48,10 @@ refused masked copy is not requested again on its own; the owner never sees inte
 **E. Document reader (owner)**
 - [ ] One worker with 4 GB on the production database. The Azure script accepts **only the preview project**, on purpose;
       moving it needs a reviewed change. One machine can serve one database.
+- [ ] Choose: (1) move the preview machine to production for the expo, at no extra cost, but then the preview has no reader; or
+      (2) a second machine, about $37.53 a month more. The account's limit allows it, but the $100 then lasts about 5 weeks.
+- [ ] The machine must run the same version as the site: `azure_worker.py update` from the released commit.
+- [ ] Credit: read what is left on the day. If the credit runs out the machine stops and files wait unread.
 
 **F. Release (owner)**
 - [ ] Release branch from `integration/expo-redesign`; in it, remove both mentions of `integration/expo-redesign` from
