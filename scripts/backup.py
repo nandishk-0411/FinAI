@@ -224,7 +224,7 @@ def prove(file: Path, password: str) -> dict:
     """Restore into a throwaway local database whose structure comes from the migrations."""
     import pgserver
 
-    note, _ = load(file, password)
+    note, parts = load(file, password)
     place = tempfile.mkdtemp(prefix="kycbot-prove-")
     try:
         srv = pgserver.get_server(place, cleanup_mode="stop")
@@ -236,7 +236,17 @@ def prove(file: Path, password: str) -> dict:
                     if layout(c) == note["layout"]:
                         break
                 srv.psql(p.read_text(encoding="utf-8").split("-- private bucket")[0])
-            return restore(file, password, srv.get_uri())
+            restore(file, password, srv.get_uri())
+            with psycopg.connect(srv.get_uri()) as c:  # the site noted a fingerprint per upload
+                want = [x[0] for x in c.execute("select sha256 from documents").fetchall()]
+            have = [x["sha256"] for x in note["files"].values()]
+            note["matching"] = sum(w in have for w in want)
+            if note["files"] and note["matching"] != len(want):
+                raise Stop(
+                    f"Only {note['matching']} of {len(want)} uploaded files came back unchanged."
+                )
+            note["bytes"] = sum(len(v) for k, v in parts.items() if k.startswith("files/"))
+            return note
         finally:
             srv.cleanup()
     finally:  # the restored copy is readable, so it must really be gone
@@ -255,24 +265,83 @@ def tell(note: dict, words: str) -> None:
     for t in ("users", "applications", "documents", "decisions"):
         if t in note["tables"]:
             print(f"  {t}: {note['tables'][t]['rows']}")
+    if "matching" in note:
+        n, kb = note["matching"], note["bytes"] // 1024
+        print(f"  uploaded files identical to what the site recorded: {n} ({kb} KB)")
 
 
 def ask(label: str) -> str:
-    return getpass.getpass(label + " (hidden), then Enter: ").strip().strip("\"'")
+    """One secret; on Windows a star for each character, so that typing is seen to work."""
+    label += ", then Enter:\n> "
+    if os.name != "nt" or not sys.stdin.isatty():
+        got = getpass.getpass(label)
+    else:
+        import msvcrt
+
+        print(label, end="", flush=True)
+        got = ""
+        while (ch := msvcrt.getwch()) not in "\r\n":
+            if ch == "\x03":
+                raise KeyboardInterrupt
+            if ch in "\x00\xe0":
+                msvcrt.getwch()  # an arrow or function key: two codes, neither is text
+            elif ch == "\b":
+                if got:
+                    got = got[:-1]
+                    print("\b \b", end="", flush=True)
+            elif ch >= " ":
+                got += ch
+                print("*", end="", flush=True)
+        print(f"  ({len(got)} characters)")
+    return got.strip().strip("\"'")
+
+
+def new_password() -> str:
+    while True:
+        password = ask("Choose a NEW password for the backup, 12 characters or more")
+        if len(password) < 12:
+            print("Too short. Try again.")
+        elif ask("The same password again") != password:
+            print("The two were not the same. Try again.")
+        else:
+            return password
 
 
 def database() -> tuple[str, str]:
-    db = ask("Session pooler connection string")
-    if hole := re.search(r"\[YOUR-[A-Z-]*PASSWORD\]", db, re.I):
-        db = db.replace(hole[0], urllib.parse.quote(ask("Database password"), safe=""))
-    ref = re.fullmatch(
-        r"postgres(?:ql)?://postgres\.([a-z]{20}):.+@[a-z0-9.-]+\.pooler\.supabase\.com:5432/postgres",
-        db,
-    )
-    if not ref:
-        raise Stop("That is not a Supabase Session pooler string (port 5432). Nothing was done.")
-    print("Project:", ref[1])
-    return db, ref[1]
+    while True:
+        db = ask("Session pooler connection string (port 5432)")
+        if hole := re.search(r"\[YOUR-[A-Z-]*PASSWORD\]", db, re.I):
+            db = db.replace(hole[0], urllib.parse.quote(ask("Database password"), safe=""))
+        ref = re.fullmatch(
+            r"postgres(?:ql)?://postgres\.([a-z]{20}):.+@[a-z0-9.-]+\.pooler\.supabase\.com:(\d+)/postgres",
+            db,
+        )
+        if not ref:
+            print("That is not a Supabase pooler string. Copy the whole line. Try again.")
+        elif ref[2] != "5432":
+            print("That is the Transaction pooler (6543). Choose Session pooler. Try again.")
+        else:
+            try:
+                psycopg.connect(db, connect_timeout=20, prepare_threshold=None).close()
+            except psycopg.OperationalError as e:
+                wrong = "password" in str(e).lower()
+                print("Wrong database password." if wrong else "Could not connect.", "Try again.")
+                continue
+            print("Connected to project:", ref[1])
+            return db, ref[1]
+
+
+def storage_key(url: str) -> str:
+    while True:
+        key = ask("service_role key of the same project")
+        r = httpx.get(
+            f"{url}/storage/v1/bucket/{BUCKET}",
+            headers={"apikey": key, "Authorization": f"Bearer {key}"},
+            timeout=30,
+        )
+        if r.status_code == 200:
+            return key
+        print("The file storage did not accept that key. Try again.")
 
 
 def main(argv: list[str]) -> None:
@@ -284,14 +353,12 @@ def main(argv: list[str]) -> None:
         return tell(note, "PROVED, it restores and is identical")
     if what == "take":
         private_place(file)
-        password = ask("Choose a NEW password for the backup, 12 characters or more")
-        if len(password) < 12:
-            raise Stop("That is too short. Nothing was copied.")
-        if ask("The same password again") != password:
-            raise Stop("The two were not the same. Nothing was copied.")
+        password = new_password()
         db, ref = database()
-        key = ask("service_role key of the same project")
-        return tell(take(file, password, db, f"https://{ref}.supabase.co", key), "COPIED")
+        url = f"https://{ref}.supabase.co"
+        key = storage_key(url)
+        print("Copying...")
+        return tell(take(file, password, db, url, key), "COPIED")
     password = ask("Backup password")
     db, ref = database()
     if (
