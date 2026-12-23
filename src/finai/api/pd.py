@@ -273,6 +273,7 @@ def register(
                 if not newer:
                     return {"recorded": b.decision, "duplicate": True}
             exceptions: list[str] = []
+            corrected: list[dict] = []
             why = None
             if b.decision == "APPROVE":
                 from finai.ai import decision_gate
@@ -280,6 +281,11 @@ def register(
                 found = decision_gate.review(svc, svc.ai_queue, app_id)
                 why = decision_gate.refusal(found, b.evidence_version, b.acknowledged, b.reason)
                 exceptions = [x.code for x in found.exceptions]
+                corrected = [
+                    {"kind": x.code.split(":")[1], "detail": x.text}
+                    for x in found.exceptions
+                    if x.code.startswith("corrected:")
+                ]
             if why is None:
                 svc.db.run(
                     "INSERT INTO decisions(packet_id,seq,decision,reason,officer,recorded_at) "
@@ -331,7 +337,7 @@ def register(
             else "A KYC officer recorded a decision on your application.",
         )
         if b.decision != "REQUEST_RESCAN":
-            visits.remember(svc, app_id, b.decision, b.reason)
+            visits.remember(svc, app_id, b.decision, b.reason, corrected)
         refresh_after_change(svc, app_id)  # persists the consolidated KYC report; never raises
         return {"recorded": b.decision}
 

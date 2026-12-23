@@ -13,7 +13,7 @@ from tests.ai.conftest import make_worker, new_case, upload
 from finai.agent1.shield import leaks, mask
 from finai.agents.decision import TransportDecisionClient
 from finai.agents.facts import build_facts
-from finai.ai import copilot
+from finai.ai import copilot, visits
 from finai.ai.privacy import PrivacyGate
 
 PEOPLE = ("Vikram", "VIKRAM", "Shah", "SHAH", "Asha", "ASHA", "Patel", "PATEL", "Ravi", "Nair")
@@ -129,6 +129,8 @@ TYPED = [
     "\u0938\u093e\u091d\u0947\u0926\u093e\u0930: \u0906\u0936\u093e \u092a\u091f\u0947\u0932 (asha patel)",
     "\u0aae\u0abe\u0ab2\u0abf\u0a95 \u0a86\u0ab6\u0abe \u0aaa\u0a9f\u0ac7\u0ab2",
     "please read asha_patel_pan.pdf again",
+    "please read asha_patel_pan.json again",
+    "Is [Asha Patel] the owner, or doc-asha or PERSON_ASHA?",
 ]
 SECRET = (
     "asha",
@@ -200,3 +202,56 @@ def test_an_ordinary_question_still_reaches_the_model_in_full():
         "I can't open the invoice. Please check again!",
     ):
         assert "[HIDDEN]" not in typed_text(q), typed_text(q)
+
+
+def test_numbers_typed_in_pieces_are_hidden():
+    from finai.redaction import typed_text
+
+    for t in ("account 123456 789012 34", "born 12 3 1987", "call 98765-43210"):
+        assert not any(c.isdigit() for c in typed_text(t)), typed_text(t)
+    assert "51,000" in typed_text("the total is 51,000")
+
+
+def test_a_reason_the_officer_typed_never_reaches_a_model(world):  # noqa: F811
+    """The reason is part of what the owner must do, so it is inside the requirements sent on."""
+    aid = new_case(world)
+    doc = upload(world, aid, "vikram.pdf", synth.digital_pdf([["Tax Invoice", "Qty: 40"]]))
+    upload(
+        world, aid, "deed.pdf", synth.digital_pdf([["Partnership Deed", "Partner 1: Ravi Nair"]])
+    )
+    make_worker(world).drain()
+    assign(world, aid, world.officer)
+    r = world.post(
+        f"/api/officer/cases/{aid}/documents/{doc['id']}/request-replacement",
+        headers=world.officer,
+        json={"reason": "Please ask Asha Patel to sign page two again."},
+    )
+    assert r.status_code == 200, r.text
+    spy = Spy({"text": "Please send the file.", "citations": [], "officer_questions": []})
+    world.svc.live_decider = TransportDecisionClient(spy)
+    world.svc.chat(SimpleNamespace(id=uid(world, world.owner), role="owner"), aid, "What next?")
+    visits.prepare_partner(world.svc, aid)
+    me = SimpleNamespace(id=uid(world, world.officer), role="officer", full_name="Officer")
+    for tool in ("explain_missing_requirements", "get_case_history", "draft_customer_request"):
+        loop = Spy(None)
+        replies = [
+            {"action": "tool", "tool": tool, "args": {}},
+            {"action": "final", "answer": "Done.", "citations": []},
+        ]
+        loop.complete = lambda s, u, n, r=replies, sent=loop.sent: (
+            sent.append(u) or json.dumps(r[min(len(sent), 2) - 1])
+        )
+        copilot.ask(world.svc, world.svc.ai_queue, aid, me, "What is needed?", loop, True)
+        spy.sent += loop.sent
+    assert len(spy.sent) >= 8
+    assert any("sign page two" in s for s in spy.sent)  # the useful part stays
+    assert not [n for n in SECRET if n in " ".join(spy.sent).lower()]
+
+
+def test_a_hosted_decision_service_gets_the_same_masked_facts():
+    from finai.agents.decision import outbound
+
+    facts = {"question": "is asha patel the owner", "typed": ["Ask Ravi Nair"]}
+    facts |= {"checklist": ["bill.pdf: Ask Ravi Nair"], "memory": [{"text": "Vikram Shah came"}]}
+    out = json.dumps(outbound(facts)).lower()
+    assert not [n for n in SECRET if n in out] and "typed" not in out

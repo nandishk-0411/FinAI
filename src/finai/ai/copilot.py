@@ -34,7 +34,7 @@ from finai.ai.wording import label, plain, sentence
 from finai.ids import opaque_id
 from finai.mcp_client import McpBlocked
 from finai.mcp_server import COPILOT_SESSION
-from finai.redaction import safe_field, typed_text
+from finai.redaction import hide_files, hide_typed, safe_field, typed_text
 from finai.vectors import cosine, embed
 
 MAX_STEPS = 4
@@ -98,6 +98,7 @@ class CopilotTools:
             for f in ex["fields"]
         ]
         self.gate.learn_from_fields(allf)
+        self.typed_by_people = svc.typed_by_people(app_id)
 
     # -- helpers ------------------------------------------------------------------------
     def _safe_text(self, t: str) -> str:
@@ -541,7 +542,7 @@ def _finish(
         answer = mask(answer, strict=False).text
     except ShieldError:
         answer = "[Answer withheld: it contained personal data.]"
-    if not valid and not tools.records:
+    if not answer or (not valid and not tools.records):  # an empty reply is not an answer
         insufficient = True
         answer = INSUFFICIENT
     # enforced here, not left to the model: unverified checks are never silently dropped
@@ -565,6 +566,8 @@ def _model_loop(
             "tool_results": results,
             "must_answer_now": step == MAX_STEPS,
         }
+        payload = hide_typed(payload, tools.typed_by_people)
+        payload, _ = hide_files(payload)
         tools.gate.egress_check(payload)  # PrivacyBlocked stops the call
         raw = transport.complete(SYSTEM, json.dumps(payload, ensure_ascii=False), 1200)
         msg = extract_json(raw)

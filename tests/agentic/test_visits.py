@@ -14,6 +14,7 @@ from tests.agentic.test_backend_gaps import (
 from tests.ai.agentic import assign, decision_body
 from tests.ai.conftest import upload
 
+from finai.agents.case_partner import GENERIC_QS
 from finai.agents.decision import TransportDecisionClient
 from finai.ai import copilot, visits
 
@@ -113,6 +114,7 @@ def test_the_partner_asks_the_model_once_per_state_and_only_about_open_items(wor
     assert visits.prepare_partner(world.svc, aid) is False  # nothing changed: no second call
     assert len([s for s in spy.sent if "supported" in s]) == n
     cp = visits.view(world.svc, aid)
+    assert not set(cp["officer_questions"]) & set(GENERIC_QS)
     assert cp["mode"] == "model" and "Could you explain item 1?" in cp["officer_questions"]
 
 
@@ -142,5 +144,9 @@ def test_the_copilot_can_answer_about_earlier_visits(world):
 
 def test_decide_still_works_when_memory_cannot_be_written(world, monkeypatch):
     aid, _ = case_with_invoice(world, INV_GOOD)
-    monkeypatch.setattr(world.svc.memory, "add", lambda *a: (_ for _ in ()).throw(ValueError("no")))
+    monkeypatch.setattr(
+        world.svc.memory,
+        "add",
+        lambda *a: (_ for _ in ()).throw(RuntimeError("database is locked")),
+    )
     assert decide(world, aid).status_code == 200

@@ -83,6 +83,38 @@ def _normalise(name: str, observed: str) -> str | None:
     return None
 
 
+# Printed labels in Hindi and Gujarati, mapped to the field name the checks use. Only an exact label
+# counts; anything else on the line is left alone, as with an unknown English line.
+INDIC_LABELS = {
+    "legal_name": ("कानूनी नाम", "વેપારનું કાનૂની નામ", "કાનૂની નામ"),
+    "trade_name": ("व्यापार नाम", "व्यापारिक नाम", "વેપાર નામ"),
+    "owner_name": ("मालिक का नाम", "स्वामी का नाम", "માલિકનું નામ"),
+    "name": ("नाम", "નામ"),
+    "father_name": ("पिता का नाम", "પિતાનું નામ"),
+    "address": ("पता", "पंजीकृत पता", "સરનામું", "નોંધાયેલ સરનામું"),
+    "date_of_registration": ("पंजीकरण की तिथि", "पंजीकरण तिथि", "નોંધણીની તારીખ"),
+    "account_number": ("खाता संख्या", "ખાતા નંબર"),
+    "invoice_no": ("चालान संख्या", "बीजक संख्या", "बिल संख्या", "બિલ નંબર", "ઇન્વોઇસ નંબર"),
+    "invoice_date": ("चालान तिथि", "बिल की तारीख", "બિલ તારીખ"),
+    "quantity": ("मात्रा", "જથ્થો"),
+    "rate": ("दर", "દર", "ભાવ"),
+    "total": ("कुल", "कुल राशि", "કુલ", "કુલ રકમ"),
+    "pan": ("पैन", "પાન"),
+    "gstin": ("जीएसटीआईएन", "જીએસટીઆઈએન"),
+}
+_INDIC = {label: name for name, labels in INDIC_LABELS.items() for label in labels}
+_INDIC_KV = re.compile(r"^\s*([^:=;]{2,40}?)\s*[:=;]\s*(.*?)\s*$")
+
+
+def _label_and_value(text: str) -> tuple[str, str] | None:
+    if m := _KV.match(text):
+        return _key(m.group(1)), m.group(2).strip()
+    m = _INDIC_KV.match(text)
+    if m and (name := _INDIC.get(" ".join(m.group(1).split()))):
+        return name, m.group(2).strip()
+    return None
+
+
 def extract_fields(doc: ReadDocument) -> list[ExtractedField]:
     out: list[ExtractedField] = []
     skip_ids = doc.restricted  # an Aadhaar card is never read for its number
@@ -130,9 +162,8 @@ def extract_fields(doc: ReadDocument) -> list[ExtractedField]:
             continue
         if skip_ids:
             continue
-        m = _KV.match(text)
-        if m:
-            name, value = _key(m.group(1)), m.group(2).strip()
+        if pair := _label_and_value(text):
+            name, value = pair
             if not value or UNREADABLE_MARKS.search(value):
                 out.append(
                     ExtractedField(

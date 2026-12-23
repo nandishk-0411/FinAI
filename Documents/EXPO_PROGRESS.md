@@ -166,8 +166,79 @@ New: `Documents/EXPO_WORKER_AND_PREVIEW.md`, the worker host comparison and the 
 - Not re-run after the review fixes: the live Gemini tests. The masking changes only hide more text.
 - Still open: worker host, Vercel preview settings and deployment, and whether an officer screen should start the Case Partner.
 
+### 23 December 2026: overnight functional work
+Branch `integration/expo-redesign`, functional session. No screen was changed: the UI team owns the redesign. New API pieces
+for them are in `docs/api-new-for-ui.md`. Nothing deployed, nothing merged into `main`.
+
+- **Privacy.** Chat text for a model is default deny: unknown words are hidden, so a name needs no label, capital letter or
+  known language to stay private. Filenames become `FILE_1`. Tests: `tests/security/test_names_on_one_line.py`.
+- **Case Partner.** The worker now runs it for every case, once per state, in the background. Memory of earlier visits: a
+  decided case is remembered for the same owner's business only, and shown apart from current evidence. The copilot can use it.
+- **Officer corrections.** They now count for the checks, with limits: only for values read by OCR; a corrected sum must still
+  be acknowledged with a justification; a PAN or GSTIN disagreement stays blocked. A crash in the decision step when a case
+  had no older check result is fixed.
+- **Reports** can be downloaded by the owner and the assigned officer (escaped, no scripts, audited).
+- **Acceptance scenario** (35 x 250 = 8750 against 9750), start to finish: `tests/agentic/test_expo_scenario.py`.
+- **Many users:** 8 owners, 24 files, two copies of the app and two workers on a real Postgres: nothing lost, doubled or
+  mixed; the same decision sent to both copies at once was stored once; all still there from a fresh copy
+  (`tests/test_many_users.py`). This is not a speed or capacity measurement.
+- **Preview database** (`kycbot-expo-preview`), checked read-only: 38 tables, all with row security, no browser rights on any
+  table, none of our functions open to browsers, one private bucket, no users, cases or files. Its columns are identical to
+  a fresh install of our migrations. Sign-in, roles and storage **through the app** against it are not tested: that needs
+  the owner's database password and service key.
+- **Worker image** built and tested on GitHub's free runners (no secrets, nothing published): 2.2 GB, not root, base image
+  pinned, ready without network, reads six made-up scans with phone and Aadhaar numbers masked, and refuses to start
+  without its database settings. Peak memory 2.3 GB; with 2 GB it was killed. **The host needs 4 GB.**
+- **Live Gemini** (`gemini-3.5-flash-lite`, free tier, made-up documents, after the privacy tests passed):
+  two visits of one business, 39 calls, 33 answered, 5 busy (503), 1 rate limited (429), all recovered or retried. Brief, Case Partner,
+  copilot and owner chat ran on the model. No name, business name or PAN from the documents or typed in chat was in any request.
+  An empty copilot answer was found and fixed.
+  Evaluation: 64 of 64 citations valid, 48 of 48 explanations grounded, 0 private values sent, 8 of 8 injection cases
+  handled; in 2 of 8 cases the rules replaced the Case Partner's answer (3 of 8 the day before).
+- **CI** now also runs on `integration/**` branches.
+
+Known limits: chat questions with unusual words lose those words for the model; questions typed in Hindi or Gujarati
+reach the model as hidden, so the answer comes from the case's own open items.
+
+### 23 December 2026: independent review of the overnight changes
+Fixed, each with a test:
+- A reason typed by an officer ("Please ask <name> to sign") was part of the requirements sent to the model, unmasked.
+  No run so far had such a reason with a name. All staff-typed text is now default deny, in every model path, including the two
+  optional decision services that are not in use.
+- `.json` filenames, names in square brackets, and numbers typed in pieces were not hidden.
+- A correction could clear a softer finding (an expired licence, for example) without a trace. Every finding removed by a
+  correction must now be acknowledged, and is remembered for the next visit.
+- A memory error could have shown an error after a decision was saved.
+
+Accepted limit: a name made only of everyday words ("Will Price") is not recognised in chat.
+
+### 23 December 2026: second half of the night, final results
+Branch `integration/expo-redesign`, tested commit `8533ef7`. No screen was changed; nothing deployed or merged.
+
+Found by new tests and fixed:
+- **Several chats at the same moment could freeze the server for good.** One tool server was shared by all requests. The
+  version on `main` has the same fault (`tests/test_gateway_overlap.py`, `tests/agentic/test_rough_conditions.py`).
+- Hindi and Gujarati papers were never recognised, and their labels not read, so their sums were not checked
+  (`tests/ai/test_indian_languages.py`). A PAN paper that mentions a partnership was taken for a deed.
+- A PDF with invisible text was believed over what it shows (`tests/ai/test_hidden_text.py`).
+- Settings from two different Supabase projects now stop the start. New `/api/ready` for uptime checks (`tests/test_readiness.py`).
+
+Also new: one made-up person followed through every output in three languages (`tests/security/test_privacy_matrix.py`), and
+a real worker process killed half way (`tests/ai/test_worker_restart.py`).
+
+Results on `8533ef7`:
+- Python with the real OCR tests: **942 passed**, 0 failed, 2 skipped (need Ollama), 1 expected failure (Gujarati, one route).
+- Browser tests 21 of 21; ruff and the production build pass; npm reports no known vulnerabilities.
+- GitHub: CI on the same commit passes; the worker image was last built and tested on `1b02d48`, which has the same application code.
+- Live Gemini, last run: 35 calls, 34 answered, 1 rate limited; nothing private in any request.
+
+Documents: `EXPO_EVIDENCE.md` (facts for the presentation), `EXPO_RELEASE_AND_INTEGRATION.md` (joining the redesign, release,
+rollback), `EXPO_ACCEPTANCE_EVIDENCE.md`, `EXPO_WORKER_AND_PREVIEW.md`, `docs/api-new-for-ui.md`.
+
+Waiting for the owner: the preview's three secrets and database, a worker host, Google sign-in for the preview, the merge.
+
 ### 23 December 2026: UI redesign on `ui/expo-final-design`
-- Built on `integration/expo-redesign` (`c837513`) plus the landing work of PR 71. Front end only; not merged, not deployed.
+- Built on `integration/expo-redesign` (`d88c7bf`) plus the landing work of PR 71. Front end only; not merged, not deployed.
 - Landing page now follows one made-up invoice from upload to decision. All three portals, sign-in, profile and security are
   redesigned on one design system, using the existing endpoints. Report: `docs/ui-redesign.md`.
 - Browser tests 22 of 22 in sample mode; production build passes; no sideways scroll from 320 to 1440 px.

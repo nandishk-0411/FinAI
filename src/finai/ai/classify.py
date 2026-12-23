@@ -10,7 +10,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     ),
     "pan_card": (
         ("permanent account number", "income tax department"),
-        ("pan card", "permanent account number card"),
+        ("pan card", "permanent account number card", "pan extract"),
     ),
     "udyam_registration": (
         ("udyam", "msme", "enterprise name", "type of enterprise", "ministry of micro"),
@@ -29,7 +29,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("shops & establishments", "shops and establishments act"),
     ),
     "partnership_deed": (
-        ("partners", "partnership", "firm", "profit sharing", "capital contribution"),
+        ("partners", "partner", "partnership", "profit sharing", "capital contribution", "clause"),
         ("partnership deed", "deed of partnership"),
     ),
     "balance_sheet": (
@@ -48,6 +48,26 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     # restricted: recognised only so it can be handled specially, never read for its number
     "aadhaar": (("aadhaar", "uidai", "unique identification authority"), ("aadhaar card",)),
 }
+# The same documents in Hindi and Gujarati: the printed title and the issuing office. Checked first by
+# their own rule, because one official title is already clear evidence (weight 2 each).
+INDIC: dict[str, tuple[str, ...]] = {
+    "gst_certificate": (
+        "वस्तु एवं सेवा कर", "वस्तु और सेवा कर", "माल और सेवा कर", "माल एवं सेवा कर",
+        "વસ્તુ અને સેવા કર", "માલ અને સેવા કર",
+    ),
+    "pan_card": (
+        "आयकर विभाग", "स्थायी खाता संख्या", "स्थायी लेखा संख्या",
+        "આવકવેરા વિભાગ", "કાયમી ખાતા નંબર",
+    ),
+    "udyam_registration": ("उद्यम पंजीकरण", "उद्यम रजिस्ट्रेशन", "ઉદ્યમ નોંધણી"),
+    "tax_invoice": ("कर चालान", "कर बीजक", "टैक्स इनवॉइस", "કર ભરતિયું", "ટેક્સ ઇન્વોઇસ"),
+    "bank_statement": (
+        "बैंक विवरण", "बैंक स्टेटमेंट", "प्रारंभिक शेष", "अंतिम शेष",
+        "બેંક નિવેદન", "બેંક સ્ટેટમેન્ટ", "પ્રારંભિક બાકી", "અંતિમ બાકી",
+    ),
+    "partnership_deed": ("साझेदारी विलेख", "भागीदारी विलेख", "ભાગીદારી ખત", "ભાગીદારી દસ્તાવેજ"),
+    "shop_act_licence": ("दुकान एवं स्थापना", "दुकान और स्थापना", "દુકાન અને સંસ્થા"),
+}  # fmt: skip
 RESTRICTED = frozenset({"aadhaar"})
 MIN_SCORE = 2.0  # one stray word is not a document type
 
@@ -57,8 +77,11 @@ def classify(text: str) -> tuple[str, float, list[str]]:
     low = re.sub(r"\s+", " ", text.lower())
     scored = []
     for kind, (kw, strong) in RULES.items():
-        hits = [k for k in kw if k in low] + [s for s in strong if s in low]
-        score = sum(1.0 for k in kw if k in low) + sum(2.0 for s in strong if s in low)
+        # whole words: "partnership" must not count as "partners" too
+        weak = [k for k in kw if re.search(rf"\b{re.escape(k)}\b", low)]
+        titles = [s for s in (*strong, *INDIC.get(kind, ())) if s in low]
+        hits = weak + titles
+        score = len(weak) + 2.0 * len(titles)
         scored.append((score, kind, hits))
     scored.sort(reverse=True)
     top, second = scored[0], scored[1]

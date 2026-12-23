@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from datetime import UTC, datetime
 
-from finai.agent1.shield import ShieldError
-from finai.agents.case_partner import partner
+from finai.agents.case_partner import GENERIC_QS, partner
 from finai.ai.wording import label, sentence
 from finai.redaction import typed_text
 
+log = logging.getLogger(__name__)
 SOURCE = "case_outcome"
 OPEN = ("discrepancy_found", "unable_to_read")
 OUTCOME = {
@@ -34,7 +35,9 @@ def _open_checks(svc, app_id: str) -> list[dict]:
     return [c for c in checks if c["status"] in OPEN]
 
 
-def remember(svc, app_id: str, decision: str, reason: str) -> None:
+def remember(
+    svc, app_id: str, decision: str, reason: str, corrected: list[dict] | None = None
+) -> None:
     """Called once a person has decided. Never raises: a decision must not fail because of memory."""
     try:
         if svc.db.run(
@@ -47,13 +50,14 @@ def remember(svc, app_id: str, decision: str, reason: str) -> None:
             "outcome": OUTCOME.get(decision, label(decision.lower())),
             "reason": typed_text(reason)[:300],
             "findings": [
-                {"kind": c["kind"], "detail": c["detail"]} for c in _open_checks(svc, app_id)
+                {"kind": c["kind"], "detail": c["detail"]}
+                for c in [*_open_checks(svc, app_id), *(corrected or [])]
             ],
         }
         n = len(earlier(svc, app["business_key"], app_id)) + 1
         svc.memory.add(app["business_key"], app_id, f"Visit {n}", SOURCE, json.dumps(body))
-    except (ShieldError, ValueError):
-        svc.audit.append(None, "system", "memory.skipped", app_id, {"why": "could not be masked"})
+    except Exception:  # noqa: BLE001 - the decision is already stored; memory is a convenience
+        log.warning("the visit of %s could not be remembered", app_id)
 
 
 def earlier(svc, business_key: str, app_id: str) -> list[dict]:
@@ -106,10 +110,14 @@ def prepare_partner(svc, app_id: str) -> bool:
     before = (svc.run_row(app_id) or {}).get("case_partner") or {}
     if before.get("input_key") == key and not str(before.get("decider")).startswith("rules only"):
         return False
-    out = partner({"checks": []}, {"issues": []}, [], decider, supported)
+    out = partner(
+        {"checks": [], "typed": svc.typed_by_people(app_id)}, {"issues": []}, [], decider, supported
+    )
     if decider.name == "sample" or out["decider"].startswith("rules only"):
         # without a model the questions are the open items themselves, nothing generic
         out["officer_questions"] = [f"Can you help with this: {s['text']}" for s in supported][:5]
+    else:  # only what the model asked: no stock questions under its name
+        out["officer_questions"] = [q for q in out["officer_questions"] if q not in GENERIC_QS]
     svc._save_run(
         app_id,
         case_partner={**out, "input_key": key, "prepared_at": datetime.now(UTC).isoformat()},

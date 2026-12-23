@@ -26,6 +26,7 @@ from finai.redaction import safe_field
 class CorrectionIn(BaseModel):
     document_id: str
     evidence_id: str
+    field_name: str | None = None  # needed only when one line holds two values
     corrected_value: str = Field(min_length=1, max_length=400)
     reason: str = Field(min_length=10, max_length=500)
 
@@ -188,6 +189,7 @@ def register_ai(app: FastAPI, *, who, role, svc, audit, queue: JobQueue, writer)
                 f
                 for f in _loads(row[0]["result_json"])["fields"]
                 if f["evidence"]["evidence_id"] == b.evidence_id
+                and b.field_name in (None, f["name"])
             ),
             None,
         )

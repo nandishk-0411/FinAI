@@ -9,8 +9,8 @@ Prices and limits come from the linked official pages, read on that day; they ca
 The website cannot read documents by itself. A second program, the worker (`python -m finai.ai.worker`),
 must stay on. Without it uploads are saved but wait in the queue.
 
-**Memory, measured:** 1.72 GB at peak on the project laptop (Windows) while reading one scan and one short PDF.
-So 2 GB is tight and 4 GB is comfortable. Longer files were not measured.
+**Memory, measured:** the container peaked at 2.3 GB while reading six made-up scans, and was killed when limited to 2 GB.
+**The host needs 4 GB.** Longer files were not measured.
 
 **Storage:** the worker keeps nothing important on its own disk. Files and results are in Supabase, so a restart
 loses no work. The reading models do need to be on the disk or in the image.
@@ -30,7 +30,7 @@ loses no work. The reading models do need to be on the disk or in the image.
 
 ### Paid options
 
-| Option | Price for 2 GB | Price for 4 GB | Card? |
+| Option | Price for 2 GB (too small) | Price for 4 GB | Card? |
 |---|---|---|---|
 | [Fly.io](https://docs.fly.io/about/pricing) | $13.39 a month | about $25 a month (calculated) | yes |
 | [Render](https://render.com/pricing) | $25 a month | $85 a month | yes |
@@ -54,8 +54,19 @@ loses no work. The reading models do need to be on the disk or in the image.
    the one that has been tested. Plug it in, keep the lid open and use reliable internet.
 2. **As a backup: Azure for Students**, if the college email qualifies. Try it at least a week before the expo.
 
-The worker's Docker image (`worker/Dockerfile`) has **never been built**; Docker is not installed on the laptop.
-Any cloud option starts with building and testing it, and pinning its base image.
+The worker's Docker image is built and tested on GitHub's free runners by `.github/workflows/worker-image.yml`. It has not
+run on any cloud host yet, and nothing is published.
+
+### Azure steps (owner first, nothing done yet)
+
+1. Sign up at the student page with the college email. Check that it shows $100 credit and asks for no card.
+2. Create one Linux machine: Ubuntu 24.04, size `Standard_B2als_v2` (4 GB), Central India, 64 GB standard disk, SSH key,
+   no open ports except SSH from your own address. **This spends credit**, about $18 a month plus the disk.
+3. On it: install Docker, clone the repository, check out this branch, and run
+   `docker build -f worker/Dockerfile -t kycbot-doc-worker .`
+4. Create `worker/worker.env` there from `worker/worker.env.example`, with the preview project's values only.
+5. `docker run -d --restart unless-stopped --memory 3500m --env-file worker/worker.env kycbot-doc-worker`
+6. The manager's page shows the worker as "Alive". Delete the machine and its disk after the expo.
 
 ## 2. Vercel preview checklist
 

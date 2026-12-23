@@ -11,7 +11,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Arial look-alike (same letter widths), so made-up scans look as they do on Windows
+        run: |
+          sudo apt-get install -y fonts-liberation
+          mkdir -p ~/.local/share/fonts && cp /usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf ~/.local/share/fonts/arial.ttf
       - run: pip install -e ".[dev,mcp]"
+      - run: pip install rapidocr==3.10.1 onnxruntime==1.32.0 opencv-python-headless==5.1.0.95  # the masked-copy tests locate text
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest

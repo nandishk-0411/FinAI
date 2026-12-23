@@ -141,6 +141,7 @@ def test_model_cannot_call_write_tools_or_other_cases(world):
         "explain_missing_requirements",
         "get_case_history",
         "explain_investigator_recommendation",
+        "list_earlier_visits",  # read-only, scoped to the same business in SQL (test_visits.py)
         "draft_customer_request",
     }
 
@@ -236,3 +237,14 @@ def test_real_local_model_copilot(world):
     out = ask(world, aid, "Summarise the open discrepancies for this case.")
     assert out["mode"] in ("model", "unavailable") and out["answer"]
     assert all(c["evidence_id"] for c in out["citations"])
+
+
+@mocked
+def test_an_empty_model_answer_is_reported_as_no_answer(world):
+    aid, *_ = ready_case(world)
+    world.app.state.case_transport = Scripted(
+        {"action": "tool", "tool": "list_discrepancies", "args": {}},
+        {"action": "final", "answer": " ", "citations": []},
+    )
+    out = ask(world, aid, "Is that signature shown?")
+    assert out["answer"].startswith(cp.INSUFFICIENT) and out["insufficient_evidence"]

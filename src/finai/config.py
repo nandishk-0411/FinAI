@@ -1,6 +1,9 @@
 """Environment settings. A `.env` at the repo root is read once and never overrides real env."""
 
+import base64
+import json
 import os
+import re
 import secrets
 import tempfile
 import warnings
@@ -169,6 +172,30 @@ class Settings:
             smtp_from=e("SMTP_FROM", "no-reply@kycbot.invalid"),
             **extra,
         )
+
+
+def mixed_projects(cfg: "Settings") -> str | None:
+    """The Supabase address, database address and service key must belong to one project. Pasting
+    one production value into a preview would otherwise join the two. Names the settings that
+    disagree, never a value; a format that does not show its project is not judged."""
+
+    def of_key(key: str) -> str | None:
+        try:  # older service keys are tokens that name their project; nothing is trusted from it
+            part = key.split(".")[1]
+            data = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+            return data.get("ref") if isinstance(data, dict) else None
+        except (IndexError, ValueError):
+            return None
+
+    url = re.match(r"https://([a-z0-9]{20})\.supabase\.co", cfg.supabase_url or "")
+    db = re.search(r"(?:postgres\.|@db\.)([a-z0-9]{20})\b", cfg.database_url or "")
+    refs = {
+        "SUPABASE_URL": url and url[1],
+        "SUPABASE_DB_URL": db and db[1],
+        "SUPABASE_SERVICE_ROLE_KEY": of_key(cfg.supabase_key or ""),
+    }
+    known = {k: v for k, v in refs.items() if v}
+    return ", ".join(sorted(known)) if len(set(known.values())) > 1 else None
 
 
 DEMO_BANNER = (

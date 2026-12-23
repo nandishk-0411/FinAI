@@ -621,6 +621,18 @@ class ApplicationService:
             )
         return facts, out
 
+    def typed_by_people(self, app_id: str) -> list[str]:
+        """Free text that staff wrote on this case. It appears inside requirements and history."""
+        out: list[str] = []
+        for sql in (
+            "SELECT reason FROM document_replacement_requests WHERE application_id=?",
+            "SELECT reason FROM document_replacements WHERE application_id=?",
+            "SELECT reason FROM field_corrections WHERE application_id=?",
+            "SELECT reason FROM decisions WHERE packet_id=?",
+        ):
+            out += [r["reason"] for r in self.db.run(sql, (app_id,)) if r["reason"]]
+        return out
+
     def _supported_items(self, app_id: str) -> list[dict]:
         """The only things the Case Partner may ask about: requirements and failed checks."""
         facts, reqs = self._case_requirements(app_id)
@@ -1167,6 +1179,7 @@ class ApplicationService:
             "case_partner": ctx.get("case_partner"),
             "smart": ctx.get("smart"),
             "memory": [],
+            "typed": self.typed_by_people(app_id),
         }
         if audience == "officer":
             full["memory"] = self.gateway.call(
