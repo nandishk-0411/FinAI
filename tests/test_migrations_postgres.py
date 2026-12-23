@@ -258,3 +258,49 @@ def test_whole_workflow_runs_on_postgres(empty, tmp_path):
     )
     assert r.status_code == (200 if a["can_approve"] else 409), r.text
     assert AuditLog(PgDatabase(empty.get_uri())).verify()["ok"] is True
+
+
+def test_a_case_from_before_the_reader_can_be_carried_on_after_the_release(empty, tmp_path):
+    """Production holds open cases whose files the reader has never seen."""
+    apply(empty, PRODUCTION)
+    apply(empty, [n for n in every() if n not in PRODUCTION])
+    old = app_on(empty, tmp_path, "carry", ai_pipeline=False, seed_demo=True, seed_password=PW)
+    owner = register(old, "client", "old-owner@example.com")
+    officer = register(old, "officer", "old-officer@example.com", OFFICER_CODE)
+    aid = old.post(
+        "/api/applications",
+        headers=owner,
+        json={"business_name": "Earlier Co", "journey_type": "full_onboarding"},
+    ).json()["id"]
+    pdf = synth.digital_pdf([synth.GST_LINES])
+    files = {"file": ("gst.pdf", pdf, "application/pdf")}
+    assert old.post(f"/api/applications/{aid}/documents", headers=owner, files=files).is_success
+    db = old.app.state.svc.db
+    uid = db.run("select id from users where email='old-officer@example.com'")[0]["id"]
+    db.run(
+        "update applications set status='in_review', assigned_officer_id=? where id=?", (uid, aid)
+    )
+
+    new = app_on(
+        empty,
+        tmp_path,
+        "carry",
+        ai_pipeline=True,
+        demo_mode=True,
+        agentic_supervisor=True,
+        seed_demo=False,
+    )
+    new.svc, new.queue = new.app.state.svc, new.app.state.svc.ai_queue
+    ws = new.get(f"/api/officer/cases/{aid}/workspace", headers=officer)
+    assert ws.status_code == 200, ws.text
+    assert not ws.json()["approval"]["can_approve"]  # unread files are never approvable
+    assert new.get(f"/api/owner/applications/{aid}/overview", headers=owner).is_success
+
+    worker = make_worker(new)
+    for _ in range(8):
+        worker.drain()
+        new.svc.db.run("update supervisor_runs set next_tick_at=now() - interval '1 second'")
+    got = new.svc.db.run("select status from document_extractions where application_id=?", (aid,))
+    assert [g["status"] for g in got] == ["ok"]
+    after = new.get(f"/api/officer/cases/{aid}/workspace", headers=officer).json()["approval"]
+    assert not [b for b in after["blockers"] if b["code"].startswith("unprocessed")]

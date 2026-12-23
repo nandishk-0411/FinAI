@@ -890,6 +890,21 @@ class Supervisor:
             acted += 1 if res.get("executed") else 0
         return acted
 
+    def adopt_earlier(self) -> bool:
+        """A case sent in before the document reader existed has no run, so nothing would ever read
+        its files and nobody could approve it. Starts the oldest such case; one per call."""
+        rows = self.db.run(
+            "SELECT a.id FROM applications a WHERE a.status='in_review' "
+            "AND NOT EXISTS (SELECT 1 FROM supervisor_runs r WHERE r.application_id=a.id) "
+            "AND EXISTS (SELECT 1 FROM documents d WHERE d.application_id=a.id "
+            "AND d.superseded_at IS NULL) ORDER BY a.created_at LIMIT 1"
+        )
+        if not rows:
+            return False
+        self.on_upload(rows[0]["id"], "earlier_case")
+        self.tick(rows[0]["id"])
+        return True
+
     # ---- read models -------------------------------------------------------------------------
     def timeline(self, app_id: str, *, internal: bool) -> list[dict]:
         rows = self.db.run(

@@ -253,7 +253,7 @@ class PipelineWorker:
         if ag is None:
             return False
         try:
-            return bool(ag.tick_due())
+            return bool(ag.tick_due()) or ag.adopt_earlier()
         except Exception:  # noqa: BLE001
             return False
 
