@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -27,6 +28,7 @@ from finai.ai.views_schema import ensure_schema
 from finai.applications import AppError
 from finai.gates import GateError, business_pans_of, mask_identifiers, output_gate
 from finai.ids import opaque_id
+from finai.storage import StorageError
 
 
 class ChatIn(BaseModel):
@@ -44,8 +46,44 @@ class ReplacementRequestIn(BaseModel):
     reason: str | None = None
 
 
+class UploadedIn(BaseModel):
+    doc_id: str
+    filename: str
+
+
+def replace_uploaded(svc, owner, app_id: str, old_doc_id: str, doc_id: str, filename: str) -> dict:
+    """Replace with a file the browser already sent straight to private storage: the hosting platform
+    refuses request bodies over about 4 MB, and a clearer phone photo is often larger."""
+    if svc.get_for(owner, app_id)["owner_user_id"] != owner.id or not re.fullmatch(
+        r"doc-[0-9a-f]{6}x[0-9a-f]{6}x[0-9a-f]{6}", doc_id or ""
+    ):
+        raise AppError(403, "Not allowed.")
+    if svc.db.run("SELECT 1 FROM documents WHERE id=?", (doc_id,)):
+        raise AppError(409, "That file is already part of an application.")
+    try:
+        name, mime = uploads.check_type(filename, None, 1, 1)
+        data = svc.storage.get(owner.id, app_id, f"{doc_id}_{name}")
+    except uploads.UploadError as e:
+        raise AppError(e.status, e.message) from None
+    except StorageError:
+        raise AppError(404, "No uploaded object found for that id.") from None
+    try:
+        return replace_document(svc, owner, app_id, old_doc_id, name, mime, data, stored_id=doc_id)
+    except BaseException:  # never keep an object that did not become a document
+        svc.storage.delete(owner.id, app_id, f"{doc_id}_{name}")
+        raise
+
+
 def replace_document(
-    svc, owner, app_id: str, old_doc_id: str, filename: str, content_type: str | None, data: bytes
+    svc,
+    owner,
+    app_id: str,
+    old_doc_id: str,
+    filename: str,
+    content_type: str | None,
+    data: bytes,
+    *,
+    stored_id: str | None = None,
 ) -> dict:
     """Replace ONE named document. The old version is kept as history; the hook re-runs the pipeline."""
     app = svc.get_for(owner, app_id)  # 404 for anyone else's application
@@ -59,8 +97,9 @@ def replace_document(
     old = dict(rows[0])
     if app["status"] == "decided":
         raise AppError(409, "This application has been decided; documents are locked.")
+    limit = svc.cfg.signed_upload_max if stored_id else svc.cfg.direct_upload_max
     try:
-        name, mime = uploads.validate(filename, content_type, data, svc.cfg.direct_upload_max)
+        name, mime = uploads.validate(filename, content_type, data, limit)
     except uploads.UploadError as e:
         raise AppError(e.status, e.message) from None
     ext = svc.db.run(
@@ -87,7 +126,7 @@ def replace_document(
     from finai.ai import replacement as _replacement
 
     res = _replacement.replace_document(
-        svc, owner, app_id, old_doc_id, filename, content_type, data
+        svc, owner, app_id, old_doc_id, filename, content_type, data, stored_id=stored_id
     )
     new = {**svc.doc_row(res["id"]), **res}
     svc.db.run(
@@ -168,6 +207,16 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
         mine(u, app_id)
         data = file.file.read(svc.cfg.direct_upload_max + 1)
         new = replace_document(svc, u, app_id, doc_id, file.filename or "", file.content_type, data)
+        return replaced(app_id, doc_id, new)
+
+    @app.post("/api/owner/applications/{app_id}/documents/{doc_id}/replace-uploaded")
+    def owner_replace_uploaded(app_id: str, doc_id: str, b: UploadedIn, u=owner_only):
+        """For files over 4 MB, after the browser has PUT them to the signed upload address."""
+        mine(u, app_id)
+        new = replace_uploaded(svc, u, app_id, doc_id, b.doc_id, b.filename)
+        return replaced(app_id, doc_id, new)
+
+    def replaced(app_id: str, doc_id: str, new: dict) -> dict:
         report.refresh_after_change(svc, app_id)  # no model call inside an upload
         facts = cf.load(svc, queue, app_id)
         return safe(

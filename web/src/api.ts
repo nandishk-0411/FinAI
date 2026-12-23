@@ -278,6 +278,14 @@ function xhr<R>(method: string, url: string, s: T | null, body: XMLHttpRequestBo
 export const DIRECT_MAX = 4 * 1024 * 1024;
 export const SIGNED_MAX = 10 * 1024 * 1024;
 
+/** Sends a file straight to private storage: the hosting platform refuses request bodies over about 4 MB. */
+async function toStorage(s: T, id: string, f: File, onProgress: (pct: number) => void) {
+  const g = await req<{ doc_id: string; filename: string; upload_url: string }>(`/api/applications/${id}/documents/upload-url`, s, json({ filename: f.name, size_bytes: f.size, content_type: f.type || null }));
+  const fd = new FormData(); fd.append("cacheControl", "3600"); fd.append("", f);
+  await xhr<unknown>("PUT", g.upload_url, null, fd, onProgress);
+  return { doc_id: g.doc_id, filename: g.filename };
+}
+
 export const api = {
   ping: () => req<unknown>("/api/health", null),
   config: () => req<AuthConfig>("/api/auth/config", null),
@@ -305,10 +313,7 @@ export const api = {
       const fd = new FormData(); fd.append("file", f);
       return xhr<{ id: string }>("POST", `${BASE}/api/applications/${id}/documents`, s, fd, onProgress);
     }
-    const g = await req<{ doc_id: string; filename: string; upload_url: string }>(`/api/applications/${id}/documents/upload-url`, s, json({ filename: f.name, size_bytes: f.size, content_type: f.type || null }));
-    const fd = new FormData(); fd.append("cacheControl", "3600"); fd.append("", f);
-    await xhr<unknown>("PUT", g.upload_url, null, fd, onProgress);
-    return req<{ id: string }>(`/api/applications/${id}/documents/complete`, s, json({ doc_id: g.doc_id, filename: g.filename }));
+    return req<{ id: string }>(`/api/applications/${id}/documents/complete`, s, json(await toStorage(s, id, f, onProgress)));
   },
   draftEdit: (s: T, id: string, mid: string, body: string) => req<Msg>(`/api/applications/${id}/chat/${mid}`, s, send("PUT", { body })),
   draftSend: (s: T, id: string, mid: string) => req<Msg>(`/api/applications/${id}/chat/${mid}/send`, s, { method: "POST" }),
@@ -319,7 +324,11 @@ export const api = {
   ownerList: (s: T, signal?: AbortSignal) => req<OwnerListItem[]>("/api/owner/applications", s, sig(signal)),
   ownerOverview: (s: T, id: string, signal?: AbortSignal) => req<OwnerOverview>(`/api/owner/applications/${id}/overview`, s, sig(signal)),
   ownerSummary: (s: T, id: string) => req<FinalSummary>(`/api/owner/applications/${id}/summary`, s),
-  ownerReplace: (s: T, id: string, docId: string, f: File, onProgress: (pct: number) => void) => {
+  ownerReplace: async (s: T, id: string, docId: string, f: File, onProgress: (pct: number) => void) => {
+    if (f.size > DIRECT_MAX) {
+      const g = await toStorage(s, id, f, onProgress);
+      return req<ReplaceOut>(`/api/owner/applications/${id}/documents/${docId}/replace-uploaded`, s, json(g));
+    }
     const fd = new FormData(); fd.append("file", f);
     return xhr<ReplaceOut>("POST", `${BASE}/api/owner/applications/${id}/documents/${docId}/replace`, s, fd, onProgress);
   },

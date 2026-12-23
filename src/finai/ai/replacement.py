@@ -28,7 +28,15 @@ def _now() -> str:
 
 
 def replace_document(
-    svc, owner, app_id: str, old_doc_id: str, filename: str, content_type: str | None, data: bytes
+    svc,
+    owner,
+    app_id: str,
+    old_doc_id: str,
+    filename: str,
+    content_type: str | None,
+    data: bytes,
+    *,
+    stored_id: str | None = None,
 ) -> dict:
     app = svc.get_for(owner, app_id)
     if app["owner_user_id"] != owner.id:
@@ -40,17 +48,22 @@ def replace_document(
         raise AppError(404, "Unknown document.")
     if old.get("superseded_at"):
         raise AppError(409, "That document was already replaced; replace the current version.")
+    limit = svc.cfg.signed_upload_max if stored_id else svc.cfg.direct_upload_max
     try:
-        name, mime = uploads.validate(filename, content_type, data, svc.cfg.direct_upload_max)
+        name, mime = uploads.validate(filename, content_type, data, limit)
     except uploads.UploadError as e:
         raise AppError(e.status, e.message) from None
     import hashlib
 
     sha = hashlib.sha256(data).hexdigest()
-    new_id = _opaque_id("doc")
+    new_id = stored_id or _opaque_id("doc")
     key = f"{new_id}_{name}"
     try:
-        path = svc.storage.put(owner.id, app_id, key, data)
+        path = (
+            f"{svc.cfg.supabase_bucket}/{owner.id}/{app_id}/{key}"
+            if stored_id
+            else svc.storage.put(owner.id, app_id, key, data)
+        )
     except StorageError as e:
         raise AppError(503, str(e)) from None
     now = _now()
