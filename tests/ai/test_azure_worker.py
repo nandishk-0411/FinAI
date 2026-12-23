@@ -3,6 +3,8 @@
 import base64
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -222,3 +224,87 @@ def test_the_start_script_and_the_check_name_the_same_two_projects():
     for ref in (aw.REF, aw.LIVE):
         assert ref in start and ref in check
     assert "previous.env" in start  # the way back
+
+
+@pytest.fixture()
+def machine(tmp_path):
+    """The machine's folder, with a Docker and a Google that are only scripts. `answer` is Google's."""
+    if not (shutil.which("sh") and shutil.which("openssl")):
+        pytest.skip("needs a shell and openssl")
+    home, bin_ = tmp_path / "kycbot", tmp_path / "bin"
+    (home / "src/worker/azure").mkdir(parents=True)
+    bin_.mkdir()
+    for n in ("gemini_on_vm.sh", "run_reader.sh"):
+        (home / "src/worker/azure" / n).write_bytes((HERE / n).read_bytes())
+    for n, body in {
+        "docker": f'echo "$@" >> "{(tmp_path / "docker.log").as_posix()}"',
+        "curl": f'cat >/dev/null; echo "$@" >> "{(tmp_path / "curl.log").as_posix()}"; '
+        f'cat "{(tmp_path / "answer").as_posix()}"',
+    }.items():
+        (bin_ / n).write_bytes(f"#!/bin/sh\n{body}\n".encode())
+        (bin_ / n).chmod(0o755)
+    (tmp_path / "answer").write_text("200")
+    subprocess.run(
+        ["openssl", "genrsa", "-out", str(home / "key.pem"), "2048"],
+        check=True,
+        capture_output=True,
+    )
+    pub = subprocess.run(
+        ["openssl", "rsa", "-in", str(home / "key.pem"), "-pubout"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    env = {**os.environ, "KYCBOT_HOME": home.as_posix()}
+    env["PATH"] = f"{bin_}{os.pathsep}{env['PATH']}"
+    script = (home / "src/worker/azure/gemini_on_vm.sh").as_posix()
+
+    def run(*args):
+        r = subprocess.run(["sh", script, *args], env=env, capture_output=True, text=True)
+        return r.stdout + r.stderr
+
+    return home, tmp_path, pub, run
+
+
+BEFORE = (
+    "SUPABASE_DB_URL=kept\nFINAI_REAL_KYC_ALLOWED=0\nFINAI_AI_EXTERNAL=0\nFINAI_HOLD_CASES=APP-x\n"
+)
+
+
+def test_gemini_is_switched_on_and_off_on_the_machine_and_leaves_no_key(machine):
+    home, tmp, pub, run = machine
+    env, key = home / "worker.env", "made-up-gemini-key-0123456789"
+    env.write_bytes(BEFORE.encode())
+    out = run("on", aw.lock(key, pub))
+    assert "ACCEPTED" in out and "STARTED" in out, out
+    now = env.read_text().splitlines()
+    assert {"FINAI_AI_EXTERNAL=1", "FINAI_LLM_PROVIDER=gemini", f"GEMINI_API_KEY={key}"} <= set(now)
+    assert {"SUPABASE_DB_URL=kept", "FINAI_HOLD_CASES=APP-x"} <= set(now)
+    assert "FINAI_AI_EXTERNAL=0" not in now
+    asked = (tmp / "curl.log").read_text()
+    assert asked.count("https://") == 1 and "/v1beta/models/gemini-3.5-flash-lite" in asked
+    assert key not in out + asked + (tmp / "docker.log").read_text()  # not printed, not in `ps`
+
+    assert "STARTED" in run("off")
+    assert sorted(env.read_text().splitlines()) == sorted(BEFORE.splitlines())
+
+
+def test_a_refused_gemini_key_or_real_documents_change_nothing(machine):
+    home, tmp, pub, run = machine
+    locked = aw.lock("made-up-gemini-key-0123456789", pub)
+    assert "not connected" in run("on", locked)
+    env = home / "worker.env"
+    env.write_bytes(BEFORE.encode())
+    (tmp / "answer").write_text("403")
+    assert "REFUSED" in run("on", locked)
+    env.write_bytes(BEFORE.replace("ALLOWED=0", "ALLOWED=1").encode())
+    (tmp / "answer").write_text("200")
+    assert "made-up documents only" in run("on", locked)
+    assert env.read_text().count("GEMINI_API_KEY") == 0 and not (home / "new.env").exists()
+    assert not (tmp / "docker.log").exists()  # the running reader was never touched
+
+
+def test_gemini_needs_a_typed_confirmation(azure, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda _: "yes")
+    with pytest.raises(aw.Stop):
+        aw.gemini_on()
