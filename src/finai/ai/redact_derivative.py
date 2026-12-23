@@ -206,16 +206,10 @@ def _render_pages(name: str, data: bytes):
 
     ext = name.lower().rsplit(".", 1)[-1]
     if ext == "pdf":
-        import pypdfium2 as pdfium
+        from finai.ai.docread import _render_pdf_page, pdf_page_count
 
-        pdf = pdfium.PdfDocument(data)
-        try:
-            for i in range(len(pdf)):
-                w, h = pdf[i].get_size()
-                scale = min(DPI / 72, (PAGE_PIXELS / max(w * h, 1)) ** 0.5)
-                yield i, pdf[i].render(scale=scale).to_pil().convert("RGB")
-        finally:
-            pdf.close()
+        for i in range(pdf_page_count(data)):
+            yield i, _render_pdf_page(data, i, DPI, PAGE_PIXELS).convert("RGB")
     elif ext in ("png", "jpg", "jpeg"):
         old = Image.MAX_IMAGE_PIXELS
         Image.MAX_IMAGE_PIXELS = MAX_PIXELS

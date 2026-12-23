@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import io
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -271,21 +272,44 @@ def native_dpi(page, floor: int = 150, ceil: int = 300) -> int | None:
 PAGE_PIXELS = 9_000_000
 
 
-def _render_pdf_page(data: bytes, idx: int, dpi: int, max_pixels: int = PAGE_PIXELS):
+# PDFium, which draws PDF pages, crashes the whole program when two threads use it at the same time.
+# Every call goes through this lock, and everything it made is closed before the lock is given back.
+_PDFIUM = threading.Lock()
+
+
+def _open_pdf(data: bytes):
     try:
         import pypdfium2 as pdfium
     except ImportError as e:
         raise OcrUnavailable("pip install pypdfium2 to OCR scanned PDFs") from e
-    pdf = pdfium.PdfDocument(data)
-    try:
-        page = pdf[idx]
-        w, h = page.get_size()
-        scale = min(
-            dpi / 72, (max_pixels / max(w * h, 1)) ** 0.5
-        )  # a huge MediaBox cannot blow memory
-        return page.render(scale=scale).to_pil()
-    finally:
-        pdf.close()
+    return pdfium.PdfDocument(data)
+
+
+def pdf_page_count(data: bytes) -> int:
+    with _PDFIUM:
+        pdf = _open_pdf(data)
+        try:
+            return len(pdf)
+        finally:
+            pdf.close()
+
+
+def _render_pdf_page(data: bytes, idx: int, dpi: int, max_pixels: int = PAGE_PIXELS):
+    with _PDFIUM:
+        pdf = _open_pdf(data)
+        try:
+            page = pdf[idx]
+            w, h = page.get_size()
+            scale = min(
+                dpi / 72, (max_pixels / max(w * h, 1)) ** 0.5
+            )  # a huge MediaBox cannot blow memory
+            bitmap = page.render(scale=scale)
+            img = bitmap.to_pil().copy()  # its own memory: the bitmap's is freed next
+            bitmap.close()
+            page.close()
+            return img
+        finally:
+            pdf.close()
 
 
 def read_document(
