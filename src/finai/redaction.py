@@ -105,6 +105,17 @@ def officer_words(words: list[str]) -> list[bool]:
 FIGURE_FIELDS = frozenset({"invoice_no", "invoice_date", "qty", "rate", "total", "item"})
 
 
+def is_figure(name: str, value: str) -> bool:
+    """An extracted value a masked copy may show: an invoice figure, or an amount or non-birth date
+    that `officer_words` passes behind this field's own label. Words are never figures, so a name
+    made of ordinary words stays private."""
+    if name in FIGURE_FIELDS:
+        return True
+    words = value.split()
+    ok = officer_words([*name.split("_"), *words])[-len(words) :] if words else [False]
+    return all(ok) and all(any(c.isdigit() for c in w) for w in words)
+
+
 _MASK_TOKEN = re.compile(r"\[(PAN|GSTIN|AADHAAR|PHONE|EMAIL|NAME|WITHHELD)\]")
 
 

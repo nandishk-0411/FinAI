@@ -333,3 +333,26 @@ def test_one_misread_word_is_covered_and_the_page_stays(monkeypatch):
     monkeypatch.setattr(rd, "_leaks", lambda *a: [rd.OcrLine("odd", 0.9, (0, 0, 0.1, 0.1))])
     _, _, rep = masked_view.make_derivative("x.png", synth.png(card(INVOICE)))
     assert rep["withheld_pages"] == [1]  # it never became clean
+
+
+@pytest.mark.parametrize(
+    "name,value,shown",
+    [
+        ("opening_balance", "85,000.00", True),
+        ("ack_date", "12/11/2026", True),
+        ("total", "77,880.00", True),
+        ("date_of_birth", "12/11/1980", False),
+        ("account_number", "00112233445566", False),
+        ("phone", "9800000123", False),
+        ("gstin", "24ABCDE1234F1Z6", False),
+        ("name", "Meera Kalpanik", False),
+        ("business_name", "Steel Traders", False),  # ordinary words, but it is somebody's name
+        ("address", "14", False),
+        ("bank", "Specimen Bank, A/c No. 00112233445566", False),
+    ],
+)
+def test_the_last_check_forbids_exactly_what_the_mask_hides(name, value, shown):
+    """An amount the copy may show must not get its whole page withheld as a private value."""
+    from finai.redaction import is_figure
+
+    assert is_figure(name, value) is shown

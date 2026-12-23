@@ -12,10 +12,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from finai.ids import opaque_id
-from finai.redaction import FIGURE_FIELDS, safe_text
+from finai.redaction import is_figure, safe_text
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg"}
-GENERATOR = "allowlist-5"  # a new id, so copies cached by the older detector are never served again
+GENERATOR = "allowlist-6"  # a new id, so copies cached by the older detector are never served again
 
 
 def make_derivative(name: str, data: bytes, *, forbidden: tuple[str, ...] = ()):
@@ -54,7 +54,7 @@ def cached_derivative(
     forbidden = tuple(
         f["observed"]
         for f in (facts_ext or {}).get("fields", [])
-        if f["name"] not in FIGURE_FIELDS and f.get("observed")
+        if f.get("observed") and not is_figure(f["name"], f["observed"])
     )
     out, media, rep = make_derivative(doc["original_filename"], data, forbidden=forbidden)
     svc.db.run(
