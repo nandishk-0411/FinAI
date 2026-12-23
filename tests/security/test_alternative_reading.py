@@ -42,3 +42,40 @@ def test_the_request_reaches_the_reader_through_the_job_checkpoint(monkeypatch, 
     assert w.run_once() == "succeeded" and asked
     kept = world.svc.db.run("SELECT checkpoint_json FROM processing_jobs")[0]["checkpoint_json"]
     assert kept is None or "alt_extraction" in kept or "stage" not in kept
+
+
+def _reread(monkeypatch, world, second):  # noqa: F811
+    """Read a GST certificate, then let the supervisor's second reading see `second` instead."""
+    aid = new_case(world)
+    upload(world, aid, "gst.pdf", synth.digital_pdf([synth.GST_LINES]))
+    w = make_worker(world)
+    assert w.run_once() == "succeeded"
+    db = world.svc.db
+    first = db.run("SELECT result_json FROM document_extractions")[0]["result_json"]
+    db.run("UPDATE document_extractions SET superseded_at='2026-01-01T00:00:00+00:00'")
+    db.run(
+        "UPDATE processing_jobs SET status='queued', attempts=0, completed_at=NULL, checkpoint_json=?",
+        (json.dumps({"alt_extraction": True}),),
+    )
+    real = worker_mod.read_document
+    monkeypatch.setattr(
+        worker_mod,
+        "read_document",
+        lambda name, data, **kw: real(name, synth.digital_pdf([second]), **kw),
+    )
+    assert w.run_once() == "succeeded"
+    rows = db.run("SELECT result_json, superseded_at FROM document_extractions")
+    assert len(rows) == 1 and rows[0]["superseded_at"] is None
+    names = lambda blob: {f["name"] for f in json.loads(blob)["fields"]}  # noqa: E731
+    return names(first), names(rows[0]["result_json"])
+
+
+def test_a_worse_second_reading_never_replaces_the_first(monkeypatch, world):  # noqa: F811
+    first, kept = _reread(monkeypatch, world, ["Es Registration Number: 27", "Oe: x", "Pe: y"])
+    assert "gstin" in first and kept == first
+
+
+def test_a_better_second_reading_is_used(monkeypatch, world):  # noqa: F811
+    better = [*synth.GST_LINES, "Invoice No: AB-17", "Invoice Date: 03/04/2026"]
+    first, kept = _reread(monkeypatch, world, better)
+    assert kept > first

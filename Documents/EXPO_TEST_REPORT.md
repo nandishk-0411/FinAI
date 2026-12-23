@@ -80,6 +80,8 @@ slightly tilted, reads well.
 ## 4. The six QR questions
 QR reading was missing in the first round and was added on 23 December (`src/finai/ai/qr.py`). It uses OpenCV, which the reader already had.
 1. **Decoding:** all 9 readable codes on the 29 test papers are found (PDF, scan, phone photo, sideways page); no false alarm on the other pages.
+   Repeated through the deployed preview, with the same outcome (case APP-8db6636a, APP-eee0c9d4, APP-00a18c87): the PAN photos, GST certificate, first e-invoice
+   and Udyam agree with the print; the scanned GST certificate and the e-invoice with another total differ and are reported.
    Papers read before this change have no QR result until they are uploaded again.
 2. **Masked copies:** no QR code, photograph, signature, hidden text or original PDF metadata was left. A QR scanner found nothing in the 29
    copies checked, none has a text layer, and most were looked at by eye. What a code contains is never stored or shown: only which details agree.
@@ -107,7 +109,7 @@ encrypted codes on real PAN cards cannot be compared. An Aadhaar code is never r
 | False "rows do not add up" when subtotal and taxes were in the table; table fields missed | `95b877b`, `bb41549` |
 | An upright page was read upside down | `a371b2c` |
 | Rows with a label in two languages were mixed up | `1e683bc` |
-| A six-page scan stopped the reader once and took 11 minutes, holding up everyone | `23a03c1` |
+| A six-page grainy scan stopped the reader. It no longer does, but still takes long (section 7) | `23a03c1` |
 | An officer could approve without being told that a paper held planted instructions | `9099395` |
 | Reading time on the manager page included the wait | `9121542` |
 | The reader looked stopped during a long paper | `1b358f5` |
@@ -120,6 +122,21 @@ encrypted codes on real PAN cards cannot be compared. An Aadhaar code is never r
 | The owner never saw what the officer asked for | `09a705d` |
 | Older masked copies vanished after the masking rules improved | `09a705d` |
 | Scanned PDFs lost spaces between words in the backup reader | `f590c27` |
+| Help text confused a control's name: browser tests and reader image failed on GitHub | `59a4f35` |
+| Cases from before the document reader could never have been approved | `ab5b838` |
+| The new QR step could crash the reader when two papers were drawn at the same moment in one program. Found by GitHub; every PDF page is now drawn by one thread at a time | `e60373d` |
+| The reader ran out of memory after 18 papers in a row and was killed (14:39 UTC). It restarted by itself and read the paper again; nothing was lost, one try was used | `e20371f` |
+| An automatic second reading always replaced the first, even when worse: on the sideways GST scan it wiped out the GSTIN, the name and the "QR differs" warning | `51bdc89` |
+
+### Why GitHub showed failures
+No test was changed, skipped or switched off to hide one.
+| Versions | Cause | Fixed in |
+|---|---|---|
+| `e94589c`, `f590c27`, `09a705d` | the help text above | `59a4f35` |
+| `fa4eb89`, `ab5b838`, `6d00c11`, `5506e51` | the crash while drawing PDF pages | `e60373d` |
+| `23a03c1` | a rate-limit test depended on the clock | `9099395` |
+| `1b358f5` | code style | next version |
+| `2c524b7` (reader image) | a replaced invoice was not judged readable in time; not seen since the language fix | `d5606cb` |
 
 ## 7. Still open
 **Open fault, cause not found: the site sometimes answers late just after it is opened**
@@ -128,6 +145,9 @@ encrypted codes on real PAN cards cannot be compared. An Aadhaar code is never r
   by an automatic test failed because of it. Sign-in shows "One moment..." meanwhile and has no time limit of its own.
 - Known: the browser sends the request at once. In one recorded case Vercel received it about 16 seconds later; in another the files
   arrived in small pieces with a silence of about 2 seconds.
+- The live site was tried once in the same way: 0 of 5 openings late, against 2 of 5 on the preview (2.5 s and 1.1 s). Small numbers, and the
+  preview alone sits behind Vercel's login check, so this hints at the preview only but does not prove it.
+- One request for a masked copy also hung for over 25 seconds; repeated twice, it took 0.7 and 0.2 s.
 - Not the cause: the database, or the processor being busy. Plain downloads of the same file were fine (34 of 34, slowest 0.56 s), and
   so was a window that had been open for a while (125 of 125 requests, slowest 0.26 s).
 - Not known: whether it is this network, Vercel, or the ten files the front page loads at once. **Next step:** open the
@@ -142,6 +162,8 @@ encrypted codes on real PAN cards cannot be compared. An Aadhaar code is never r
 - **No check with any government source.**
 
 **Limits**
+- **A long grainy scan holds up everyone.** The six-page grainy bank scan took 7.5 to 11 minutes on every version, 10 minutes on the newest;
+  ordinary papers take 15 to 30 seconds. At the expo, use short, clean papers.
 - One reader, one paper at a time. A crowd uploading together waits (sections 1 and 2). Cases now take turns, so one large case no longer
   blocks the rest. A second machine costs money and needs approval.
 - Masking is on the safe side: item names, business names and most dates are hidden, Hindi and Gujarati papers almost fully, and some amounts on
@@ -155,7 +177,7 @@ anything on production.
 
 **Known on the live site now (`main`):** several people chatting at once can freeze it. Fixed on this branch only.
 
-**Test data left on the preview:** accounts own01 to own10, docs1 to docs3, off1 to off4 and about 40 cases.
+**Test data left on the preview:** accounts own01 to own10, docs1 to docs3, off1 to off4 and 47 cases.
 
 ## 8. Acceptance matrix
 
@@ -195,7 +217,7 @@ Tested on the deployed preview on 23 December unless "local" is named. "Script" 
 | Reader works without the laptop | read 29 papers while the laptop slept for 2.5 hours | Pass | database |
 | Reader restarted on purpose | used up one of the paper's three tries | Fixed `213358d`, retested: a paper being read was handed to the new reader, still on its first try, and finished | database |
 | Every owner and officer screen, desktop and phone size | no error, no sideways scrolling, nothing blank after refresh or Back | Pass | screen, Edge |
-| Tests on GitHub and the reader image, version `59a4f35` | all passed | Pass | GitHub |
+| Tests on GitHub (Python, web, browser) and the reader image, version `e20371f` and release branch `37aceda` | all passed | Pass | GitHub |
 | Browser tests of the three portals, version `59a4f35` | 22 of 22 | Pass | local |
 | Manager screens at phone size | as expected | Pass | local browser tests |
 

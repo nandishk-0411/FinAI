@@ -23,9 +23,9 @@ from finai.agent1.shield import ShieldError, mask
 from finai.ai import PIPELINE_VERSION, explanations, masked_view, qr, visits
 from finai.ai import corrections as fixes
 from finai.ai.briefing import build_briefing
-from finai.ai.checks import CheckResult, overall
+from finai.ai.checks import REQUIRED_FIELDS, CheckResult, overall
 from finai.ai.docread import Limits, ReadDocument, read_document, table_rows
-from finai.ai.extract import entity_type_from, extract_fields
+from finai.ai.extract import PRINTED_LABELS, entity_type_from, extract_fields
 from finai.ai.fields import ExtractedField, ReadStatus
 from finai.ai.investigator import Outcome, investigate, resolve_aliases
 from finai.ai.jobs import STAGES, JobQueue, requeue_application
@@ -325,6 +325,20 @@ class PipelineWorker:
             ),
         )
 
+    def _first_reading(self, job: dict) -> tuple[ReadDocument, list[ExtractedField]] | None:
+        rows = self.svc.db.run(
+            "SELECT result_json FROM document_extractions WHERE document_id=? AND document_version=? "
+            "AND pipeline_version=? AND document_sha256=?",
+            (job["document_id"], job["document_version"], PIPELINE_VERSION, job["document_sha256"]),
+        )
+        if not rows:
+            return None
+        j = json.loads(rows[0]["result_json"])
+        return (
+            ReadDocument.model_validate(j["read"]),
+            [ExtractedField.model_validate(f) for f in j["fields"]],
+        )
+
     # ---- one job -------------------------------------------------------------------------
     def _process(self, job: dict) -> str:
         wid, app_id, doc_id = self.worker_id, job["application_id"], job["document_id"]
@@ -421,6 +435,11 @@ class PipelineWorker:
                 read.qr_codes = qr.inspect(
                     d["original_filename"], data, fields, restricted=read.restricted
                 )
+            if alternative and (first := self._first_reading(job)):
+                # a second opinion replaces the first only when it is better: a worse one would
+                # wipe out good values and true warnings
+                if reading_score(*first) >= reading_score(read, fields):
+                    read, fields = first
             self._store_extraction(job, read, fields)
             self._prepare_masked_copy(app_id, d, fields)
         bad = TERMINAL_BAD.get(read.status)
@@ -701,6 +720,26 @@ def reset_case(svc, app_id: str) -> None:
         "UPDATE document_extractions SET superseded_at=? WHERE application_id=? AND superseded_at IS NULL "
         "AND document_id NOT IN (SELECT id FROM documents WHERE application_id=?)",
         (_now(), app_id, app_id),
+    )
+
+
+_USEFUL = {
+    n for specs in REQUIRED_FIELDS.values() for spec in specs for n in spec.split("|")
+} | set(PRINTED_LABELS)
+
+
+def reading_score(read: ReadDocument, fields: list[ExtractedField]) -> tuple:
+    """How much of a paper was understood. Only details the checks know count: a bad reading makes
+    up many field names of its own."""
+    found = {f.name: f for f in fields if f.name in _USEFUL and f.observed != CANNOT_READ}
+    doubt = sum(f.reading_uncertainty for f in found.values()) / max(len(found), 1)
+    return (
+        read.status in (ReadStatus.OK, ReadStatus.NEEDS_REVIEW),
+        read.doc_type != "unknown",
+        len(found),
+        sum(q.result in ("agrees", "differs", "instructions") for q in read.qr_codes),
+        read.status == ReadStatus.OK,
+        -round(doubt, 3),
     )
 
 
