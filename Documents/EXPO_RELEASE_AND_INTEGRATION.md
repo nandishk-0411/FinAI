@@ -23,10 +23,11 @@ refused masked copy is not requested again on its own; the owner never sees inte
 - [ ] The preview opens and signs in quickly on another network; see the open fault in `EXPO_TEST_REPORT.md`, section 7.
 - [x] The document reader has read the test invoice on the preview (`/api/ready` says `document_reader: running`).
 
-**B. Backup (owner)**. Check on Supabase whether the plan has backups to restore from; do not assume it.
-- [ ] Note the time, the current production deployment and the row counts of `users`, `applications`, `documents`, `decisions`.
-- [ ] Take a full copy with `pg_dump --format=custom` **version 17 or newer** (the server is 17), from the Session pooler
-      address. Keep it off this public repository. Copy the private storage bucket too: a database copy holds no files.
+**B. Backup (owner)**. The Supabase plan is the free one, so do not count on a ready backup to restore from.
+- [ ] Note the time and the row counts of `users`, `applications`, `documents`, `decisions`. On 23 December production held 8 users,
+      5 cases, 8 files and 1 decision (13 MB).
+- [ ] Take a full copy with `pg_dump --format=custom` **version 17 or newer** (the server is 17.12), from the Session pooler
+      address. Keep it off this public repository. Copy the 8 files of the private storage bucket too: a database copy holds no files.
 - [ ] Prove it: restore into an empty local or spare database with `pg_restore`, and compare the row counts. A backup that was
       never restored does not count.
 
@@ -34,23 +35,34 @@ refused masked copy is not requested again on its own; the owner never sees inte
 - [ ] Apply to production in this order: `20261221130000_ai_pipeline`, `20261222000001_agentic_supervisor`,
       `20261222000100_agentic_views`, `20261222000200_document_replacement_requests`, `20261222000300_entity_type`,
       `20261222000400_revoke_browser_grants`. They only add things, or take browser rights away, so the version now live keeps
-      working. Tested on a copy of the old schema (`tests/test_migrations_postgres.py`), not on production.
+      working. Compared on 23 December by reading production's table and column names: it has exactly the four older steps, and nothing
+      clashes. Tested on a copy of that structure (`tests/test_migrations_postgres.py`), not on production itself.
 - [ ] Row counts are unchanged; the Supabase security adviser shows nothing new; the live site still works.
 
-**D. Settings (owner)**
+**D. Settings (owner)**, Vercel, Production only
 
-| Setting, production | Recommended | Why |
-|---|---|---|
-| `FINAI_AI_PIPELINE` | `1` | the document reader and its checks |
-| `FINAI_AGENTIC` | `1` | supervisor, assignment and owner updates |
-| `FINAI_DEMO_MODE` | `1` | needed to process files; the site then says "made-up documents only" |
-| `FINAI_AI_EXTERNAL` | `0` at first | fixed rules answer. Switch to `1` only as a separate decision, see `EXPO_EVIDENCE.md` |
-| `FINAI_REAL_KYC_ALLOWED` | not set | real documents are not allowed |
-| `FINAI_REQUIRE_PERSISTENCE` | `1` | stops rather than losing data |
+| Setting | Now | Release | Why |
+|---|---|---|---|
+| `FINAI_AI_PIPELINE` | not set | `1` | the document reader and its checks |
+| `FINAI_AGENTIC` | not set | `1` | supervisor, assignment and owner updates |
+| `FINAI_DEMO_MODE` | `0` | `1` | without it the reader refuses every file; the site then says "made-up documents only" |
+| `FINAI_ORIGINAL_VIEW` | **`1`** | **`0`** | today an assigned officer can open the unmasked original. The preview, where privacy was tested, has it off |
+| `FINAI_AI_EXTERNAL` | not set (off) | `0` | fixed rules answer. `1` is a separate decision, see `EXPO_EVIDENCE.md` |
+| `FINAI_SEED_DEMO`, `..._CASES`, `FINAI_SEED_SYNTHETIC` | `0` | `0` | no demo accounts or cases on the live site |
+| `FINAI_GOOGLE_ONLY` | `1` | `1` | Google sign-in stays the only way in |
+| `FINAI_REAL_KYC_ALLOWED` | not set | not set | real documents are not allowed |
+| `FINAI_REQUIRE_PERSISTENCE` | `1` | `1` | stops rather than losing data |
+
+- The session secret and the storage key of production were entered again on 23 December, after the version now live was built. This
+  release is the first to use them: everyone signs in again, and uploads must be tried first after the release.
+- **The old cases:** production has 3 cases in review whose files the reader has never seen. It will read them by itself when idle. If any holds a real
+  person's papers, decide about it **before** the reader is connected.
 
 **E. Document reader (owner)**
-- [ ] One worker with 4 GB on the production database. The Azure script accepts **only the preview project**, on purpose;
-      moving it needs a reviewed change. One machine can serve one database.
+- [ ] One worker with 4 GB on the production database. The Azure script accepts **only the preview project**, on purpose: the project
+      name is fixed in `azure_worker.py`, `preview_check.py` and `start_on_vm.sh`. Moving it needs a reviewed change to those three, then
+      `connect` with the two production keys, typed by the owner. One machine can serve one database.
+- [ ] Order: database steps first, then settings and release, then the reader. Until the reader runs, uploads are kept and wait.
 - [ ] Choose: (1) move the preview machine to production for the expo, at no extra cost, but then the preview has no reader; or
       (2) a second machine, about $37.53 a month more. The account's limit allows it, but the $100 then lasts about 5 weeks.
 - [ ] The machine must run the same version as the site: `azure_worker.py update` from the released commit.
@@ -60,10 +72,11 @@ refused masked copy is not requested again on its own; the owner never sees inte
 - [ ] Release branch from `integration/expo-redesign`; in it, remove both mentions of `integration/expo-redesign` from
       `vercel.json` and keep the rules that switch builds off for `fix/**` and `integration/**`.
 - [ ] Pull request into `main` with test results and these rollback steps. Merge only when the owner says so.
-- [ ] Everyone signs in again if `FINAI_JWT_SECRET` changed since the last release.
+- [ ] `main` needs the checks `test`, `web` and `e2e` and one approval from another person.
 
 ## 3. After the release
 
+- [ ] **First: sign in with Google** in each role. It was not tested on the preview, which has passwords only.
 - [ ] Sign in as each role; upload one made-up invoice with a wrong total; ask for a new file; replace it; decide.
 - [ ] Reload and sign in again: everything is still there. Download both reports.
 - [ ] Manager page: worker alive, figures right, audit history unbroken.
@@ -71,7 +84,8 @@ refused masked copy is not requested again on its own; the owner never sees inte
 
 ## 4. Rolling back
 
-1. Vercel → Deployments → the previous production deployment → Promote (or Instant Rollback). The older code ignores the
+1. Vercel → Deployments → the previous production deployment (`2416791`, `dpl_2HQBJG6u4reAwJ7km168hpaxn9Dj`) → Promote (or Instant Rollback).
+   It keeps the settings it was built with. The older code ignores the
    added tables, which the migration tests check.
 2. Set `FINAI_AI_PIPELINE=0` to stop new reading jobs, and stop the worker.
 3. Leave the added tables in place. Restore the backup only if data itself is wrong.
