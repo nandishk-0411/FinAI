@@ -38,6 +38,7 @@ from finai.redaction import hide_files, hide_typed, safe_field, typed_text
 from finai.vectors import cosine, embed
 
 MAX_STEPS = 4
+NO_DECISION = "I can't give a decision. A KYC Officer decides."
 INSUFFICIENT = "I could not find enough evidence in this case's documents to answer that."
 TOOL_ARGS: dict[str, tuple[str, ...]] = {
     "search_case_evidence": ("query", "k"),
@@ -439,7 +440,13 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
     q = question.lower()
     parts: list[str] = []
     cites: list[str] = []
-    if re.search(r"discrepan|mismatch|inconsisten|differ", q):
+    if re.search(r"\b(?:approve|reject|decide|decision|sign off)\b", q):
+        parts.append(NO_DECISION)
+    if parts or re.search(
+        r"discrepan|mismatch|inconsisten|differ|disagree|conflict|\bissues?\b|\bwrong\b|\bproblems?\b"
+        r"|(?:not|n't) (?:match|agree|add up|tally)",
+        q,
+    ):
         r = tools.run("list_discrepancies", {})
         if r["open"]:
             parts.append("Open findings:\n" + "\n".join(f"- {o['detail']}" for o in r["open"]))
@@ -450,7 +457,7 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
         else:
             parts.append("No checks have run on this case yet.")
         cites += _cites(r)
-    if re.search(r"missing|requir|outstanding|need|ask", q):
+    if re.search(r"missing|requir|outstanding|\bneed|\bask(?:ed)?\b", q):
         r = tools.run("explain_missing_requirements", {})
         miss = [label(t) for t in r["missing_document_types"]]
         parts.append(
@@ -489,7 +496,12 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
                 f"{r['recommended_next_action']}."
             )
         else:
-            parts.append(f"The investigator has not produced a report (status: {r.get('status')}).")
+            parts.append(
+                "The Investigator has not written a report: no AI model is available to it. "
+                "The exact checks still apply."
+                if r.get("status") == "model_unavailable"
+                else "The Investigator has not written a report for this case yet."
+            )
         cites += _cites(r)
     if re.search(r"version|replac|chang|compar", q):
         r = tools.run("compare_document_versions", {})
@@ -537,7 +549,7 @@ def _finish(
     answer = plain(tools.name_documents((answer or "").strip()))
     if APPROVAL.search(answer) or OUTCOME_LANGUAGE.search(answer):
         tools.flags.add("decision_language_removed")
-        answer, valid, insufficient = "I can't give a decision. A KYC Officer decides.", [], False
+        answer, valid, insufficient = NO_DECISION, [], False
     try:
         answer = mask(answer, strict=False).text
     except ShieldError:
@@ -652,7 +664,7 @@ def ask(
     message = (message or "").strip()
     if not 1 <= len(message) <= 1000:
         raise CopilotError(422, "Write 1 to 1000 characters.")
-    if leaks(message, strict=False):
+    if leaks(message):
         raise CopilotError(422, "Please don't type personal numbers or emails into the copilot.")
     tools = CopilotTools(svc, queue, app_id, officer)
     changed = max((r["replaced_at"] for r in tools.facts["replacements"]), default="")
@@ -672,7 +684,7 @@ def ask(
             transport.name,
             transport.model,
         )
-    _store(svc, app_id, officer.id, "officer", message)
+    qid = _store(svc, app_id, officer.id, "officer", message)
     answer, cites, insufficient = "", [], False
     if transport is not None:
         try:
@@ -729,6 +741,7 @@ def ask(
     )
     return {
         "id": mid,
+        "question_id": qid,
         "answer": answer,
         "citations": cdet,
         "record_sources": sorted(tools.records),

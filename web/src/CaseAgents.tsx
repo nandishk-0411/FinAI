@@ -52,7 +52,9 @@ export function Investigator({ d, s, onEvidence, onLine }: Common & { s: Session
   return (
     <div className="k-stack">
       <Card title={<><SearchCheck size={17} aria-hidden="true" /> The Investigator</>} sub="Explains what does not add up and what would settle it. It cannot change a check result or approve anything." actions={d.ai_status && <ModeBadge mode={d.ai_status.mode} />}>
-        {!inv ? <EmptyState title="Not run yet">Findings appear after the documents have been read and checked.</EmptyState> : (
+        {!inv ? (d.ai_status?.status === "model_unavailable"
+          ? <EmptyState title="No AI model available">The Investigator writes its findings with an AI model, and none is available to it here. The exact checks and the fair explanations below still apply.</EmptyState>
+          : <EmptyState title="Not run yet">Findings appear after the documents have been read and checked.</EmptyState>) : (
           <>
             <p className="lead">{inv.summary}</p>
             <dl className="facts"><div><dt>Uncertainty</dt><dd>{titleCase(inv.uncertainty)}</dd></div><div><dt>Suggested next step</dt><dd>{titleCase(inv.recommended_next_action)}</dd></div><div><dt>Cited findings</dt><dd>{inv.findings.length}</dd></div></dl>

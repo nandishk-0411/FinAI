@@ -26,6 +26,7 @@ export const MODE_LABEL: Record<string, { label: string; tone: Tone; hint: strin
   live: { label: "AI model", tone: "ai", hint: "Written by an AI model and checked by the system." },
   local: { label: "AI model (local)", tone: "ai", hint: "Written by a model running on the bank's own server and checked by the system." },
   deterministic: { label: "Automated summary", tone: "neutral", hint: "Produced by fixed rules, not by an AI model." },
+  rule_based: { label: "Fixed rules", tone: "neutral", hint: "Produced by fixed rules, not by an AI model." },
   sample: { label: "Sample mode", tone: "warn", hint: "Sample mode: built-in sample logic ran. No AI model was asked." },
   unavailable: { label: "AI unavailable", tone: "warn", hint: "The AI model could not be reached, so an automated fallback is shown." },
   human_review_required: { label: "Human review", tone: "info", hint: "A person has to take this step." },

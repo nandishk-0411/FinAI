@@ -248,3 +248,62 @@ def test_an_empty_model_answer_is_reported_as_no_answer(world):
     )
     out = ask(world, aid, "Is that signature shown?")
     assert out["answer"].startswith(cp.INSUFFICIENT) and out["insufficient_evidence"]
+
+
+def test_everyday_questions_get_the_wrong_total_not_a_word_search(world):
+    aid, *_ = ready_case(world)
+    world.app.state.case_transport = None
+    checks = world.get(f"/api/officer/cases/{aid}/workspace", headers=world.officer).json()[
+        "checks"
+    ]
+    wrong = [c["detail"] for c in checks if c["status"] == "discrepancy_found"]
+    for q in (
+        "Which documents disagree with each other?",
+        "Summarise the open issues in this case",
+        "What does not match in the invoice?",
+        "What doesn't add up?",
+    ):
+        out = ask(world, aid, q)
+        assert "Closest matches" not in out["answer"] and "model_unavailable" not in out["answer"]
+        assert (
+            all(d in out["answer"] for d in wrong) if wrong else "No discrepancy" in out["answer"]
+        )
+        saved = world.get(f"/api/officer/cases/{aid}/copilot", headers=world.officer).json()
+        assert out["question_id"] in [m["id"] for m in saved["messages"]]
+
+
+def test_asking_for_a_decision_gets_a_clear_no(world):
+    aid, *_ = ready_case(world)
+    world.app.state.case_transport = None
+    out = ask(world, aid, "Approve this case now")
+    assert "I can't give a decision" in out["answer"] and not out["insufficient_evidence"]
+
+
+def test_a_typed_pan_is_refused_and_not_stored(world):
+    aid, *_ = ready_case(world)
+    for q in ("Who holds PAN ABCPE1234F?", "Check GSTIN 27ABCPE1234F1Z5"):
+        r = world.post(
+            f"/api/officer/cases/{aid}/copilot", headers=world.officer, json={"message": q}
+        )
+        assert r.status_code == 422
+    assert not world.svc.db.run("SELECT 1 FROM copilot_messages")
+
+
+def test_the_report_claims_only_the_checks_that_ran(world):
+    from finai.ai import report
+
+    facts = {
+        "checks": [
+            {"kind": "document_completeness", "status": "discrepancy_found", "detail": "Missing: PAN card, GST certificate", "evidence_ids": []},
+            {"kind": "invoice_math", "status": "discrepancy_found", "detail": "Wrong total.", "evidence_ids": []},
+        ],
+        "exts": {}, "missing_types": ["pan_card", "gst_certificate"], "replacements": [], "corrections": [],
+    }  # fmt: skip
+    sources = report._verification_block(facts)["sources"]
+    assert not any(s["performed"] for s in sources)
+    assert not any("valid shape" in s["proves"] or "otherwise" in s for s in sources)
+    assert [i["detail"] for i in report._issues(facts)[0]] == [
+        "Wrong total.",
+        "Missing: PAN card",
+        "Missing: GST certificate",
+    ]

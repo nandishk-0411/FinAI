@@ -239,19 +239,23 @@ def _verification_block(facts: dict) -> dict:
     sources = [
         {
             "source": "Document format and checksum rules",
-            "performed": bool(facts["checks"]),
+            "performed": any(c["status"] == "format_checked" for c in facts["checks"]),
             "proves": "The identifier has a valid shape/check character. It does not prove the "
             "number is registered to this business.",
+            "otherwise": "No number in this case passed a format rule.",
         },
         {
             "source": "Cross-document consistency",
-            "performed": any(c["kind"].endswith("match") for c in facts["checks"]),
-            "proves": "Values agree between the documents supplied.",
+            "performed": any(c["kind"].endswith(("match", "consistency")) for c in facts["checks"]),
+            "proves": "Values were compared between the documents supplied; any that disagree are "
+            "listed above.",
+            "otherwise": "Fewer than two documents share a value to compare.",
         },
         {
             "source": "Synthetic mock registry",
             "performed": any(c.get("synthetic") for c in facts["checks"]),
             "proves": "Demo data only; not an official register.",
+            "otherwise": "Not used for this case.",
         },
         {"source": "GSTN portal", "performed": False, "proves": "Not consulted in this build."},
         {
@@ -265,6 +269,10 @@ def _verification_block(facts: dict) -> dict:
             "proves": "Not consulted in this build.",
         },
     ]
+    for s in sources:
+        other = s.pop("otherwise", None)
+        if other and not s["performed"]:
+            s["proves"] = other
     unverified = []
     for doc_id, ex in facts["exts"].items():
         for f in ex["fields"]:
@@ -304,6 +312,7 @@ def _issues(facts: dict) -> tuple[list[dict], list[dict]]:
         }
         for c in facts["checks"]
         if c["status"] in ("discrepancy_found", "unable_to_read")
+        and c["kind"] != "document_completeness"  # each missing paper has its own line below
     ]
     unresolved += [
         {

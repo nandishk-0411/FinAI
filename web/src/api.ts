@@ -196,7 +196,7 @@ export type Workspace = {
 export type Citation = { evidence_id: string; document_id: string; type: string | null; page: number; field: string | null; text: string };
 export type CopilotMode = "model" | "deterministic" | "sample" | "unavailable";
 export type CopilotReply = {
-  id: string; answer: string; citations: Citation[]; record_sources: string[]; insufficient_evidence: boolean;
+  id: string; question_id: string; answer: string; citations: Citation[]; record_sources: string[]; insufficient_evidence: boolean;
   mode: CopilotMode; provider: string; model: string; note: string | null; tools_used: string[]; flags: string[]; draft_id: string | null; human_review_required: boolean;
 };
 export type CopilotMsg = { id: string; role: "officer" | "assistant"; body: string; citations: Citation[]; tools: string[]; mode: CopilotMode | null; provider: string | null; model: string | null; flags: string[]; created_at: string };

@@ -177,8 +177,9 @@ test.describe.serial("agentic KYC scenario", () => {
     await q.fill("Which documents disagree on the PAN?");
     await page.getByRole("button", { name: "Ask the copilot" }).click();
     const log = page.getByRole("log", { name: "Copilot conversation" });
-    await expect(log.getByText(/Closest matches|could not find enough evidence/)).toBeVisible({ timeout: 30_000 });
+    await expect(log.getByText(/Open findings/)).toBeVisible({ timeout: 30_000 });
     await expect(log.getByText(/Automated summary|Sample mode|AI model|AI unavailable/).first()).toBeVisible();
+    await expect(log.getByText("Which documents disagree on the PAN?")).toHaveCount(1); // not shown twice once it is saved
     const chip = log.getByRole("button", { name: /^Open evidence/ }).first();
     await expect(chip).toBeVisible();
     await chip.click();

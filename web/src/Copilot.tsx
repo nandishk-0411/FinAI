@@ -39,7 +39,7 @@ export default function Copilot({ s, id, docs, offline, onOpenEvidence, onOpenDr
     setExtra((x) => [...x, mine]); setText("");
     try {
       const r: CopilotReply = await api.copilot(s, id, body);
-      setExtra((x) => [...x.filter((m) => m.id !== mine.id), { ...mine, id: `${r.id}-q`, local: false }, { id: r.id, role: "assistant", body: r.answer, citations: r.citations, mode: r.mode, flags: r.flags, created_at: new Date().toISOString(), insufficient: r.insufficient_evidence, draft: r.draft_id }]);
+      setExtra((x) => [...x.filter((m) => m.id !== mine.id), { ...mine, id: r.question_id, local: false }, { id: r.id, role: "assistant", body: r.answer, citations: r.citations, mode: r.mode, flags: r.flags, created_at: new Date().toISOString(), insufficient: r.insufficient_evidence, draft: r.draft_id }]);
       void hist.reload();
     } catch (x) { setExtra((e) => e.filter((m) => m.id !== mine.id)); setText(body); setErr(errText(x)); }
     finally { setBusy(false); }

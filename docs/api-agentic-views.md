@@ -137,7 +137,7 @@ were unknown and were blacked out), `Cache-Control: no-store`. Never the origina
 ### POST /api/officer/cases/{id}/copilot
 Request `{"message":"Which documents disagree on the PAN?"}` (1–1000 chars, no personal numbers).
 ```json
-{"id":"cpm-..","answer":"..","citations":[{"evidence_id":"doc-..:v1:p1:l3","document_id":"doc-..","type":"pan_card","page":1,"field":"pan","text":"PAN: [PAN]"}],
+{"id":"cpm-..","question_id":"cpm-..","answer":"..","citations":[{"evidence_id":"doc-..:v1:p1:l3","document_id":"doc-..","type":"pan_card","page":1,"field":"pan","text":"PAN: [PAN]"}],
  "record_sources":["ai_case_results"],"insufficient_evidence":false,
  "mode":"model|deterministic|sample|unavailable","provider":"","model":"","note":null,
  "tools_used":["search_case_evidence"],
