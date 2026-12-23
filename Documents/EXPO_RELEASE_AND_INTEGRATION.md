@@ -66,6 +66,10 @@ every table at one moment, read-only, and every stored file.
 - The session secret and the storage key of production were entered again on 23 December, after the version now live was built. This
   release is the first to use them: everyone signs in again, and uploads must be tried first after the release.
 - `FINAI_LLM_PROVIDER` and `GEMINI_API_KEY` stay unset on production until the preview check with Gemini has passed and the owner approves it.
+- **Changing the database password breaks the live site at once**, until `SUPABASE_DB_URL` is corrected and the site is built again. Symbols in
+  the password must be percent-encoded in that line (`@` is `%40`).
+- The live address had been moved back by hand to PR 68 on 21 December, so PR 70 was on `main` but not live. After the merge, check which
+  deployment `finai-peach.vercel.app` points to, and promote the new one if it did not move.
 - Settings act only on the next build, so enter them **before** the merge. The version now live keeps its own.
 
 **The three old cases.** The reader has never seen their files, and it reads an old case only when the owner has named it
@@ -105,7 +109,10 @@ read even then. It has no officer, so no officer sees its photos now.
 
 ## 4. Rolling back
 
-1. Vercel → Deployments → the previous production deployment (`2416791`, `dpl_2HQBJG6u4reAwJ7km168hpaxn9Dj`) → Promote (or Instant Rollback).
+1. **Rollback target: `dpl_6nZx2H6u9tM4FXL2TTEjJQbB8cqK`** (code `82cd504`, PR 68). Vercel → Deployments → that one → Promote (or Instant Rollback).
+   **Every production deployment older than this one is unusable**: the database password was changed on 23 December at 16:18 UTC, and a
+   deployment keeps the password it was built with. The site was down from then until 16:48 UTC, when the same code was built again with the
+   new password and the live address was moved to it. (`dpl_9dSQKVFkj4uBjvKKBYuSByY2uU19`, built between, has a wrong line and does not start.)
    It keeps the settings it was built with. The older code ignores the
    added tables, which the migration tests check.
 2. `python3 worker/azure/azure_worker.py go-back`: the reader leaves production at once.
