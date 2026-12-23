@@ -211,7 +211,10 @@ def test_values_beside_or_under_their_printed_label_are_found():
     assert f["account_name"] == "Kalpanik Sample Traders" and f["account_number"].startswith("0011")
     # a line that cannot be the value is left out rather than guessed
     assert "invoice_date" not in got(["Invoice Date", "Kalpanik Sample Traders"])[2]
-    _, _, f = got(["Invoice No: 88  चालान संख्या: 88", "Qty: 12  मात्रा: 12"])
+    _, _, f = got(
+        ["Invoice No: 88  चालान संख्या: 88", "Qty: 12  मात्रा: 12", "Total: 3600  कु ल: 3600"]
+    )
+    assert f["total"] == "3600"
     assert f["invoice_no"] == "88" and f["qty"] == "12"
 
 

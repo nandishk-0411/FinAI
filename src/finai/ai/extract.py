@@ -102,7 +102,8 @@ INDIC_LABELS = {
     "pan": ("पैन", "પાન"),
     "gstin": ("जीएसटीआईएन", "જીએસટીઆઈએન"),
 }
-_INDIC = {label: name for name, labels in INDIC_LABELS.items() for label in labels}
+# keyed without spaces: a PDF often splits an Indic word into pieces
+_INDIC = {label.replace(" ", ""): name for name, labels in INDIC_LABELS.items() for label in labels}
 _INDIC_KV = re.compile(r"^\s*([^:=;]{2,40}?)\s*[:=;]\s*(.*?)\s*$")
 
 
@@ -110,7 +111,7 @@ def _label_and_value(text: str) -> tuple[str, str] | None:
     if m := _KV.match(text):
         return _key(m.group(1)), m.group(2).strip()
     m = _INDIC_KV.match(text)
-    if m and (name := _INDIC.get(" ".join(m.group(1).split()))):
+    if m and (name := _INDIC.get("".join(m.group(1).split()))):
         return name, m.group(2).strip()
     return None
 
@@ -160,7 +161,7 @@ def _cells(text: str) -> list[str]:
 
 def _printed(cell: str) -> str | None:
     c = " ".join(cell.lower().split()).strip(" .:")
-    return _PRINTED.get(c) or _INDIC.get(" ".join(cell.split()).strip(" .:"))
+    return _PRINTED.get(c) or _INDIC.get("".join(cell.split()).strip(".:"))
 
 
 def _fits(name: str, value: str) -> bool:
@@ -299,7 +300,10 @@ def extract_fields(doc: ReadDocument) -> list[ExtractedField]:
             )
         cells = _cells(text)
         pairs = [p for c in cells if (p := _label_and_value(c)) and p[1]]
-        if len(cells) < 2 or len(pairs) != len(cells):  # not a row of separate "Label: value" cells
+        labelled = sum(bool(re.search(r"\S\s*[:=]\s*\S", c)) for c in cells)
+        if (
+            len(cells) < 2 or not pairs or labelled != len(cells)
+        ):  # not a row of separate "Label: value" cells
             one = _label_and_value(cells[0] if len(cells) == 1 else text)
             pairs = [one] if one else []
         for name, value in {n: (n, v) for n, v in reversed(pairs)}.values():
