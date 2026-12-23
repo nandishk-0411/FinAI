@@ -125,8 +125,8 @@ encrypted codes on real PAN cards cannot be compared. An Aadhaar code is never r
 | Help text confused a control's name: browser tests and reader image failed on GitHub | `59a4f35` |
 | Cases from before the document reader could never have been approved | `ab5b838` |
 | The new QR step could crash the reader when two papers were drawn at the same moment in one program. Found by GitHub; every PDF page is now drawn by one thread at a time | `e60373d` |
-| The reader ran out of memory after 18 papers in a row and was killed (14:39 UTC). It restarted by itself and read the paper again; nothing was lost, one try was used | `e20371f` |
-| An automatic second reading always replaced the first, even when worse: on the sideways GST scan it wiped out the GSTIN, the name and the "QR differs" warning | `51bdc89` |
+| The reader ran out of memory after 18 papers in a row and was killed (14:39 UTC). It restarted by itself and read the paper again; nothing was lost, one try was used | `e20371f`, retested: 19 papers in a row, steady at 1.78 GB, no restart |
+| An automatic second reading always replaced the first, even when worse: on the sideways GST scan it wiped out the GSTIN, the name and the "QR differs" warning | `51bdc89`, retested on the preview: read twice, values and warning kept |
 
 ### Why GitHub showed failures
 No test was changed, skipped or switched off to hide one.
@@ -177,7 +177,7 @@ anything on production.
 
 **Known on the live site now (`main`):** several people chatting at once can freeze it. Fixed on this branch only.
 
-**Test data left on the preview:** accounts own01 to own10, docs1 to docs3, off1 to off4 and 47 cases.
+**Test data left on the preview:** accounts own01 to own10, docs1 to docs3, off1 to off4 and 48 cases.
 
 ## 8. Acceptance matrix
 
@@ -217,7 +217,7 @@ Tested on the deployed preview on 23 December unless "local" is named. "Script" 
 | Reader works without the laptop | read 29 papers while the laptop slept for 2.5 hours | Pass | database |
 | Reader restarted on purpose | used up one of the paper's three tries | Fixed `213358d`, retested: a paper being read was handed to the new reader, still on its first try, and finished | database |
 | Every owner and officer screen, desktop and phone size | no error, no sideways scrolling, nothing blank after refresh or Back | Pass | screen, Edge |
-| Tests on GitHub (Python, web, browser) and the reader image, version `e20371f` and release branch `37aceda` | all passed | Pass | GitHub |
+| Tests on GitHub (Python, web, browser) and the reader image, version `f691b10` and release branch `65e2ee3` | all passed | Pass | GitHub |
 | Browser tests of the three portals, version `59a4f35` | 22 of 22 | Pass | local |
 | Manager screens at phone size | as expected | Pass | local browser tests |
 
