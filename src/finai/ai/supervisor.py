@@ -890,14 +890,19 @@ class Supervisor:
             acted += 1 if res.get("executed") else 0
         return acted
 
-    def adopt_earlier(self) -> bool:
+    def adopt_earlier(self, named: list[str]) -> bool:
         """A case sent in before the document reader existed has no run, so nothing would ever read
-        its files and nobody could approve it. Starts the oldest such case; one per call."""
+        its files and nobody could approve it. Starts the oldest such case the owner has named; one
+        per call. Never on its own: such a case may hold a real person's papers."""
+        if not named:
+            return False
+        marks = ",".join("?" * len(named))
         rows = self.db.run(
-            "SELECT a.id FROM applications a WHERE a.status='in_review' "
+            f"SELECT a.id FROM applications a WHERE a.status='in_review' AND a.id IN ({marks}) "
             "AND NOT EXISTS (SELECT 1 FROM supervisor_runs r WHERE r.application_id=a.id) "
             "AND EXISTS (SELECT 1 FROM documents d WHERE d.application_id=a.id "
-            "AND d.superseded_at IS NULL) ORDER BY a.created_at LIMIT 1"
+            "AND d.superseded_at IS NULL) ORDER BY a.created_at LIMIT 1",
+            tuple(named),
         )
         if not rows:
             return False

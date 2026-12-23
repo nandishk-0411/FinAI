@@ -145,12 +145,12 @@ def test_the_machine_downloads_this_project_and_no_other():
 
 
 def test_only_the_preview_database_is_accepted():
-    assert aw.preview_db(GOOD_DB) == GOOD_DB
+    assert aw.good_db(GOOD_DB) == GOOD_DB
     for hole in ("[YOUR-PASSWORD]", "[YOUR-DATABASE-PASSWORD]", "[your-database-password]"):
         text = GOOD_DB.replace(":pw@", f":{hole}@")
-        assert ":a%40b%2F@" in aw.preview_db(text, "a@b/")
+        assert ":a%40b%2F@" in aw.good_db(text, "a@b/")
         with pytest.raises(aw.Stop, match="password is needed"):
-            aw.preview_db(text)
+            aw.good_db(text)
     for bad in (
         GOOD_DB.replace(aw.REF, "x" * 20),
         GOOD_DB.replace(".pooler.supabase.com", ".example.com"),
@@ -159,12 +159,12 @@ def test_only_the_preview_database_is_accepted():
         "",
     ):
         with pytest.raises(aw.Stop):
-            aw.preview_db(bad)
+            aw.good_db(bad)
 
 
 def test_only_the_preview_service_key_is_accepted():
     good = jwt(ref=aw.REF, role="service_role")
-    assert aw.preview_key(good) == good
+    assert aw.good_key(good) == good
     for bad in (
         jwt(ref=aw.REF, role="anon"),
         jwt(ref="x" * 20, role="service_role"),
@@ -172,7 +172,7 @@ def test_only_the_preview_service_key_is_accepted():
         "nonsense",
     ):
         with pytest.raises(aw.Stop):
-            aw.preview_key(bad)
+            aw.good_key(bad)
 
 
 def test_an_update_uses_this_commit_and_touches_no_key(azure, monkeypatch):
@@ -186,3 +186,33 @@ def test_the_machine_makes_the_masked_copies_and_keeps_outside_ai_off():
     settings = (HERE / "start_on_vm.sh").read_text().splitlines()
     assert "FINAI_PREPARE_MASKED=1" in settings  # the website on Vercel cannot make them itself
     assert "FINAI_AI_EXTERNAL=0" in settings and "FINAI_REAL_KYC_ALLOWED=0" in settings
+
+
+def test_the_live_site_needs_a_typed_confirmation_and_its_own_keys(azure, monkeypatch):
+    live_db = GOOD_DB.replace(aw.REF, aw.LIVE)
+    live_key = jwt(ref=aw.LIVE, role="service_role")
+    for db, key in ((live_db, live_key),):  # the plain connect never accepts them
+        with pytest.raises(aw.Stop):
+            aw.good_db(db)
+        with pytest.raises(aw.Stop):
+            aw.good_key(key)
+    with pytest.raises(aw.Stop):
+        aw.good_db(GOOD_DB, "", aw.LIVE)
+    asked = []
+    monkeypatch.setattr(aw, "connect", lambda *a: asked.append(a))
+    for typed in (["yes"], ["move the reader to production", "all"]):
+        monkeypatch.setattr("builtins.input", lambda _, t=typed: t.pop(0))
+        with pytest.raises(aw.Stop):
+            aw.connect_production()
+    assert not asked
+    typed = ["move the reader to production", "APP-0a1b2c3d, APP-11112222"]
+    monkeypatch.setattr("builtins.input", lambda _: typed.pop(0))
+    aw.connect_production()
+    assert asked == [("production", aw.LIVE, "APP-0a1b2c3d,APP-11112222")]
+
+
+def test_the_start_script_and_the_check_name_the_same_two_projects():
+    start, check = ((HERE / f).read_text() for f in ("start_on_vm.sh", "preview_check.py"))
+    for ref in (aw.REF, aw.LIVE):
+        assert ref in start and ref in check
+    assert "previous.env" in start  # the way back

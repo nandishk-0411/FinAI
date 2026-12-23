@@ -124,6 +124,21 @@ def _looks_real(name: str, data: bytes) -> bool:
     return any(not p.startswith("SYNT") for p in pans) or bool(AADHAAR.search(text))
 
 
+class BuiltFiles(StaticFiles):
+    """The built page's scripts, styles, fonts and pictures. Vite puts a fingerprint of the content
+    in each name, so a file never changes and may be kept for good, by the browser and by Vercel's
+    network. Without this every visit fetched all of them through the Python server, and a first
+    visitor had to wait for several sleeping copies of it to start."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):  # never an error page
+            response.headers["Cache-Control"] = (
+                "public, max-age=31536000, s-maxage=31536000, immutable"
+            )
+        return response
+
+
 def create_app(
     *,
     settings: Settings | None = None,
@@ -354,7 +369,7 @@ def create_app(
 
     # The Vercel build compiles the existing Vite portal; API-only dev is unchanged.
     if frontend_dir is not None and (frontend_dir / "assets").is_dir():
-        app.mount("/assets", StaticFiles(directory=frontend_dir / "assets"), name="assets")
+        app.mount("/assets", BuiltFiles(directory=frontend_dir / "assets"), name="assets")
 
     # -- public ---------------------------------------------------------------------------
     @app.get("/")

@@ -5,8 +5,10 @@ Supabase's `anon` and `authenticated` roles are recreated with the default table
 gives them, so the permission checks mean something locally. Storage buckets are not available.
 """
 
+import importlib.util
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from tests.ai import synth
@@ -18,6 +20,12 @@ pgserver = pytest.importorskip("pgserver")
 from finai.api.app import create_app  # noqa: E402
 from finai.audit import AuditLog  # noqa: E402
 from finai.db import PgDatabase  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location(
+    "backup", Path(__file__).parents[1] / "scripts" / "backup.py"
+)
+backup = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(backup)
 
 MIG = Path(__file__).parents[1] / "supabase" / "migrations"
 PRODUCTION = (  # what 82cd504 has applied
@@ -260,7 +268,9 @@ def test_whole_workflow_runs_on_postgres(empty, tmp_path):
     assert AuditLog(PgDatabase(empty.get_uri())).verify()["ok"] is True
 
 
-def test_a_case_from_before_the_reader_can_be_carried_on_after_the_release(empty, tmp_path):
+def test_a_case_from_before_the_reader_can_be_carried_on_after_the_release(
+    empty, tmp_path, monkeypatch
+):
     """Production holds open cases whose files the reader has never seen."""
     apply(empty, PRODUCTION)
     apply(empty, [n for n in every() if n not in PRODUCTION])
@@ -297,10 +307,60 @@ def test_a_case_from_before_the_reader_can_be_carried_on_after_the_release(empty
     assert new.get(f"/api/owner/applications/{aid}/overview", headers=owner).is_success
 
     worker = make_worker(new)
-    for _ in range(8):
-        worker.drain()
-        new.svc.db.run("update supervisor_runs set next_tick_at=now() - interval '1 second'")
+    for name in ("", "APP-00000000", aid):  # only a case the owner has named is ever touched
+        monkeypatch.setenv("FINAI_ADOPT_CASES", name)
+        assert not new.svc.db.run("select 1 as x from supervisor_runs")
+        for _ in range(8 if name == aid else 2):
+            worker.drain()
+            new.svc.db.run("update supervisor_runs set next_tick_at=now() - interval '1 second'")
     got = new.svc.db.run("select status from document_extractions where application_id=?", (aid,))
     assert [g["status"] for g in got] == ["ok"]
     after = new.get(f"/api/officer/cases/{aid}/workspace", headers=officer).json()["approval"]
     assert not [b for b in after["blockers"] if b["code"].startswith("unprocessed")]
+
+
+def test_the_backup_restores_to_the_same_data_on_the_live_structure(empty, tmp_path):
+    """The release's backup, on production's structure and before the new migrations."""
+    apply(empty, PRODUCTION)
+    old = app_on(empty, tmp_path, "bak", ai_pipeline=False)
+    owner = register(old, "client", "backup-owner@example.com")
+    aid = old.post(
+        "/api/applications",
+        headers=owner,
+        json={"business_name": "Backup \t Zoë\nCo", "journey_type": "full_onboarding"},
+    ).json()["id"]
+    empty.psql(
+        "create schema storage; create table storage.objects(name text, bucket_id text, metadata jsonb);"
+        "insert into storage.objects values ('u/a/one.pdf','pannadesk-documents','{\"size\": 5}'),"
+        "('x','another-bucket','{\"size\": 1}');"
+    )
+    http = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda r: httpx.Response(
+                200, content=b"%PDF-" if r.url.path.endswith("one.pdf") else b""
+            )
+        )
+    )
+    folder = tmp_path / "copy"
+    try:
+        note = backup.take(folder, empty.get_uri(), "https://x.example", "k", http)
+        assert note["tables"]["applications"]["rows"] == 1 and len(note["files"]) == 1
+        with pytest.raises(backup.Stop, match="not empty"):  # never over existing data
+            backup.restore(folder, empty.get_uri())
+        # the release's steps lose nothing, and the copy still goes into the old structure
+        apply(empty, [n for n in every() if n not in PRODUCTION])
+        assert rows(empty, "select business_name from applications")[0]["business_name"]
+        with pytest.raises(backup.Stop, match="same migrations"):
+            backup.restore(folder, empty.get_uri())
+        assert backup.prove(folder)["tables"] == note["tables"]
+        table = folder / "tables" / "applications.txt"
+        table.write_bytes(table.read_bytes().replace(aid.encode(), b"APP-00000000"))
+        with pytest.raises(backup.Stop, match="damaged"):
+            backup.prove(folder)
+    finally:
+        empty.psql("drop schema storage cascade")
+
+
+def test_the_backup_is_refused_inside_a_git_folder():
+    with pytest.raises(backup.Stop, match="Git"):
+        backup.take(MIG / "never", "postgresql://nobody")

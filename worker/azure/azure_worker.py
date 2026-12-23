@@ -1,9 +1,11 @@
-"""Set up the document reader on one small Azure for Students machine, for kycbot-expo-preview only.
+"""Set up the document reader on one small Azure for Students machine, for one database at a time.
 
 Run in Azure Cloud Shell (Bash):  python3 worker/azure/azure_worker.py check
   check      look only: subscription, spending protection, regions, sizes, price. Creates nothing.
   create     make the machine, after you type the confirmation shown. This spends student credit.
   connect    ask for the two preview keys, encrypt them for the machine, start the reader.
+  connect-production   the same with the live site's keys, after you type a confirmation. The preview then has no reader.
+  go-back    use the keys from before the last connect again (after connect-production: the preview).
   status     is the machine on, is the image built, is the reader running?
   update     rebuild the reader from the commit checked out here, keeping its keys.
   stop/start switch the machine off or on (off: only the disk and address cost).
@@ -32,11 +34,15 @@ HOURS, IP_HOUR, DISK_MONTH = (
     0.005,
     2.64,
 )  # address and 32 GB disk, the highest of the regions checked 23 Dec 2026
-REF = "duupnlwjavjvofjsjqki"
+REF = "duupnlwjavjvofjsjqki"  # kycbot-expo-preview
+LIVE = "xzkbwcqskmdhwsskehnp"  # the live site; only connect-production uses it
 HOLE = re.compile(r"\[YOUR-(?:DATABASE-)?PASSWORD\]", re.I)  # Supabase has used both
-DB = re.compile(
-    rf"postgres(?:ql)?://postgres\.{REF}:(.+)@[a-z0-9.-]+\.pooler\.supabase\.com:(?:6543|5432)/postgres"
-)
+
+
+def pooler(ref):
+    return re.compile(
+        rf"postgres(?:ql)?://postgres\.{ref}:(.+)@[a-z0-9.-]+\.pooler\.supabase\.com:(?:6543|5432)/postgres"
+    )
 
 
 class Stop(Exception):
@@ -314,28 +320,28 @@ def ask(label):
     return got.strip().strip("\"'")
 
 
-def preview_db(text, password=""):
+def good_db(text, password="", ref=REF):
     if HOLE.search(text):
         if not password:
             raise Stop("The database password is needed as well. Nothing was sent.")
         text = HOLE.sub(lambda _: urllib.parse.quote(password, safe=""), text)
-    if not DB.fullmatch(text):
+    if not pooler(ref).fullmatch(text):
         raise Stop(
-            "That is not the Transaction pooler string of kycbot-expo-preview. Nothing was sent."
+            "That is not the Transaction pooler string of the chosen project. Nothing was sent."
         )
     return text
 
 
-def preview_key(key):
+def good_key(key, ref=REF):
     if re.fullmatch(r"sb_secret_[\w-]+", key):
-        return key  # does not name its project; the machine proves it against the preview before starting
+        return key  # does not name its project; the machine proves it against the project before starting
     try:
         part = key.split(".")[1]
         d = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
     except (IndexError, ValueError):
         raise Stop("That does not look like a service_role key. Nothing was sent.") from None
-    if d.get("ref") != REF:
-        raise Stop("That key is not for kycbot-expo-preview. Nothing was sent.")
+    if d.get("ref") != ref:
+        raise Stop("That key is not for the chosen project. Nothing was sent.")
     if d.get("role") != "service_role":
         raise Stop("That is the public key. Copy the service_role key. Nothing was sent.")
     return key
@@ -353,7 +359,7 @@ def lock(secret, public_key):
         ).decode()
 
 
-def connect():
+def connect(project="preview", ref=REF, cases=""):
     subscription()
     seen = on_vm(
         "cd /opt/kycbot && [ -f image-ready ] && openssl rsa -in key.pem -pubout 2>/dev/null"
@@ -361,15 +367,35 @@ def connect():
     found = re.search(r"-----BEGIN PUBLIC KEY-----.+?-----END PUBLIC KEY-----", seen, re.S)
     if not found:
         raise Stop("The reader is not built yet. Run status, and try again when it says ready.")
-    text = ask("Preview connection string (Transaction pooler), then Enter:")
-    db = preview_db(text, ask("Database password, then Enter:") if HOLE.search(text) else "")
-    key = preview_key(ask("Preview service_role key, then Enter:"))
+    text = ask(f"{project.capitalize()} connection string (Transaction pooler), then Enter:")
+    db = good_db(text, ask("Database password, then Enter:") if HOLE.search(text) else "", ref)
+    key = good_key(ask(f"{project.capitalize()} service_role key, then Enter:"), ref)
     pub = found.group(0) + "\n"
     out = on_vm(
-        f"sh /opt/kycbot/src/worker/azure/start_on_vm.sh '{lock(db, pub)}' '{lock(key, pub)}' 2>&1"
+        f"sh /opt/kycbot/src/worker/azure/start_on_vm.sh '{lock(db, pub)}' '{lock(key, pub)}' {project} '{cases}' 2>&1"
     )
     lines = [x for x in out.splitlines() if x.startswith(("ACCEPTED", "REFUSED", "STARTED"))]
     print("\n".join(lines) or "It did not start. Run status and tell Claude what it shows.")
+
+
+def connect_production():
+    print("This moves the one reader to the LIVE site. The preview will have no reader.")
+    phrase = "move the reader to production"
+    if input(f"To go ahead type:  {phrase}\n> ").strip() != phrase:
+        raise Stop("Not confirmed. Nothing was changed.")
+    cases = input("Old cases it may read, with commas (Enter for none):\n> ").replace(" ", "")
+    if cases and not re.fullmatch(r"APP-[0-9a-f]{8}(,APP-[0-9a-f]{8})*", cases):
+        raise Stop("That is not a list of case numbers. Nothing was changed.")
+    connect("production", LIVE, cases)
+
+
+def go_back():
+    print(
+        on_vm(
+            "cd /opt/kycbot && [ -f previous.env ] || { echo 'There are no earlier keys.'; exit 0; }\n"
+            "mv previous.env worker.env && sh src/worker/azure/run_reader.sh && { grep KYCBOT_PROJECT worker.env || echo KYCBOT_PROJECT=preview; }"
+        )
+    )
 
 
 def open_ssh():
@@ -470,7 +496,10 @@ def delete():
 
 COMMANDS = {
     f.__name__.replace("_", "-"): f
-    for f in (check, create, connect, status, update, stop, start, open_ssh, close_ssh, delete)
+    for f in (
+        *(check, create, connect, connect_production, go_back, status, update),
+        *(stop, start, open_ssh, close_ssh, delete),
+    )
 }
 
 if __name__ == "__main__":
