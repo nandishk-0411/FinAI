@@ -176,3 +176,9 @@ def test_an_update_uses_this_commit_and_touches_no_key(azure, monkeypatch):
     monkeypatch.setattr(aw, "on_vm", lambda script: sent.append(script) or "STARTED")
     aw.update()
     assert aw.here() in sent[0] and "__COMMIT__" not in sent[0] and not changes(azure)
+
+
+def test_the_machine_makes_the_masked_copies_and_keeps_outside_ai_off():
+    settings = (HERE / "start_on_vm.sh").read_text().splitlines()
+    assert "FINAI_PREPARE_MASKED=1" in settings  # the website on Vercel cannot make them itself
+    assert "FINAI_AI_EXTERNAL=0" in settings and "FINAI_REAL_KYC_ALLOWED=0" in settings
