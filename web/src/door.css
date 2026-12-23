@@ -207,3 +207,14 @@
 @media (max-width: 899px) and (min-height: 761px) { .moving .k-trust div:nth-child(odd) { bottom: 126px; } .moving .k-pb { bottom: 232px; } }
 .k-hero p { text-wrap: balance; }
 @media (max-width: 899px) { .front .k-agent h2 { white-space: nowrap; font-size: min(5.4vw, 26px); } }
+/* Laptop windows: Windows at 125 to 150% scaling leaves a page only 450 to 680 pixels tall. Same scenes, tighter fit. */
+@media (min-width: 900px) and (max-height: 680px) {
+  .front { --card-h: 62vh; --card-w: 45vh; }
+  .k-hero { padding-bottom: 24px; } .k-3d.globe { flex-basis: 130px; } .k-hero-copy { gap: 18px; } .k-hero-foot { gap: 18px; } .k-hero-foot p { max-width: 74ch; }
+  .moving :is(.k-ring-pos, .k-giant) { top: 43%; } .k-face { padding: 18px; } .k-face b { font-size: 23px; } .moving .k-notes > div { bottom: 20px; } .moving .k-notes dd { font-size: 14px; }
+  .k-agent .k-panel { padding-top: 84px; } .moving .a-copy { top: 128px; translate: none; } .a-say { height: 150px; margin-top: 10px; } .a-say p { font-size: 15px; line-height: 1.5; }
+  .k-reader .k-panel, .k-inv .k-panel { padding-top: 84px; } .k-reader h2 { font-size: min(5.2vw, 8.4vh); } .moving .k-reads li { bottom: 26px; }
+  .k-inv-head h2 { font-size: min(4vw, 7.6vh); } .k-inv-head p { margin-top: 10px; } .k-wheel li { font-size: min(4vw, 7vh); }
+  .moving .k-reasons { top: 55%; height: 74vh; } .k-reasons article { padding: 16px; } .k-ev { margin-bottom: 14px; padding: 8px; } .k-ev::after { display: none; } .k-ev div:is(:nth-child(2), :nth-child(3), :nth-child(4)) { display: none; }
+  .k-reasons :is(small, h3, p) { padding-left: 8px; } .k-reasons small { margin-bottom: 2px; } .k-reasons h3 { font-size: 21px; } .k-reasons p { padding: 6px 0 0 8px; font-size: 14.5px; line-height: 1.4; } .moving .k-inv-note { bottom: 20px; }
+}
