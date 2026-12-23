@@ -14,6 +14,29 @@ function network(n: number) {
   return { nodes: new THREE.BufferGeometry().setFromPoints(pts), lines: new THREE.BufferGeometry().setFromPoints(lines) };
 }
 
+/** Papers drift in crooked from the left, pass through the core and leave straight on the right: the product in one picture. */
+const SHEETS = 7;
+function sheetTexture(tidy: boolean) {
+  const c = document.createElement("canvas"); c.width = 96; c.height = 128;
+  const x = c.getContext("2d")!; x.fillStyle = tidy ? "#FFF1DC" : "#CDB594"; x.fillRect(0, 0, 96, 128);
+  for (let i = 0; i < 8; i++) { x.fillStyle = tidy && i === 5 ? "#C2650F" : tidy ? "#8A5A34" : "#8D7458"; x.fillRect(12, 16 + i * 13, tidy ? 72 - (i % 3) * 14 : 30 + ((i * 37) % 44), 5); }
+  return new THREE.CanvasTexture(c);
+}
+function Sheets({ still }: { still: boolean }) {
+  const ref = useRef<THREE.Group>(null), [rough, tidy] = useMemo(() => [sheetTexture(false), sheetTexture(true)], []);
+  useFrame(({ clock, viewport }) => {
+    const span = Math.min(4.6, viewport.width / 2 + 0.6);
+    ref.current?.children.forEach((o, i) => {
+      const t = ((still ? 3 : clock.elapsedTime * 0.055) + i / SHEETS) % 1, x = (t * 2 - 1) * span, out = x > 0, m = o as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+      const lane = ((i * 2.4) % 1.9) - 0.95, away = Math.min(1, Math.max(0, (Math.abs(x) - 1.1) / 0.9));
+      m.position.set(x, lane * (out ? 0.25 : 1) * away, 1.5 - Math.abs(x) * 0.25);
+      m.rotation.set(out ? 0 : Math.sin(i * 5) * 0.5, out ? -0.35 : 0.5, out ? 0 : Math.sin(i * 3 + t * 6) * 0.6);
+      m.scale.setScalar(0.0001 + away * 0.92); m.material.map = out ? tidy : rough; m.material.opacity = away * Math.min(1, (1 - Math.abs(x) / span) * 6);
+    });
+  });
+  return <group ref={ref}>{Array.from({ length: SHEETS }, (_, i) => <mesh key={i}><planeGeometry args={[0.5, 0.66]} /><meshBasicMaterial map={rough} transparent side={THREE.DoubleSide} toneMapped={false} /></mesh>)}</group>;
+}
+
 /** A faceted core inside fine orbits and a slow network: the "financial intelligence" object. */
 function Scene({ still }: { still: boolean }) {
   const all = useRef<THREE.Group>(null), core = useRef<THREE.Group>(null), net = useRef<THREE.Group>(null);
@@ -71,14 +94,15 @@ function Scene({ still }: { still: boolean }) {
   );
 }
 
-export default function Hero3D({ still }: { still: boolean }) {
+export default function Hero3D({ active, still }: { active: boolean; still: boolean }) {
   return (
-    <Canvas camera={{ position: [0, 0, 7.4], fov: 40 }} dpr={[1, 1.6]} gl={{ antialias: true, alpha: true }} frameloop={still ? "demand" : "always"}>
+    <Canvas resize={{ offsetSize: true, scroll: false }} camera={{ position: [0, 0, 7.4], fov: 40 }} dpr={[1, 1.6]} gl={{ antialias: true, alpha: true }} frameloop={still ? "demand" : active ? "always" : "never"}>
       <ambientLight intensity={0.5} />
       <directionalLight position={[2, 4, 3]} intensity={3} color="#F2A442" />
       <pointLight position={[-3, -1, 2]} intensity={25} color="#E88F36" />
       <pointLight position={[3, -2, -1]} intensity={14} color="#F1E8D9" />
       <Scene still={still} />
+      <Sheets still={still} />
     </Canvas>
   );
 }

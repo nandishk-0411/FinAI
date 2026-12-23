@@ -2,13 +2,13 @@ import { Suspense, lazy, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { api, errText, type Availability, type InboxItem, type Session } from "./api";
 import { DECISION, fmtDate, stageTone, titleCase } from "./plain";
-import { Card, Chip, EmptyState, ErrorState, Metric, PageHead, Panel, Skeleton, Tabs, useLoad } from "./ds";
+import { Chip, EmptyState, ErrorState, Metric, PageHead, Panel, Skeleton, Tabs, useLoad } from "./ds";
 
 const CaseWorkspace = lazy(() => import("./CaseWorkspace"));
 type Tab = "pending" | "exceptions" | "all";
 
 export default function Officer({ s, offline, id, open }: { s: Session; offline: boolean; id: string | null; open: (id: string | null) => void }) {
-  if (id) return <Suspense fallback={<Skeleton lines={6} label="Opening case" />}><CaseWorkspace s={s} id={id} offline={offline} onBack={() => open(null)} /></Suspense>;
+  if (id) return <Suspense fallback={<Skeleton lines={6} label="Opening case" />}><CaseWorkspace key={id} s={s} id={id} offline={offline} onBack={() => open(null)} /></Suspense>;
   return <Inbox s={s} offline={offline} open={open} />;
 }
 
@@ -27,6 +27,8 @@ function Inbox({ s, offline, open }: { s: Session; offline: boolean; open: (id: 
     setAvErr("");
     try { av.setData(await api.setAvailability(s, v)); } catch (x) { setAvErr(errText(x)); }
   }
+  // The case with the most exceptions, then the one that has waited longest.
+  const next = d ? [...d.pending_reviews].sort((a, z) => z.exceptions - a.exceptions || a.updated_at.localeCompare(z.updated_at))[0] : undefined;
   const list = d ? (tab === "pending" ? d.pending_reviews : tab === "exceptions" ? d.exceptions : d.cases) : [];
   return (
     <div className="k-stack">
@@ -39,15 +41,21 @@ function Inbox({ s, offline, open }: { s: Session; offline: boolean; open: (id: 
       {avErr && <div className="err" role="alert">{avErr}</div>}
       {inbox.error && !d ? <ErrorState message={inbox.error} onRetry={() => void inbox.reload()} /> : !d ? <Skeleton lines={4} label="Loading your cases" /> : (
         <>
+          {next && (
+            <section className="next-up" aria-label="Next case to review">
+              <div><small>Start here</small><h2>{next.business_name}</h2>
+                <p>{next.exceptions > 0 ? `${next.exceptions} exception${next.exceptions > 1 ? "s" : ""} to look into. ` : "No exceptions recorded. "}{next.documents} document{next.documents === 1 ? "" : "s"} ready for your review since {fmtDate(next.updated_at)}.</p></div>
+              <button className="btn primary" onClick={() => open(next.application_id)}>Review this case <ArrowRight size={15} aria-hidden="true" /></button>
+            </section>)}
           <div className="metrics" aria-label="Workload">
             <Metric label="Open cases" value={d.workload.open} hint={av.data ? `Capacity ${av.data.open} of ${av.data.max_open_cases}` : undefined} />
-            <Metric label="Pending review" value={d.workload.pending_review} tone={d.workload.pending_review ? "info" : undefined} />
+            <Metric label="Pending review" value={d.workload.pending_review} />
             <Metric label="Exceptions" value={d.workload.exceptions} tone={d.workload.exceptions ? "warn" : undefined} />
             <Metric label="Waiting on customer" value={d.workload.awaiting_customer} />
-            <Metric label="Completed" value={d.workload.completed} tone={d.workload.completed ? "ok" : undefined} />
+            <Metric label="Completed" value={d.workload.completed} />
             <Metric label="Unassigned in system" value={d.workload.unassigned_waiting_in_system} hint={`${d.workload.active_officers} active officers`} />
           </div>
-          <Card label="Assigned cases">
+          <section className="sec" aria-label="Assigned cases">
             <Tabs label="Case queues" value={tab} onChange={setTab} items={[{ id: "pending", label: "Pending reviews", count: d.pending_reviews.length }, { id: "exceptions", label: "Exceptions", count: d.exceptions.length }, { id: "all", label: "All assigned", count: d.cases.length }]} />
             <Panel id={tab}>
               {list.length === 0
@@ -55,7 +63,7 @@ function Inbox({ s, offline, open }: { s: Session; offline: boolean; open: (id: 
                   {d.workload.unassigned_waiting_in_system > 0 ? "New cases are assigned automatically when their documents are ready." : "Cases are assigned automatically when documents have been read."}</EmptyState>
                 : <ul className="app-list" aria-label="Cases">{list.map((c) => <CaseRow key={c.application_id} c={c} onOpen={() => open(c.application_id)} />)}</ul>}
             </Panel>
-          </Card>
+          </section>
         </>
       )}
     </div>
@@ -64,7 +72,7 @@ function Inbox({ s, offline, open }: { s: Session; offline: boolean; open: (id: 
 
 function CaseRow({ c, onOpen }: { c: InboxItem; onOpen: () => void }) {
   return (
-    <li className="app-row">
+    <li className={`app-row ${c.decided ? "" : c.exceptions > 0 ? "edge-danger" : c.pending_review ? "edge-info" : ""}`}>
       <div className="app-main"><h3>{c.business_name}</h3><code className="muted">{c.application_id}</code></div>
       <div className="app-meta">
         <div className="chip-row">
@@ -77,7 +85,7 @@ function CaseRow({ c, onOpen }: { c: InboxItem; onOpen: () => void }) {
         </div>
         <span className="muted">{c.documents} document{c.documents === 1 ? "" : "s"} · updated {fmtDate(c.updated_at)}</span>
       </div>
-      <button className="btn primary sm" onClick={onOpen} aria-label={`Open case ${c.application_id}`}>Open case <ArrowRight size={14} aria-hidden="true" /></button>
+      <button className="btn sm" onClick={onOpen} aria-label={`Open case ${c.application_id}`}>Open case <ArrowRight size={14} aria-hidden="true" /></button>
     </li>
   );
 }

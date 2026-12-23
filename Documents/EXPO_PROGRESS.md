@@ -236,3 +236,13 @@ Documents: `EXPO_EVIDENCE.md` (facts for the presentation), `EXPO_RELEASE_AND_IN
 rollback), `EXPO_ACCEPTANCE_EVIDENCE.md`, `EXPO_WORKER_AND_PREVIEW.md`, `docs/api-new-for-ui.md`.
 
 Waiting for the owner: the preview's three secrets and database, a worker host, Google sign-in for the preview, the merge.
+
+### 23 December 2026: UI redesign on `ui/expo-final-design`
+- Built on `integration/expo-redesign` (`d88c7bf`) plus the landing work of PR 71. Front end only; not merged, not deployed.
+- Landing page now follows one made-up invoice from upload to decision. All three portals, sign-in, profile and security are
+  redesigned on one design system, using the existing endpoints. Report: `docs/ui-redesign.md`.
+- Browser tests 22 of 22 in sample mode; production build passes; no sideways scroll from 320 to 1440 px.
+- Fixed: opening a case that fails to load no longer leaves the previous business on screen.
+- Not checked: live AI mode, Safari, Firefox, real phones, a screen reader. Needs the owner's review before integration.
+- The three new API pieces (Case Partner result, value corrections, report download) now have screens. No screen starts a
+  specialist run; see "Needs the backend session" in the report.

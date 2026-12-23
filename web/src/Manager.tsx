@@ -2,7 +2,7 @@ import { Suspense, lazy, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api, errText, type OpsJob, type OpsOverview, type OpsRun, type Session } from "./api";
 import { ACTION, EXC, MODE_LABEL, ago, fmtDate, titleCase, type Tone } from "./plain";
-import { Card, Chip, EmptyState, ErrorState, Metric, ModeBadge, PageHead, Panel, Skeleton, Tabs, useLoad } from "./ds";
+import { Bars, Card, Chip, EmptyState, ErrorState, Metric, ModeBadge, PageHead, Panel, Skeleton, SplitBar, Tabs, useLoad } from "./ds";
 
 const Controls = lazy(() => import("./ManagerControls"));
 type Tab = "overview" | "workflow" | "people" | "cases" | "governance";
@@ -34,6 +34,7 @@ export default function Manager({ s, offline }: { s: Session; offline: boolean }
   );
 }
 
+const runTone = (k: string): Tone => (k === "completed" ? "ok" : k === "failed" ? "danger" : k === "escalated" ? "warn" : "info");
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 
 function Overview({ d }: { d: OpsOverview }) {
@@ -44,13 +45,29 @@ function Overview({ d }: { d: OpsOverview }) {
     <div className="k-stack">
       <div className="metrics" aria-label="Case totals">
         <Metric label="Cases" value={d.cases.total} />
-        <Metric label="Completed" value={d.cases.completed} tone={d.cases.completed ? "ok" : undefined} />
+        <Metric label="Completed" value={d.cases.completed} />
         <Metric label="Pending" value={d.cases.pending} />
         <Metric label="Awaiting an officer" value={d.cases.pending_assignment} tone={d.cases.pending_assignment ? "warn" : undefined} />
         <Metric label="Open exceptions" value={d.exceptions.length} tone={d.exceptions.length ? "warn" : undefined} />
-        <Metric label="Workers alive" value={d.workers.alive} tone={d.workers.alive ? "ok" : "warn"} hint={d.workers.alive ? undefined : "No worker has reported in"} />
+        <Metric label="Workers alive" value={d.workers.alive} tone={d.workers.alive ? undefined : "warn"} hint={d.workers.alive ? undefined : "No worker has reported in"} />
       </div>
-      <div className="grid-2">
+      <div className="ops">
+        <Card title="Where cases stand" sub="By stored case status">
+          <Bars label="Cases by status" items={Object.entries(d.cases.by_status).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ name: titleCase(k), value: v, of: d.cases.total }))} />
+        </Card>
+        <Card title="Officer workload" sub="Open cases against each officer's limit">
+          {d.officers.length === 0 ? <EmptyState title="No officers yet">Invite one from Officers &amp; access.</EmptyState> : <Bars label="Open cases per officer" items={d.officers.map((o) => ({ name: <>{o.display_name}<small>{o.active ? titleCase(o.availability) : "Suspended"}</small></>, value: o.open_cases, of: o.max_open_cases, tone: o.open_cases >= o.max_open_cases ? "danger" : undefined, note: `Weighted load ${o.weighted_load}` }))} />}
+        </Card>
+      </div>
+      <Card title="Document processing" sub="Every reading so far, including files replaced since">
+        <div className="proc">
+          <div><h3>Reading jobs by outcome</h3><SplitBar label="Reading jobs by outcome" parts={Object.entries(d.jobs.by_status).map(([k, v]) => ({ name: titleCase(k), value: v, tone: jobTone(k) }))} />
+            {Object.keys(d.jobs.in_flight_by_stage).length > 0 && <p className="muted">In flight: {Object.entries(d.jobs.in_flight_by_stage).map(([k, v]) => `${titleCase(k)} ${v}`).join(", ")}</p>}</div>
+          <div><h3>Time to read one document</h3>{ps.count === 0 ? <p className="muted">No finished job has been timed yet.</p> : <><ul className="bars times" aria-label="Processing time">{([["Median", ps.p50], ["95th percentile", ps.p95], ["Slowest", ps.max]] as const).map(([n, v]) => <li key={n}><span className="bar-n">{n}</span><span className="bar-t" aria-hidden="true"><i style={{ width: `${ps.max ? ((v ?? 0) / ps.max) * 100 : 0}%` }} /></span><b>{sec(v)}</b></li>)}</ul><p className="fine">Measured on {ps.count} finished job{ps.count === 1 ? "" : "s"}.</p></>}</div>
+          <dl className="facts"><div><dt>Retries</dt><dd>{d.jobs.retries}</dd></div><div><dt>Expired leases</dt><dd>{d.jobs.expired_leases}</dd></div></dl>
+        </div>
+      </Card>
+      <div className="ops">
         <Card title="What ran the agents" sub={`${modeTotal} supervisor action${modeTotal === 1 ? "" : "s"} recorded`}>
           {modeTotal === 0 ? <p className="muted">No supervisor actions have run yet.</p> : (
             <ul className="mode-list" aria-label="Supervisor actions by execution mode">{MODES.map((m) => (
@@ -60,23 +77,13 @@ function Overview({ d }: { d: OpsOverview }) {
           {Object.keys(d.supervisor.model_proposals_rejected).length > 0 && <p className="muted">Model proposals rejected: {Object.entries(d.supervisor.model_proposals_rejected).map(([k, v]) => `${titleCase(k)} ×${v}`).join(", ")}</p>}
           {d.supervisor.failed_actions > 0 && <p><Chip tone="danger">{d.supervisor.failed_actions} failed action{d.supervisor.failed_actions > 1 ? "s" : ""}</Chip></p>}
         </Card>
-        <Card title="Reading jobs" sub="Every reading so far, including files replaced since">
-          <div className="chip-row">{Object.entries(d.jobs.by_status).map(([k, v]) => <Chip key={k} tone={jobTone(k)}>{titleCase(k)}: {v}</Chip>)}</div>
-          <dl className="kv"><dt>Retries</dt><dd>{d.jobs.retries}</dd><dt>Expired leases</dt><dd>{d.jobs.expired_leases}</dd>
-            <dt>Processing time (median)</dt><dd>{sec(ps.p50)}</dd><dt>95th percentile</dt><dd>{sec(ps.p95)}</dd><dt>Slowest</dt><dd>{sec(ps.max)}</dd><dt>Jobs measured</dt><dd>{ps.count}</dd></dl>
-          {Object.keys(d.jobs.in_flight_by_stage).length > 0 && <p className="muted">In flight: {Object.entries(d.jobs.in_flight_by_stage).map(([k, v]) => `${titleCase(k)} ${v}`).join(", ")}</p>}
+        <Card title="Supervisor activity">
+          {Object.keys(d.supervisor.runs_by_status).length === 0 ? <p className="muted">No supervisor runs yet.</p> : <SplitBar label="Supervisor runs by status" parts={Object.entries(d.supervisor.runs_by_status).map(([k, v]) => ({ name: titleCase(k), value: v, tone: runTone(k) }))} />}
+          {Object.keys(d.supervisor.succeeded_actions_by_type).length > 0 && <><h3>Completed actions</h3><Bars label="Completed supervisor actions" items={Object.entries(d.supervisor.succeeded_actions_by_type).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ name: ACTION[k] ?? titleCase(k), value: v }))} /></>}
         </Card>
       </div>
-      <div className="grid-2">
-        <Card title="Supervisor runs">
-          {Object.keys(d.supervisor.runs_by_status).length === 0 ? <p className="muted">No supervisor runs yet.</p> : <div className="chip-row">{Object.entries(d.supervisor.runs_by_status).map(([k, v]) => <Chip key={k} tone={k === "completed" ? "ok" : k === "failed" ? "danger" : k === "escalated" ? "warn" : "info"}>{titleCase(k)}: {v}</Chip>)}</div>}
-          {Object.keys(d.supervisor.succeeded_actions_by_type).length > 0 && <><h3>Completed actions</h3><ul className="plain-list">{Object.entries(d.supervisor.succeeded_actions_by_type).map(([k, v]) => <li key={k}>{ACTION[k] ?? titleCase(k)}: <b>{v}</b></li>)}</ul></>}
-        </Card>
-        <Card title="Evaluation">
-          {d.evaluation.status === "available" ? <><Chip tone="ok">Results available</Chip><pre className="pre-box">{JSON.stringify(d.evaluation.results, null, 2)}</pre></>
-            : <><Chip tone="neutral">Not run</Chip><p className="muted">{d.evaluation.note ?? "No evaluation results are stored."}</p></>}
-        </Card>
-      </div>
+      <section className="sec"><header className="card-h"><div><h2>Evaluation</h2></div>{d.evaluation.status === "available" ? <Chip tone="ok">Results available</Chip> : <Chip tone="neutral">Not run</Chip>}</header>
+        {d.evaluation.status === "available" ? <pre className="pre-box">{JSON.stringify(d.evaluation.results, null, 2)}</pre> : <p className="muted">No evaluation results are stored yet. They appear here after an evaluation run.</p>}</section>
       <Card title="Reader workers" sub={`Pipeline ${d.workers.pipeline_version}`}>
         {d.workers.workers.length === 0 ? <EmptyState title="No worker has reported">Documents cannot be read until a worker is running.</EmptyState> : (
           <div className="tscroll"><table className="tbl"><caption className="sr-only">Workers</caption><thead><tr><th>Worker</th><th>State</th><th>Last heartbeat</th><th>OCR engine</th><th>AI mode</th><th>Jobs done</th></tr></thead>
@@ -135,6 +142,6 @@ function JobTable({ jobs }: { jobs: OpsJob[] }) {
 function RunTable({ runs }: { runs: OpsRun[] }) {
   return (
     <div className="tscroll"><table className="tbl"><caption className="sr-only">Supervisor runs</caption><thead><tr><th>Application</th><th>Status</th><th>Iterations</th><th>Retries</th><th>Stop reason</th></tr></thead>
-      <tbody>{runs.map((r) => <tr key={r.id}><td className="mono">{r.application_id}</td><td><Chip tone={r.status === "completed" ? "ok" : r.status === "failed" ? "danger" : r.status === "escalated" ? "warn" : "info"}>{titleCase(r.status)}</Chip></td><td>{r.iteration} / {r.max_iterations}</td><td>{r.retries_used} / {r.retry_budget}</td><td>{r.stop_reason ?? "n/a"}</td></tr>)}</tbody></table></div>
+      <tbody>{runs.map((r) => <tr key={r.id}><td className="mono">{r.application_id}</td><td><Chip tone={runTone(r.status)}>{titleCase(r.status)}</Chip></td><td>{r.iteration} / {r.max_iterations}</td><td>{r.retries_used} / {r.retry_budget}</td><td>{r.stop_reason ?? "n/a"}</td></tr>)}</tbody></table></div>
   );
 }

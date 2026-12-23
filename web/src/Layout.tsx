@@ -8,7 +8,7 @@ import { ROLE, ago } from "./plain";
 export type View = "home" | "profile" | "security";
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "U";
 
-type Props = { s: Session; view: View; onView: (v: View) => void; onSignOut: () => void; onOpenCase: (id: string) => void; offline: boolean; children: ReactNode };
+type Props = { s: Session; view: View; onView: (v: View) => void; onSignOut: () => void; onOpenCase: (id: string) => void; offline: boolean; focus?: boolean; children: ReactNode };
 
 const HOME_NAV = {
   owner: { label: "Applications", Icon: FileText },
@@ -70,7 +70,7 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
-export default function Layout({ s, view, onView, onSignOut, onOpenCase, offline, children }: Props) {
+export default function Layout({ s, view, onView, onSignOut, onOpenCase, offline, focus, children }: Props) {
   const user = s.user;
   const [menu, setMenu] = useState(false);
   const [nav, setNav] = useState(false);
@@ -100,14 +100,14 @@ export default function Layout({ s, view, onView, onSignOut, onOpenCase, offline
   const navList = (
     <>
       <ul>{items.map(({ id, label, Icon }) => (
-        <li key={id}><button className="nav-i" aria-current={view === id ? "page" : undefined} onClick={() => go(id)}><Icon size={18} aria-hidden="true" />{label}</button></li>))}</ul>
-      <button className="nav-i out" onClick={onSignOut}><LogOut size={18} aria-hidden="true" />Sign Out</button>
+        <li key={id}><button className="nav-i" aria-current={view === id ? "page" : undefined} title={label} onClick={() => go(id)}><Icon size={18} aria-hidden="true" /><span className="nav-t">{label}</span></button></li>))}</ul>
+      <button className="nav-i out" title="Sign Out" onClick={onSignOut}><LogOut size={18} aria-hidden="true" /><span className="nav-t">Sign Out</span></button>
     </>
   );
   const title = view === "home" ? home.label : view === "profile" ? "Profile" : "Security";
 
   return (
-    <div className="k-shell">
+    <div className={`k-shell ${user.role === "owner" ? "" : "desk"} ${user.role === "officer" ? "wide-main" : ""} ${focus ? "k-rail" : ""}`}>
       <a className="skip" href="#main">Skip to content</a>
       <aside className="sidebar" aria-label="Workspace">
         <div className="sb-brand"><span className="mark" aria-hidden="true">K</span><div><b>KYCBOT</b><small>{ROLE[user.role]} portal</small></div></div>

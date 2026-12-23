@@ -6,7 +6,7 @@
 
 A fair paper-review desk for small-business onboarding and loan pre-checks. Business owners upload papers; bank officers review them with a plain-Python **Smart Checker** (no AI) and four AI helpers (**Reader**, **Investigator**, **Case Partner**, **Reply Assistant**) that reach data only through a live FastMCP gateway with Gate 1 / Gate 2 checkpoints. A branch manager issues officer login codes and controls access. Humans decide; software never approves.
 
-- Front end `web/` (React, Vite): 8-slide 3D front door plus owner, officer and manager workspaces.
+- Front end `web/` (React, Vite): a scroll-told front door plus owner, officer and manager workspaces on one design system (`docs/ui-redesign.md`).
 - Back end `src/finai/api` (FastAPI): Supabase Postgres + private Storage, or SQLite and a local vault when `SUPABASE_URL` is unset.
 - Docs: `Documents/README.md`; decisions `docs/adr/` (0014 to 0017 cover KYCBOT); interactive wireframes `Documents/design/wireframes/kycbot-blueprint.html`.
 - Deploy: `vercel.json` + `api/index.py` (see `Documents/04-engineering.md`). Demo data is synthetic only.

@@ -173,7 +173,13 @@ export type AiBrief = {
   discrepancies?: string[]; missing_evidence?: string[]; follow_up_questions?: string[]; note?: string;
   model?: { mode: string; provider: string; model: string };
 };
+export type CasePartnerView = {
+  mode: string; written_by: string | null; prepared_at: string | null; officer_questions: string[]; note: string;
+  earlier_visits: { visit: string; at: string; outcome: string; reason: string; findings: string[] }[];
+  seen_before: { topic: string; now: string; before: string; visit: string }[];
+};
 export type Workspace = {
+  case_partner: CasePartnerView;
   application: { id: string; business_name: string; journey_type: string; status: string; submitted_at: string; updated_at: string; assigned_officer: string | null };
   stage: StageInfo; flags: { exceptions: number; needs_replacement: number; failed_jobs: number };
   approval: { evidence_version: string; can_approve: boolean; needs_justification: boolean; blockers: { code: string; severity: "hard" | "exception"; text: string }[] };
@@ -184,7 +190,7 @@ export type Workspace = {
   replacement_history: { old_document_id: string; new_document_id: string; old_filename: string; replaced_at: string }[];
   customer_communication: CaseMsg[]; customer_drafts: CaseMsg[];
   decision: { outcome: string; at: string; by: string | null } | null;
-  corrections: unknown[]; jobs: { id: string; document_id: string; stage: string; status: string; attempts: number; max_attempts: number; failure_code: string | null }[];
+  corrections: { field_name: string; corrected_value: string; reason: string; created_at: string }[]; jobs: { id: string; document_id: string; stage: string; status: string; attempts: number; max_attempts: number; failure_code: string | null }[];
   pipeline_version: string; human_review_required: boolean; original_access?: string;
 };
 export type Citation = { evidence_id: string; document_id: string; type: string | null; page: number; field: string | null; text: string };
@@ -222,6 +228,29 @@ export type CaseAgentic = {
   application_id: string; stage: { key: string; label: string };
   supervisor?: { run: OpsRun | null; actions: { seq: number; action: string; target: string | null; mode: string; fallback_reason: string | null; status: string; explanation: string; created_at: string }[]; rejected_proposals: unknown[] };
   assignment?: { state: string; officer: { display_name: string } | null; mode: string | null };
+};
+
+export type CasePartner = { visit_comparison: Record<string, string>[]; shifting_explanations: string[]; strengths: string[]; concerns: string[]; officer_questions: string[]; owner_checklist: string[]; decider: string; memory_chunks_used: number };
+export type FairIssue = { issue_id: string; kind: string; summary: string; citations: string[]; worrying: { text: string; citations: string[] }; everyday: { text: string; citations: string[] }[]; settlement_document: string };
+/** Stored results of the case specialists. Reading them starts nothing. */
+export type Specialists = { investigator: { decider: string; issues: FairIssue[]; can_approve: boolean } | null; case_partner: CasePartner | null };
+export type GateTrace = { id: string; caller: string; tool_name: string; gate_1_result: string; gate_2_result: string; status: string; output_preview: string; duration_ms: number; created_at: string };
+export type Safety = { vault: { kind: string; bucket: string | null }; history: AuditRow[]; chain: Chain; ai_mode: string };
+export type MemoryChunk = { id: string; visit_label: string; source_type: string; text: string; score: number };
+export type OwnerReport = {
+  report_id: string; version: number; status: string; generated_at: string; note: string;
+  application: { id: string; business_name: string; submitted_at: string; stage: StageInfo; assigned_officer: string | null };
+  documents: { document_id: string; filename: string; version: number; uploaded_at: string; check_outcome: CheckStatus; verification: string }[];
+  outstanding_requirements: Outstanding[]; summary: { text: string; mode: string }; final_summary: FinalSummary;
+};
+export type OfficerReport = {
+  report_id: string; version: number; status: string; note: string;
+  application: { id: string; business_name: string; stage: string; submitted_at: string }; assigned_officer: { display_name: string; branch: string | null } | null;
+  documents: { document_id: string; filename: string; type: string | null; version: number; check_outcome: CheckStatus; verification: string }[];
+  verification: { externally_verified: boolean; sources: { source: string; performed: boolean; proves: string }[] };
+  issues: { unresolved: { kind: string; detail: string }[]; resolved: { kind: string; detail: string }[] };
+  decision_history: { outcome: string; reason: string; by: string | null; at: string }[];
+  narrative: { text: string; mode?: string } | string | null;
 };
 
 type T = Pick<Session, "token">;
@@ -294,6 +323,9 @@ export const api = {
     const fd = new FormData(); fd.append("file", f);
     return xhr<ReplaceOut>("POST", `${BASE}/api/owner/applications/${id}/documents/${docId}/replace`, s, fd, onProgress);
   },
+  ownerReport: (s: T, id: string) => req<OwnerReport>(`/api/owner/applications/${id}/report`, s),
+  /** The owner's own stored file. Staff see only the masked copy. */
+  ownerFile: async (s: T, id: string, docId: string) => (await raw(`/api/applications/${id}/documents/${docId}/content`, s)).blob(),
   ownerChatLog: (s: T, id: string) => req<Msg[]>(`/api/owner/applications/${id}/chat`, s),
   ownerChat: (s: T, id: string, message: string) => req<ChatOut>(`/api/owner/applications/${id}/chat`, s, json({ message })),
   notices: (s: T, signal?: AbortSignal) => req<{ notifications: Notice[]; unread: number }>("/api/notifications", s, sig(signal)),
@@ -313,6 +345,15 @@ export const api = {
   copilotLog: (s: T, id: string) => req<{ application_id: string; messages: CopilotMsg[] }>(`/api/officer/cases/${id}/copilot`, s),
   availability: (s: T) => req<Availability>("/api/officer/availability", s),
   setAvailability: (s: T, availability: Availability["availability"]) => req<Availability>("/api/officer/availability", s, send("PATCH", { availability })),
+
+  specialists: (s: T, id: string) => req<Specialists>(`/api/applications/${id}`, s),
+  safety: (s: T, id: string) => req<Safety>(`/api/officer/applications/${id}/safety`, s),
+  gateTraces: (s: T, id: string) => req<GateTrace[]>(`/api/officer/mcp/traces?application_id=${encodeURIComponent(id)}`, s),
+  /** Searches this business's masked case memory through the same safety gates the specialists use. */
+  memorySearch: (s: T, id: string, query: string) => req<{ blocked: true; reason: string } | { blocked: false; result: { chunks: MemoryChunk[] } }>("/api/officer/mcp/invoke", s, json({ tool: "search_case_memory", args: { application_id: id, query, k: 6 } })),
+  reportFile: async (s: T, id: string, who: "owner" | "officer") => (await raw(who === "owner" ? `/api/owner/applications/${id}/report/download` : `/api/officer/cases/${id}/report/download`, s)).blob(),
+  correctValue: (s: T, id: string, document_id: string, evidence_id: string, field_name: string, corrected_value: string, reason: string) => req<{ ok: boolean; duplicate: boolean; applies_to_checks: boolean; note: string }>(`/api/officer/applications/${id}/ai/corrections`, s, json({ document_id, evidence_id, field_name, corrected_value, reason })),
+  officerReport: (s: T, id: string) => req<OfficerReport>(`/api/officer/cases/${id}/report`, s),
 
   // manager
   invites: (s: T) => req<Invite[]>("/api/manager/invite-codes", s),
