@@ -115,8 +115,117 @@ def _label_and_value(text: str) -> tuple[str, str] | None:
     return None
 
 
+# Labels as printed on Indian business papers, for values that sit in a table cell beside the label or
+# on the line under it, with no colon. Exact labels only: any other cell is left alone.
+PRINTED_LABELS = {
+    "legal_name": ("legal name", "legal name of business"),
+    "trade_name": ("trade name", "trade name, if any"),
+    "constitution_of_business": ("constitution of business",),
+    "address": (
+        "address of principal place of business",
+        "principal place of business",
+        "official address of enterprise",
+        "registered address",
+        "service address",
+    ),
+    "date_of_registration": ("date of issue of certificate", "date of udyam registration"),
+    "business_name": ("name of enterprise", "name of company", "name of the company"),
+    "udyam_number": ("udyam registration number",),
+    "invoice_no": ("invoice no", "invoice number", "bill no"),
+    "invoice_date": ("invoice date", "dated"),
+    "account_name": ("account name", "account holder name"),
+    "account_number": ("account number", "account no"),
+    "name": ("name", "नाम / name"),
+    "father_name": ("father's name", "पिता का नाम / father's name"),
+    "date_of_birth": ("date of birth", "जन्म की तारीख / date of birth"),
+}
+_PRINTED = {label: name for name, labels in PRINTED_LABELS.items() for label in labels}
+_NAMES = {"legal_name", "trade_name", "business_name", "account_name", "name", "father_name"}
+_DATES = {"date_of_registration", "invoice_date", "date_of_birth"}
+
+
+def _cells(text: str) -> list[str]:
+    cells = [c.strip() for c in re.split(r"\s{2,}|\t", text) if c.strip()]
+    if len(cells) > 1 and re.fullmatch(r"\(?\d{1,2}[.)]?", cells[0]):
+        cells = cells[1:]  # the row's serial number
+    return (
+        list(dict.fromkeys(cells)) if len(set(cells)) == 1 else cells
+    )  # one merged cell, repeated
+
+
+def _printed(cell: str) -> str | None:
+    c = " ".join(cell.lower().split()).strip(" .:")
+    return _PRINTED.get(c) or _INDIC.get(" ".join(cell.split()).strip(" .:"))
+
+
+def _fits(name: str, value: str) -> bool:
+    """Whether a value can belong to a label it does not touch. A wrong guess is worse than a gap."""
+    if not value or len(value) > 200 or _printed(value) or ":" in value:
+        return False
+    if name in _NAMES:
+        return not re.search(r"\d", value) and len(value) <= 80
+    if name in _DATES or name.endswith("date"):
+        return _date(value) is not None
+    if name in ("account_number", "invoice_no", "udyam_number"):
+        return bool(re.search(r"\d", value)) and _date(value) is None
+    if name in ID_FIELDS:
+        return len(re.sub(r"[\s-]", "", value)) == len(ID_FIELDS[name])
+    return name in ("address", "constitution_of_business")
+
+
+def _layout_pairs(doc: ReadDocument) -> dict[tuple[int, int], list[tuple[str, str]]]:
+    """(page, line) of the VALUE -> labelled values found by their place on the page: beside the label
+    in a table row, inside one cell, or on the line(s) under the label(s)."""
+    found: dict[tuple[int, int], list[tuple[str, str]]] = {}
+    pending: list[str | None] = []  # labels waiting for a value on a later line
+    page = None
+
+    def put(ln, name: str, value: str) -> bool:
+        if not _fits(name, value):
+            return False
+        found.setdefault((ln.page, ln.line), []).append((name, value))
+        return True
+
+    for ln in doc.lines:
+        if ln.page != page:
+            pending, page = [], ln.page
+        if is_injection(ln.text):
+            continue
+        cells = _cells(ln.text)
+        names = [_printed(c) for c in cells]
+        if cells and all(names):  # only labels: the values come below
+            pending += names
+            continue
+        if pending:
+            waiting, pending = pending, []
+            if len(cells) == len(waiting) and all(map(_fits, waiting, cells)):
+                for name, value in zip(waiting, cells, strict=True):
+                    put(ln, name, value)
+                continue
+            if len(cells) == 1 and put(ln, waiting[0], cells[0]):
+                pending = waiting[1:]
+                continue
+        for i, (cell, name) in enumerate(zip(cells, names, strict=True)):
+            if name and i + 1 < len(cells):
+                put(ln, name, cells[i + 1])
+            elif m := re.fullmatch(
+                r"(?i)(invoice no\.?|invoice number|bill no\.?|dated)\s+(\S.*)", cell
+            ):
+                put(ln, _printed(m[1]), m[2])
+        if doc.doc_type == "tax_invoice" and len(cells) == 2 and _num(cells[1]) is not None:
+            if re.fullmatch(
+                r"(?i)(grand |invoice )?total( amount)?( \(?(inr|rs\.?)\)?)?", cells[0]
+            ):
+                found.setdefault((ln.page, ln.line), []).append(("total", cells[1]))
+    return found
+
+
 def extract_fields(doc: ReadDocument) -> list[ExtractedField]:
     out: list[ExtractedField] = []
+    placed = {} if doc.restricted else _layout_pairs(doc)
+    taken: set[str] = (
+        set()
+    )  # one value per label from the page layout: the first is the document's own
     skip_ids = doc.restricted  # an Aadhaar card is never read for its number
     for ln in doc.lines:
         ev = Evidence(
@@ -162,8 +271,33 @@ def extract_fields(doc: ReadDocument) -> list[ExtractedField]:
             continue
         if skip_ids:
             continue
-        if pair := _label_and_value(text):
-            name, value = pair
+        for name, value in placed.get((ln.page, ln.line), ()):
+            if name in taken:
+                continue
+            taken.add(name)
+            norm, ver, extra, why = _normalise(name, value), Verification.NOT_VERIFIED, 0.0, ""
+            if name in ID_FIELDS:
+                norm, ver, extra, why = _identifier(name, value)
+            out.append(
+                ExtractedField(
+                    name=name,
+                    observed=value,
+                    normalized=norm,
+                    reading_uncertainty=min(1.0, max(unc, extra)),
+                    reason=why
+                    or "Copied as written, matched to its label by its place on the page.",
+                    verification=ver,
+                    **base,
+                )
+            )
+        cells = _cells(text)
+        pairs = [p for c in cells if (p := _label_and_value(c)) and p[1]]
+        if len(cells) < 2 or len(pairs) != len(cells):  # not a row of separate "Label: value" cells
+            one = _label_and_value(cells[0] if len(cells) == 1 else text)
+            pairs = [one] if one else []
+        for name, value in {n: (n, v) for n, v in reversed(pairs)}.values():
+            if name in ("registration_number", "gstin_uin") and GSTIN_RX.fullmatch(value):
+                name = "gstin"  # what form GST REG-06 calls it
             if not value or UNREADABLE_MARKS.search(value):
                 out.append(
                     ExtractedField(
@@ -192,7 +326,8 @@ def extract_fields(doc: ReadDocument) -> list[ExtractedField]:
                     **base,
                 )
             )
-            continue
+        if pairs and (any(n in ID_FIELDS for n, _ in pairs) or not GSTIN_RX.search(text)):
+            continue  # a GSTIN after a label nobody mapped ("Seller GSTIN/UIN:") is still picked up
         for fname, rx in (("pan", PAN_SEARCH), ("gstin", GSTIN_RX)):  # unlabelled but literal
             hit = rx.search(text)
             if hit and not any(f.name == fname and f.document_id == doc.document_id for f in out):

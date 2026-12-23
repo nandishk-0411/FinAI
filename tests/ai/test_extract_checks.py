@@ -177,3 +177,72 @@ def test_overall_summary_prefers_discrepancy():
         overall(run_checks([mk("d1", ["Tax Invoice", "Qty: 2", "Rate: 5", "Total: 11"])]))
         == "discrepancy_found"
     )
+
+
+def got(lines, doc_type=None):
+    d, fs = mk("d1", lines, doc_type)
+    return d, fs, {f.name: f.observed for f in fs}
+
+
+def test_values_beside_or_under_their_printed_label_are_found():
+    gst = "Registration Number : 24ABCDE1234F1Z6"
+    _, _, f = got(
+        [
+            "Form GST REG-06 Registration Certificate",
+            "  ".join([gst] * 3),
+            "1.  Legal Name  Kalpanik Sample Traders",
+            "2.  Trade Name, if any  4",
+            "5.  Address of Principal Place of Business  14 Example Lane, Ahmedabad",
+        ]
+    )
+    assert f["gstin"] == "24ABCDE1234F1Z6" and f["legal_name"] == "Kalpanik Sample Traders"
+    assert f["address"].startswith("14 Example Lane") and "trade_name" not in f
+    _, _, f = got(
+        [
+            "नाम / Name  जन्म की तारीख / Date of Birth",
+            "Meera Kalpanik  01/01/1980",
+            "Father's Name",
+            "Suresh Kalpanik",
+        ]
+    )
+    assert f["name"] == "Meera Kalpanik" and f["date_of_birth"] == "01/01/1980"
+    assert f["father_name"] == "Suresh Kalpanik"
+    _, _, f = got(["Account Name", "Account Number", "Kalpanik Sample Traders", "00112233445566"])
+    assert f["account_name"] == "Kalpanik Sample Traders" and f["account_number"].startswith("0011")
+    # a line that cannot be the value is left out rather than guessed
+    assert "invoice_date" not in got(["Invoice Date", "Kalpanik Sample Traders"])[2]
+    _, _, f = got(["Invoice No: 88  चालान संख्या: 88", "Qty: 12  मात्रा: 12"])
+    assert f["invoice_no"] == "88" and f["qty"] == "12"
+
+
+INVOICE_TABLE = [
+    "Tax Invoice",
+    "Kalpanik Sample Traders GSTIN/UIN: 24ABCDE1234F1Z6  Invoice No. KST/26-27/0113  Dated 12/11/2026",
+    "Sl  Description of Goods  HSN/SAC  Quantity  Rate  Amount",
+    "1  Cotton fabric roll  5208  40  1,250.00  50,000.00",
+    "2  Printed bed sheet  6304  25  640.00  16,000.00",
+    "Taxable Value  66,000.00",
+    "CGST 9%  5,940.00",
+    "SGST 9%  5,940.00",
+]
+
+
+def test_invoice_subtotal_and_taxes_are_not_added_twice():
+    d, fs, f = got([*INVOICE_TABLE, "Total  77,880.00"])
+    assert f["invoice_no"] == "KST/26-27/0113" and f["invoice_date"] == "12/11/2026"
+    assert f["total"] == "77,880.00" and f["gstin"] == "24ABCDE1234F1Z6"
+    kinds = run_checks([(d, fs)], today=date(2026, 12, 23))
+    assert [r.status for r in by_kind(kinds, "table_total")] == [Verification.MATCHED]
+    assert not by_kind(kinds, "required_field")
+    d, fs, _ = got([*INVOICE_TABLE, "Total  86,880.00"])
+    r = by_kind(run_checks([(d, fs)]), "table_total")
+    assert [x.status for x in r] == [Verification.DISCREPANCY] and "77880.00" in r[0].detail
+    bad = [x.replace("66,000.00", "67,000.00") for x in INVOICE_TABLE]
+    r = by_kind(run_checks([got(bad)[:2]]), "table_total")
+    assert [x.status for x in r] == [Verification.DISCREPANCY] and "subtotal" in r[0].detail
+
+
+def test_address_proofs_have_their_own_type():
+    bill = "Electricity Bill\nConsumer Number 000\nService Address 14 Example Lane\nDue Date 01/12/2026"
+    assert classify(bill)[0] == "address_proof"
+    assert classify("Rent Agreement between the landlord and the tenant")[0] == "address_proof"

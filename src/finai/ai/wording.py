@@ -17,6 +17,7 @@ TYPE_LABEL = {
     "aadhaar": "Aadhaar",
     "udyam_registration": "Udyam registration",
     "incorporation_certificate": "certificate of incorporation",
+    "address_proof": "address proof",
     "unknown": "document",
 }
 _ACRONYMS = {"pan": "PAN", "gst": "GST", "gstin": "GSTIN", "kyc": "KYC", "ocr": "OCR"}

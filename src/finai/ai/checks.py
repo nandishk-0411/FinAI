@@ -277,7 +277,18 @@ def run_checks(
             amt = _dec(r.amounts[-1]) if r.amounts else None
             if amt is None:
                 continue
-            if re.match(r"(?i)\s*(grand\s+)?total", r.cells[0]):
+            if re.match(
+                r"(?i)\s*(sub\s*-?\s*total|(total\s+)?taxable\s+(value|amount))", r.cells[0]
+            ):
+                if run and abs(sum(run) - amt) > Decimal("0.01"):
+                    add(
+                        "table_total",
+                        V.DISCREPANCY,
+                        f"Rows add up to {sum(run)}, but the subtotal states {amt}.",
+                        [f"{d.document_id}:v{d.version}:p{r.page}:l{r.line}"],
+                    )
+                run = [amt]  # taxes below are added to the subtotal, not to the rows again
+            elif re.match(r"(?i)\s*(grand\s+)?total", r.cells[0]):
                 if run:
                     s = sum(run)
                     ok = abs(s - amt) <= Decimal("0.01")

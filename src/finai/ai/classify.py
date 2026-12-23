@@ -45,6 +45,22 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("certificate of incorporation",),
     ),
     "itr": (("assessment year", "total income", "acknowledgement"), ("income tax return", "itr-")),
+    "address_proof": (
+        (
+            "service address",
+            "supply address",
+            "consumer number",
+            "consumer no",
+            "units consumed",
+            "due date",
+            "tenant",
+            "landlord",
+            "licensor",
+            "licensee",
+            "monthly rent",
+        ),
+        ("electricity bill", "rent agreement", "leave and licence agreement", "water bill"),
+    ),
     # restricted: recognised only so it can be handled specially, never read for its number
     "aadhaar": (("aadhaar", "uidai", "unique identification authority"), ("aadhaar card",)),
 }
