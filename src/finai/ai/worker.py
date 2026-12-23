@@ -135,6 +135,13 @@ class PipelineWorker:
         )
         return True
 
+    def stopping(self) -> int:
+        """Called when the machine is updated or switched off. A reader that is stuck keeps its
+        attempt counted, or a paper that hangs it would come back for ever."""
+        if time.monotonic() - self.progress > STUCK_SECONDS:
+            return 0
+        return self.q.hand_back(self.worker_id)
+
     def heartbeat(self) -> None:
         self._alive()
         eng = self.engine.name if self.engine else "none"
@@ -666,7 +673,13 @@ def reset_case(svc, app_id: str) -> None:
 
 
 def main() -> None:  # pragma: no cover - process entry point
+    import signal
     import threading
+
+    # Blocked here, before any thread starts, so only `wait_for_stop` sees it: a signal handler would
+    # wait until the page being read is finished, and Docker does not.
+    if can_wait := hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
 
     from finai.ai.llm import transport_from_env
     from finai.api.app import default_app
@@ -686,7 +699,16 @@ def main() -> None:  # pragma: no cover - process entry point
             except Exception:  # noqa: BLE001 - the main loop reports database trouble
                 log.warning("the reader could not report in")
 
+    def wait_for_stop() -> None:
+        signal.sigwait({signal.SIGTERM})
+        try:
+            print(f"stopping; papers handed back: {w.stopping()}", flush=True)
+        finally:
+            os._exit(0)
+
     threading.Thread(target=pulses, daemon=True).start()
+    if can_wait:
+        threading.Thread(target=wait_for_stop, daemon=True).start()
     while True:
         if w.run_once() in ("idle", "pipeline_disabled", "real_kyc_not_allowed"):
             time.sleep(3)

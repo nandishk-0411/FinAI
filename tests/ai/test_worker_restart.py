@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 
+import pytest
 from tests.ai import synth
 from tests.ai.conftest import new_case, upload, world  # noqa: F401
 
@@ -108,3 +109,32 @@ def test_a_long_paper_does_not_make_the_reader_look_stopped(world):  # noqa: F81
     assert seen() > old  # busy with one paper: still reports in
     w.progress -= wk.STUCK_SECONDS + 1
     assert seen() == old  # hangs: goes silent, so people and the health check notice
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the reader runs on Linux; so does this signal")
+def test_a_planned_stop_gives_the_paper_back_at_once(world):  # noqa: F811
+    aid = new_case(world)
+    doc = upload(world, aid, "gst.pdf", synth.digital_pdf([synth.GST_LINES]))
+    p = start(world, "stuck")
+    try:
+        wait_for(lambda: "READING" in p.stdout.readline())
+        p.terminate()  # what `docker stop` sends
+        assert p.wait(15) == 0
+    finally:
+        if p.poll() is None:
+            p.kill()
+    job = world.svc.db.run("SELECT * FROM processing_jobs WHERE document_id=?", (doc["id"],))[0]
+    assert (job["status"], job["attempts"], job["lease_owner"]) == ("queued", 0, None)
+
+
+def test_a_stuck_reader_does_not_get_its_attempt_back(world):  # noqa: F811
+    from finai.ai.jobs import JobQueue
+    from finai.ai.worker import STUCK_SECONDS, PipelineWorker
+
+    upload(world, new_case(world), "gst.pdf", synth.digital_pdf([synth.GST_LINES]))
+    w = PipelineWorker(world.svc, JobQueue(world.svc.db))
+    assert w.q.claim(w.worker_id)["attempts"] == 1
+    w.progress = time.monotonic() - STUCK_SECONDS - 1
+    assert w.stopping() == 0
+    w._alive()
+    assert w.stopping() == 1

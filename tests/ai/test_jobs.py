@@ -38,6 +38,20 @@ def test_claim_is_exclusive_and_ordered():
     assert got == ids and q.claim("w4") is None
 
 
+def test_a_big_case_does_not_hold_up_a_small_one():
+    q, ck = mk()
+    for i in range(20):
+        q.enqueue("BIG", f"b{i}", 1, f"b{i}")
+    ck.advance(1)
+    q.enqueue("SMALL", "s0", 1, "s0")
+    order = []
+    while j := q.claim("w"):
+        ck.advance(20)
+        q.succeed(j["id"], "w")
+        order.append(j["document_id"])
+    assert order[:4] == ["b0", "s0", "b1", "b2"] and len(order) == 21
+
+
 def test_concurrent_workers_never_share_a_job():
     q, _ = mk()
     for i in range(40):
@@ -136,3 +150,13 @@ def test_failure_detail_is_truncated_and_requeue():
     q.fail(j["id"], "w", "privacy_blocked", "z" * 999, retryable=False)
     assert len(q.for_application("A")[0]["failure_detail"]) <= 200
     assert requeue_application(q, "A") == 1 and q.stats()["queued"] == 1
+
+
+def test_a_planned_stop_hands_the_paper_back_without_using_an_attempt():
+    q, _ = mk()
+    q.enqueue("A", "d", 1, "s")
+    for _ in range(5):  # more often than the attempts allowed
+        assert q.claim("w")["attempts"] == 1
+        assert q.hand_back("somebody-else") == 0
+        assert q.hand_back("w") == 1
+    assert q.stats()["queued"] == 1

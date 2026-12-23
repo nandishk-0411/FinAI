@@ -236,7 +236,9 @@ def _orientation_score(lines, mean: float) -> float:
 
 def _ocr_page(engine: OcrEngine, img, langs: list[str], limits: Limits):
     """OCR with an orientation search only when the first pass looks wrong."""
-    prepared, skew = prepare_image(img)
+    # RapidOCR follows a slightly tilted line by itself; turning the page first blurs it a little and
+    # costs the spaces between words
+    prepared, skew = prepare_image(img, min_tilt=3.0 if engine.name == "rapidocr" else 0.5)
     best = (-1.0, [], 0)  # (score, lines, rotation)
     for rot in (0, 90, 180, 270):
         im = prepared if rot == 0 else prepared.rotate(rot, expand=True, fillcolor=(255, 255, 255))

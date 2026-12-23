@@ -108,9 +108,12 @@ class JobQueue:
         skip = " FOR UPDATE SKIP LOCKED" if getattr(self.db, "is_pg", False) else ""
         rows = self.db.run(
             "UPDATE processing_jobs SET status='running', lease_owner=?, lease_expires_at=?, "
-            "attempts=attempts+1, updated_at=? WHERE id=(SELECT id FROM processing_jobs WHERE "
-            "(status='queued' AND next_attempt_at<=?) OR (status='running' AND lease_expires_at<?) "
-            f"ORDER BY created_at LIMIT 1{skip}) RETURNING *",
+            "attempts=attempts+1, updated_at=? WHERE id=(SELECT j.id FROM processing_jobs j WHERE "
+            "(j.status='queued' AND j.next_attempt_at<=?) OR (j.status='running' AND j.lease_expires_at<?) "
+            # one paper per application in turn: a case with twenty papers never holds up the others
+            "ORDER BY (SELECT MAX(d.completed_at) FROM processing_jobs d "
+            "WHERE d.application_id=j.application_id) NULLS FIRST, j.created_at "
+            f"LIMIT 1{skip}) RETURNING *",
             (worker_id, until, now, now, now),
         )
         return dict(rows[0]) if rows else None
@@ -177,6 +180,19 @@ class JobQueue:
             worker_id,
         )
         return "needs_human" if ok else ""
+
+    def hand_back(self, worker_id: str) -> int:
+        """The reader is being stopped on purpose: its paper goes back to the queue and the
+        interrupted attempt is not counted. A crash never gets here, so it still counts."""
+        now = _iso(self.clock())
+        return len(
+            self.db.run(
+                "UPDATE processing_jobs SET status='queued', stage='queued', attempts=attempts-1, "
+                "lease_owner=NULL, lease_expires_at=NULL, next_attempt_at=?, updated_at=? "
+                "WHERE lease_owner=? AND status='running' RETURNING id",
+                (now, now, worker_id),
+            )
+        )
 
     def cancel(self, job_id: str, worker_id: str, code: str, detail: str) -> bool:
         """Stop a job that no longer applies (stale version, unauthorised): terminal, no human needed."""

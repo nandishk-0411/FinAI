@@ -391,8 +391,9 @@ def trim_dark_edges(img, gray, limit: float = 0.08):
     return (img, gray) if box == (0, 0, w, h) else (img.crop(box), gray.crop(box))
 
 
-def prepare_image(img, *, max_side: int = 3000, min_side: int = 1400):
-    """Orient by EXIF, bound the resolution, boost contrast, straighten. Returns (image, skew)."""
+def prepare_image(img, *, max_side: int = 3000, min_side: int = 1400, min_tilt: float = 0.5):
+    """Orient by EXIF, bound the resolution, boost contrast, straighten a page tilted by `min_tilt`
+    degrees or more. Returns (image, degrees corrected)."""
     from PIL import ImageOps
 
     img = ImageOps.exif_transpose(img).convert("RGB")
@@ -406,7 +407,9 @@ def prepare_image(img, *, max_side: int = 3000, min_side: int = 1400):
     gray = ImageOps.autocontrast(flatten_background(img.convert("L")), cutoff=1)
     img, gray = trim_dark_edges(img, gray)
     skew = estimate_skew(gray)
-    if abs(skew) >= 0.5:
+    if abs(skew) < min_tilt:
+        skew = 0.0
+    else:
         img = straighten(img, skew)
         gray = ImageOps.autocontrast(flatten_background(img.convert("L")), cutoff=1)
         img, gray = trim_dark_edges(img, gray)
