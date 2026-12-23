@@ -1,0 +1,223 @@
+"""The Azure setup script, with Azure itself replaced: it may only use a protected student subscription and the preview."""
+
+import base64
+import importlib.util
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parents[2] / "worker" / "azure"
+spec = importlib.util.spec_from_file_location("azure_worker", HERE / "azure_worker.py")
+aw = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(aw)
+
+GOOD_DB = f"postgresql://postgres.{aw.REF}:pw@aws-1-ap-south-1.pooler.supabase.com:6543/postgres"
+
+
+def jwt(**claims):
+    return "h." + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=") + ".s"
+
+
+@pytest.fixture
+def azure(monkeypatch):
+    world = {
+        "policy": {"quotaId": "AzureForStudents_2018-01-01", "spendingLimit": "On"},
+        "state": "Enabled",
+        "regions": ["Central India", "southeastasia"],
+        "blocked": set(),
+        "service": "Registered",
+        "cores": 4,
+        "family": 4,
+        "calls": [],
+    }
+
+    def az(*a, parse=True):
+        world["calls"].append(a)
+        if a[:2] == ("account", "show"):
+            return {"id": "sub"}
+        if a[0] == "rest":
+            return {"state": world["state"], "subscriptionPolicies": world["policy"]}
+        if a[:2] == ("provider", "show"):
+            return {"registrationState": world["service"]}
+        if a[:2] == ("policy", "assignment"):
+            return [{"parameters": {"listOfAllowedLocations": {"value": world["regions"]}}}]
+        if a[:2] == ("vm", "list-skus"):
+            off = [{"type": "Location"}] if a[3] in world["blocked"] else []
+            return [
+                {"name": "Standard_B2als_v2", "family": "standardBasv2Family", "restrictions": off}
+            ]
+        if a[:2] == ("vm", "list-usage"):
+            free = {"cores": world["cores"], "standardBasv2Family": world["family"]}
+            return [
+                {"name": {"value": k}, "limit": str(v), "currentValue": 0} for k, v in free.items()
+            ]
+        return None
+
+    monkeypatch.setattr(aw, "az", az)
+    monkeypatch.setattr(
+        aw, "price", lambda region, size: 0.0246 if region == "centralindia" else 0.0472
+    )
+    return world
+
+
+def changes(world):
+    return [c for c in world["calls"] if {"create", "delete", "register", "update"} & set(c[:4])]
+
+
+def test_check_prefers_central_india_and_creates_nothing(azure, capsys):
+    cost, region, size, _ = aw.check()
+    assert (region, size) == ("centralindia", "Standard_B2als_v2")
+    assert cost == pytest.approx(24.25, abs=0.01)
+    assert "spending limit ON" in capsys.readouterr().out and not changes(azure)
+
+
+def test_another_allowed_region_when_central_india_is_blocked(azure):
+    azure["blocked"] = {"centralindia"}
+    assert aw.check()[1] == "southeastasia"
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [
+        {"quotaId": "PayAsYouGo_2014-09-01", "spendingLimit": "Off"},
+        {"quotaId": "AzureForStudents_2018-01-01", "spendingLimit": "Off"},
+        {"quotaId": "AzureForStudents_2018-01-01", "spendingLimit": "CurrentPeriodOff"},
+        {},
+    ],
+)
+def test_refuses_when_money_could_be_charged(azure, policy):
+    azure["policy"] = policy
+    with pytest.raises(aw.Stop):
+        aw.create()
+    assert not changes(azure)
+
+
+def test_refuses_a_disabled_subscription_and_too_few_processors(azure):
+    azure["cores"] = 1
+    with pytest.raises(aw.Stop, match="No 4 GB machine"):
+        aw.check()
+    azure["cores"], azure["family"] = 4, 0  # the limit of this machine type counts too
+    with pytest.raises(aw.Stop, match="No 4 GB machine"):
+        aw.check()
+    azure["state"] = "Disabled"
+    with pytest.raises(aw.Stop, match="not Enabled"):
+        aw.check()
+
+
+def test_a_new_account_is_told_to_switch_the_service_on(azure):
+    azure["service"] = "NotRegistered"
+    with pytest.raises(aw.Stop, match="not switched on"):
+        aw.check()
+
+
+def test_nothing_is_created_without_the_typed_price(azure, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda _: "yes")
+    with pytest.raises(aw.Stop, match="Not confirmed"):
+        aw.create()
+    assert not changes(azure)
+
+
+def test_the_machine_has_no_open_port_no_password_and_this_commit(azure, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda _: "create for 24.25")
+    aw.create()
+    vm = next(c for c in azure["calls"] if c[:2] == ("vm", "create"))
+    assert (
+        vm[vm.index("--nsg-rule") + 1] == "NONE"
+        and vm[vm.index("--authentication-type") + 1] == "ssh"
+    )
+    init = Path(vm[vm.index("--custom-data") + 1]).read_text()
+    head = subprocess.run(
+        ["git", "-C", str(HERE), "rev-parse", "HEAD"], capture_output=True, text=True
+    ).stdout.strip()
+    assert f"checkout --detach {head}" in init and aw.REPO in init and "__" not in init
+    assert "SUPABASE" not in init
+
+
+def test_the_machine_downloads_this_project_and_no_other():
+    url = subprocess.run(
+        ["git", "-C", str(HERE), "remote", "get-url", "origin"], capture_output=True, text=True
+    ).stdout
+    assert url.strip().lower().removesuffix(".git").split("@")[-1].removeprefix("https://") == (
+        aw.REPO.lower().removesuffix(".git").removeprefix("https://")
+    )
+
+
+def test_only_the_preview_database_is_accepted():
+    assert aw.good_db(GOOD_DB) == GOOD_DB
+    for hole in ("[YOUR-PASSWORD]", "[YOUR-DATABASE-PASSWORD]", "[your-database-password]"):
+        text = GOOD_DB.replace(":pw@", f":{hole}@")
+        assert ":a%40b%2F@" in aw.good_db(text, "a@b/")
+        with pytest.raises(aw.Stop, match="password is needed"):
+            aw.good_db(text)
+    for bad in (
+        GOOD_DB.replace(aw.REF, "x" * 20),
+        GOOD_DB.replace(".pooler.supabase.com", ".example.com"),
+        GOOD_DB.replace("aws-1", "evil.com/aws-1"),
+        GOOD_DB + "?host=evil",
+        "",
+    ):
+        with pytest.raises(aw.Stop):
+            aw.good_db(bad)
+
+
+def test_only_the_preview_service_key_is_accepted():
+    good = jwt(ref=aw.REF, role="service_role")
+    assert aw.good_key(good) == good
+    for bad in (
+        jwt(ref=aw.REF, role="anon"),
+        jwt(ref="x" * 20, role="service_role"),
+        "sb_publishable_x",
+        "nonsense",
+    ):
+        with pytest.raises(aw.Stop):
+            aw.good_key(bad)
+
+
+def test_an_update_uses_this_commit_and_touches_no_key(azure, monkeypatch):
+    sent = []
+    monkeypatch.setattr(aw, "on_vm", lambda script: sent.append(script) or "STARTED")
+    aw.update()
+    assert aw.here() in sent[0] and "__COMMIT__" not in sent[0] and not changes(azure)
+
+
+def test_the_machine_makes_the_masked_copies_and_keeps_outside_ai_off():
+    settings = (HERE / "start_on_vm.sh").read_text().splitlines()
+    assert "FINAI_PREPARE_MASKED=1" in settings  # the website on Vercel cannot make them itself
+    assert "FINAI_AI_EXTERNAL=0" in settings and "FINAI_REAL_KYC_ALLOWED=0" in settings
+
+
+def test_the_live_site_needs_a_typed_confirmation_and_its_own_keys(azure, monkeypatch):
+    live_db = GOOD_DB.replace(aw.REF, aw.LIVE)
+    live_key = jwt(ref=aw.LIVE, role="service_role")
+    for db, key in ((live_db, live_key),):  # the plain connect never accepts them
+        with pytest.raises(aw.Stop):
+            aw.good_db(db)
+        with pytest.raises(aw.Stop):
+            aw.good_key(key)
+    with pytest.raises(aw.Stop):
+        aw.good_db(GOOD_DB, "", aw.LIVE)
+    asked = []
+    monkeypatch.setattr(aw, "connect", lambda *a: asked.append(a))
+    for typed in (["yes"], ["move the reader to production", "all"]):
+        monkeypatch.setattr("builtins.input", lambda _, t=typed: t.pop(0))
+        with pytest.raises(aw.Stop):
+            aw.connect_production()
+    assert not asked
+    typed = ["move the reader to production", "APP-de79d165", "yes"]  # blocked until confirmed
+    monkeypatch.setattr("builtins.input", lambda _: typed.pop(0))
+    with pytest.raises(aw.Stop):
+        aw.connect_production()
+    assert not asked
+    typed = ["move the reader to production", "APP-0a1b2c3d, APP-11112222"]
+    monkeypatch.setattr("builtins.input", lambda _: typed.pop(0))
+    aw.connect_production()
+    assert asked == [("production", aw.LIVE, "APP-0a1b2c3d,APP-11112222")]
+
+
+def test_the_start_script_and_the_check_name_the_same_two_projects():
+    start, check = ((HERE / f).read_text() for f in ("start_on_vm.sh", "preview_check.py"))
+    for ref in (aw.REF, aw.LIVE):
+        assert ref in start and ref in check
+    assert "previous.env" in start  # the way back

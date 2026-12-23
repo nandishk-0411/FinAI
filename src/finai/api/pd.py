@@ -8,15 +8,20 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from finai.agent1.shield import leaks
+from finai.ai.case_status import ESCALATE, ESCALATED_TEXT, escalation
 from finai.applications import AppError, ApplicationService
 from finai.auth.repo import User
 from finai.gates import GateError, business_pans_of, check_packet_id, output_gate
 from finai.mcp_client import McpBlocked
+from finai.redaction import safe_field, safe_text
+
+WITH_MANAGER = "This case is with a manager. You can decide again when it is given back to you."
 
 
 class AppIn(BaseModel):
     business_name: str
-    journey_type: Literal["full_onboarding", "light_loan_review"] = "full_onboarding"
+    journey_type: Literal["full_onboarding"] = "full_onboarding"
+    entity_type: Literal["proprietorship", "partnership", "private_limited"] | None = None
 
 
 class ChatIn(BaseModel):
@@ -50,6 +55,8 @@ class OverrideIn(BaseModel):
 class DecisionIn(BaseModel):
     decision: Literal["APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL"]
     reason: str
+    evidence_version: str | None = None
+    acknowledged: list[str] = Field(default_factory=list, max_length=50)
 
 
 class InvokeIn(BaseModel):
@@ -78,6 +85,19 @@ class SettingsIn(BaseModel):
     chat_enabled: bool | None = None
 
 
+def plain_facts(payload):
+    """What was read from a document, as any screen or tool caller may see it: names stay hidden."""
+    if isinstance(payload, dict):
+        out = {k: plain_facts(v) for k, v in payload.items()}
+        if isinstance(f := out.get("facts"), dict) and "clauses" in f:
+            f["clauses"] = [{**c, "text": safe_text(c["text"])} for c in f["clauses"]]
+            f["fields"] = {
+                n: {**v, "value": safe_field(n, v["value"])} for n, v in f["fields"].items()
+            }
+        return out
+    return [plain_facts(v) for v in payload] if isinstance(payload, list) else payload
+
+
 def register(
     app: FastAPI,
     *,
@@ -100,6 +120,7 @@ def register(
     def safe(payload):
         """Gate 2 for every payload; business ids in values are masked upstream."""
         try:
+            payload = plain_facts(payload)
             return output_gate(payload, business_pans_of(payload))
         except GateError:
             raise HTTPException(500, "Response withheld by the output gate.") from None
@@ -121,7 +142,7 @@ def register(
     # ---- applications (owner creates; owner/officer/manager list what they may see) ------
     @app.post("/api/applications")
     def create_app_(b: AppIn, u: User = owner_only):
-        return svc.create(u, b.business_name, b.journey_type)
+        return svc.create(u, b.business_name, b.journey_type, entity_type=b.entity_type)
 
     @app.get("/api/applications")
     def list_apps(u: User = Depends(who)):
@@ -179,6 +200,10 @@ def register(
         if u.role == "manager":
             raise HTTPException(403, "Managers do not review applications.")
         staff_can_write(u)
+        if u.role == "owner" and svc.cfg.ai_pipeline:
+            # the background worker reads and checks; an upload must not repeat that in the request
+            svc.get_for(u, app_id)
+            return safe(tools.get_application_context(app_id, "owner"))
         ctx = svc.analyze(u, app_id)
         return (
             safe(tools.get_application_context(app_id, "owner"))
@@ -222,35 +247,127 @@ def register(
         try:
             from finai.mcp_server import gate1
 
-            gate1(tools, "request_officer_decision", {"packet_id": app_id, **b.model_dump()})
+            gate1(
+                tools,
+                "request_officer_decision",
+                {"packet_id": app_id, "decision": b.decision, "reason": b.reason},
+            )
         except GateError as e:
             audit.append(u.id, u.role, "decision.blocked", app_id, {"why": str(e)})
-            raise HTTPException(409 if "HARD_FAIL" in str(e) else 422, str(e)) from None
-        with svc.db.tx(f"decision:{app_id}"):  # seq allocation + status + audit commit together
-            svc.db.run(
-                "INSERT INTO decisions(packet_id,seq,decision,reason,officer,recorded_at) "
-                "SELECT ?, COALESCE(MAX(seq),0)+1, ?, ?, ?, ? FROM decisions WHERE packet_id=?",
-                (
-                    app_id,
-                    b.decision,
-                    b.reason.strip(),
-                    u.full_name,
-                    datetime.now(UTC).isoformat(),
-                    app_id,
-                ),
+            if "HARD_FAIL" not in str(e):
+                raise HTTPException(422, str(e)) from None
+            why = (
+                WITH_MANAGER
+                if escalation(svc.db, app_id)
+                else "A case with a failed check, or a GSTIN and PAN that disagree, cannot be approved. "
+                "Ask for a corrected document, or escalate the case to a manager."
             )
-            # A rescan request must leave the file open, or the owner cannot send what was asked.
-            rescan = b.decision == "REQUEST_RESCAN"
-            svc._touch(app_id, "draft" if rescan else "decided")
-            svc._stage(
-                app_id,
-                None,
-                "rescan_requested" if rescan else "decided",
-                "A reviewer asked for clearer or additional documents."
-                if rescan
-                else "A reviewer recorded a decision.",
+            raise HTTPException(409, why) from None
+        # one critical section with uploads and replacements: the evidence checked is the evidence
+        # decided on
+        with svc.db.tx(f"decision:{app_id}"), svc.db.tx(f"docs:{app_id}"):
+            if svc.row(app_id)["status"] == "decided":
+                raise HTTPException(409, "This application has already been decided.")
+            # a second click or a retry of the same request records nothing new
+            last = svc.db.run(
+                "SELECT * FROM decisions WHERE packet_id=? ORDER BY seq DESC LIMIT 1", (app_id,)
             )
-            audit.append(u.id, u.role, "decision.recorded", app_id, {"decision": b.decision})
+            if last and (
+                last[0]["decision"],
+                last[0]["reason"],
+                last[0]["officer"],
+            ) == (b.decision, b.reason.strip(), u.full_name):
+                newer = svc.db.run(
+                    "SELECT 1 AS x FROM documents WHERE application_id=? AND created_at>?",
+                    (app_id, last[0]["recorded_at"]),
+                )
+                if not newer:
+                    return {"recorded": b.decision, "duplicate": True}
+            if escalation(svc.db, app_id):
+                raise HTTPException(409, WITH_MANAGER)
+            exceptions: list[str] = []
+            corrected: list[dict] = []
+            why = None
+            if b.decision == "APPROVE":
+                from finai.ai import decision_gate
+
+                found = decision_gate.review(svc, svc.ai_queue, app_id)
+                why = decision_gate.refusal(found, b.evidence_version, b.acknowledged, b.reason)
+                exceptions = [x.code for x in found.exceptions]
+                corrected = [
+                    {"kind": x.code.split(":")[1], "detail": x.text}
+                    for x in found.exceptions
+                    if x.code.startswith("corrected:")
+                ]
+            if why is None:
+                svc.db.run(
+                    "INSERT INTO decisions(packet_id,seq,decision,reason,officer,recorded_at) "
+                    "SELECT ?, COALESCE(MAX(seq),0)+1, ?, ?, ?, ? FROM decisions WHERE packet_id=?",
+                    (
+                        app_id,
+                        b.decision,
+                        b.reason.strip(),
+                        u.full_name,
+                        datetime.now(UTC).isoformat(),
+                        app_id,
+                    ),
+                )
+                # A rescan request must leave the file open, or the owner cannot send what was asked.
+                rescan = b.decision == "REQUEST_RESCAN"
+                closed = b.decision == "APPROVE"
+                svc._touch(app_id, "draft" if rescan else "decided" if closed else "in_review")
+                svc._stage(
+                    app_id,
+                    None,
+                    "rescan_requested" if rescan else "decided" if closed else "in_review",
+                    "A reviewer asked for clearer or additional documents."
+                    if rescan
+                    else "A reviewer recorded a decision."
+                    if closed
+                    else ESCALATED_TEXT,
+                )
+                audit.append(u.id, u.role, "decision.recorded", app_id, {"decision": b.decision})
+                if exceptions:
+                    audit.append(
+                        u.id,
+                        u.role,
+                        "decision.exception",
+                        app_id,
+                        {"findings": exceptions, "justification": b.reason.strip()[:500]},
+                    )
+
+        if why is not None:  # audited outside the transaction, so the refusal is always kept
+            audit.append(u.id, u.role, "decision.blocked", app_id, {"why": why[:300]})
+            raise HTTPException(409, why)
+        from finai.ai import visits
+        from finai.ai.communication import notify
+        from finai.ai.report import asked_for, refresh_after_change
+
+        notify(
+            svc.db,
+            svc.row(app_id)["owner_user_id"],
+            app_id,
+            "decision",
+            asked_for(b.reason)
+            if b.decision == "REQUEST_RESCAN"
+            else "A KYC officer recorded a decision on your application."
+            if b.decision == "APPROVE"
+            else ESCALATED_TEXT,
+        )
+        if b.decision == ESCALATE:
+            for m in svc.db.run(
+                "SELECT id FROM users WHERE role='manager' AND is_active=?", (True,)
+            ):
+                notify(
+                    svc.db,
+                    m["id"],
+                    app_id,
+                    "case_escalated",
+                    f"Case {app_id} was escalated. Give it to an officer with your instructions.",
+                )
+        if b.decision != "REQUEST_RESCAN":
+            visits.remember(svc, app_id, b.decision, b.reason, corrected)
+        refresh_after_change(svc, app_id)  # persists the consolidated KYC report; never raises
         return {"recorded": b.decision}
 
     @app.post("/api/officer/mcp/invoke")
@@ -264,6 +381,10 @@ def register(
             "request_officer_decision",
             "verify_gstin_checksum",
             "lookup_mock_registry",
+            "get_document_evidence",
+            "get_verification_status",
+            "list_missing_documents",
+            "get_investigator_findings",
         )
         if b.tool not in allowed:
             raise HTTPException(422, f"Unknown tool. Available: {', '.join(allowed)}.")
@@ -280,7 +401,7 @@ def register(
             else:
                 svc.get_for(u, ident)
         try:
-            out = svc.gateway.call(b.tool, b.args, f"workbench:{u.id[:8]}")
+            out = svc.gateway.call(b.tool, b.args, f"workbench:{u.id[:8]}", principal=u)
             return safe({"blocked": False, "tool": b.tool, "result": out})
         except McpBlocked as e:
             return {"blocked": True, "tool": b.tool, "gate": "gate_1", "reason": str(e)}
@@ -330,13 +451,8 @@ def register(
 
     @app.get("/api/officer/applications/{app_id}/forecast")
     def app_forecast(app_id: str, u: User = any_officer):
-        from finai.forecast import forecast_packet, get_forecaster
-
-        r = svc.get_for(u, app_id)
-        fc = forecast_packet(r["business_key"], get_forecaster())
-        if fc is None:
-            raise HTTPException(404, "No monthly sales figures for this business yet.")
-        return safe(fc)
+        """Deprecated: loan/credit forecasting is not part of the KYC product (410 Gone)."""
+        raise HTTPException(410, "Forecasting was removed from KYCBOT.")
 
     @app.get("/api/officer/applications/{app_id}/safety")
     def safety(app_id: str, u: User = any_officer):
@@ -384,6 +500,11 @@ def register(
     def staff_update(user_id: str, b: StaffIn, u: User = manager_only):
         out = auth.update_staff(u, user_id, b.staff_level, b.is_active)
         audit.append(u.id, u.role, "staff.update", user_id, b.model_dump(exclude_none=True))
+        if svc.agentic is not None:
+            if b.is_active is False:
+                svc.agentic.assignments.move_cases_from(u, user_id)
+            else:  # reactivated, or allowed other cases: this may be the capacity a case waits for
+                svc.agentic.assignments.retry_pending()
         return out.public()
 
     @app.post("/api/manager/applications/{app_id}/assign")
@@ -413,3 +534,7 @@ def register(
             "entries": audit.entries(min(max(limit, 1), 500), max(offset, 0)),
             "chain": audit.verify(),
         }
+
+    from finai.api.ai_routes import register_ai
+
+    register_ai(app, who=who, role=role, svc=svc, audit=audit, queue=svc.ai_queue, writer=writer)

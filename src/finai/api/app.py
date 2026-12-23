@@ -4,7 +4,7 @@ import hashlib
 import os
 import tempfile
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -38,9 +38,8 @@ from finai.api.store import (
 )
 from finai.api.views import client_view, officer_summary, officer_view
 from finai.auth import AuthError, AuthService, Mailer, SqliteUserRepository, User, make_mailer
-from finai.config import DEMO_BANNER, Settings
+from finai.config import DEMO_BANNER, Settings, mixed_projects
 from finai.db import Database, make_database
-from finai.forecast import TurnoverForecaster, forecast_packet, get_forecaster, series_name
 from finai.gates import GateError, business_pans_of, output_gate
 from finai.pipeline import run_pipeline
 from finai.ratelimit import LIMITS, SharedLimiter
@@ -125,6 +124,21 @@ def _looks_real(name: str, data: bytes) -> bool:
     return any(not p.startswith("SYNT") for p in pans) or bool(AADHAAR.search(text))
 
 
+class BuiltFiles(StaticFiles):
+    """The built page's scripts, styles, fonts and pictures. Vite puts a fingerprint of the content
+    in each name, so a file never changes and may be kept for good, by the browser and by Vercel's
+    network. Without this every visit fetched all of them through the Python server, and a first
+    visitor had to wait for several sleeping copies of it to start."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):  # never an error page
+            response.headers["Cache-Control"] = (
+                "public, max-age=31536000, s-maxage=31536000, immutable"
+            )
+        return response
+
+
 def create_app(
     *,
     settings: Settings | None = None,
@@ -137,7 +151,7 @@ def create_app(
     workspace: Path | None = None,
     seed: bool = False,
     frontend_dir: Path | None = None,
-    forecaster: TurnoverForecaster | None = None,
+    forecaster=None,  # deprecated and ignored: forecasting was removed (docs/loan-deprecation.md)
     **pipeline_kw,
 ) -> FastAPI:
     root = workspace or Path(tempfile.mkdtemp(prefix="finai-"))
@@ -146,6 +160,8 @@ def create_app(
         cfg.use_supabase and cfg.database_url and cfg.storage_backend == "supabase"
     ):
         raise RuntimeError("Persistent mode requires Supabase database and private storage.")
+    if mixed := mixed_projects(cfg):
+        raise RuntimeError(f"These settings point at different Supabase projects: {mixed}.")
     db = db or (make_database(cfg))
     auth = AuthService(cfg, SqliteUserRepository(db), mailer or make_mailer(cfg))
     storage = storage or make_storage(cfg)
@@ -153,7 +169,6 @@ def create_app(
         raise RuntimeError("Persistent mode cannot use local database or storage.")
     packets, decisions = packets or SqlitePacketStore(db), decisions or SqliteDecisionStore(db)
     docs = DocumentIndex(db)
-    forecaster = forecaster or get_forecaster()
     if seed:
         seed_synthetic(packets, root, ocr=ocr, **pipeline_kw)
     app = FastAPI(title="KYCBOT bridge")
@@ -304,7 +319,10 @@ def create_app(
             return None
 
     # -- KYCBOT (applications, agents, chat, manager console) ---------------------------
+    from finai import egress
     from finai.agents.decision import make_decider
+
+    egress.bind_policy(lambda: cfg.ai_external)
     from finai.api import pd
     from finai.applications import ApplicationService
     from finai.audit import AuditLog
@@ -320,6 +338,9 @@ def create_app(
     svc = ApplicationService(
         cfg, db, storage, audit, CaseMemory(db, cfg.presidio), make_decider(cfg), ocr=ocr
     )
+    from finai.ai.jobs import JobQueue
+
+    svc.ai_queue = JobQueue(db)
     traces = TraceStore(db)
     tools = KycbotTools(packets, apps=svc, traces=traces)
     svc.gateway = McpGateway(tools)
@@ -334,7 +355,13 @@ def create_app(
         tools=tools,
         user_limit=user_limit,
     )
+    from finai.api.case_routes import register_cases
+
+    register_cases(app, who=who, role=role, svc=svc, audit=audit, queue=svc.ai_queue)
     app.state.svc, app.state.audit, app.state.auth = svc, audit, auth
+    from finai.api.ops_routes import register_agentic
+
+    register_agentic(app, who=who, role=role, svc=svc, auth=auth, audit=audit)
     if cfg.seed_demo and not cfg.google_only:
         from finai.api.seed import seed_demo
 
@@ -342,7 +369,7 @@ def create_app(
 
     # The Vercel build compiles the existing Vite portal; API-only dev is unchanged.
     if frontend_dir is not None and (frontend_dir / "assets").is_dir():
-        app.mount("/assets", StaticFiles(directory=frontend_dir / "assets"), name="assets")
+        app.mount("/assets", BuiltFiles(directory=frontend_dir / "assets"), name="assets")
 
     # -- public ---------------------------------------------------------------------------
     @app.get("/")
@@ -372,6 +399,24 @@ def create_app(
             # False means a restart signs everyone out: set FINAI_JWT_SECRET (or run locally).
             "sessions": {"survive_restart": cfg.secret_source != "random"},
         }
+
+    @app.get("/api/ready")
+    def ready(response: Response):
+        """For uptime checks: 503 when people cannot work. A missing reader is reported, because
+        files are still accepted and wait for it. No names, counts or addresses."""
+        reader = "not_used"
+        try:
+            db.run("SELECT 1 AS ok")
+            db_ok = True
+            if cfg.ai_pipeline:
+                cut = (datetime.now(UTC) - timedelta(seconds=90)).isoformat()
+                seen = db.run("SELECT 1 AS x FROM worker_heartbeats WHERE last_seen>=?", (cut,))
+                reader = "running" if seen else "not_running"
+        except Exception:
+            db_ok = False
+        response.status_code = 200 if db_ok else 503
+        response.headers["Cache-Control"] = "no-store"
+        return {"ready": db_ok, "database": db_ok, "document_reader": reader}
 
     @app.get("/api/auth/config")
     def auth_config():
@@ -632,30 +677,11 @@ def create_app(
             raise HTTPException(422, str(e)) from None
         return out(snip, [d.model_dump() for d in rec.result.packet.documents])
 
-    @app.get("/api/officer/packets/{packet_id}/forecast", dependencies=[Depends(legacy_only)])
-    def forecast(packet_id: str, _: User = Depends(role("officer"))):
-        rec_of(packet_id)
-        fc = forecast_packet(packet_id, forecaster)
-        if fc is None:
-            raise HTTPException(404, "No monthly sales series for this packet yet.")
-        return out(fc)
-
+    @app.get("/api/officer/packets/{packet_id}/forecast")
     @app.get("/api/officer/forecasts")
-    def forecasts(_: User = Depends(role("officer"))):
-        rows = []
-        for r in packets.all():
-            if series_name(r.packet_id):
-                fc = forecast_packet(r.packet_id, forecaster)
-                rows.append(
-                    {
-                        "packet_id": r.packet_id,
-                        "name": r.name or r.packet_id,
-                        "method": fc["method"],
-                        "method_label": fc["method_label"],
-                        "flagged_months": fc["flagged_months"],
-                    }
-                )
-        return out(rows)
+    def forecast_gone(packet_id: str = ""):
+        """Deprecated: loan/credit forecasting is not part of the KYC product (410 Gone)."""
+        raise HTTPException(410, "Forecasting was removed from KYCBOT.")
 
     @app.post("/api/officer/packets/{packet_id}/decision", dependencies=[Depends(legacy_only)])
     def decide(packet_id: str, body: DecisionIn, user: User = Depends(role("officer"))):

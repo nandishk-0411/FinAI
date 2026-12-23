@@ -1,170 +1,147 @@
-import { useCallback, useEffect, useState } from "react";
-import { BadgeCheck, Check, Copy, Folder, KeyRound, PauseCircle, ShieldAlert, Users } from "lucide-react";
-import { api, errText, type App, type AuditRow, type Chain, type Invite, type Session, type SystemInfo, type User } from "./api";
-import { ACTION, JOURNEY, LEVEL, fmtDate, fmtSize, pillFor } from "./plain";
-import { pretty } from "./text";
-import { Hero, Pill, Stat } from "./ui";
+import { Suspense, lazy, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { api, errText, type OpsJob, type OpsOverview, type OpsRun, type Session } from "./api";
+import { ACTION, EXC, MODE_LABEL, ago, fmtDate, titleCase, type Tone } from "./plain";
+import { Bars, Card, Chip, EmptyState, ErrorState, Metric, ModeBadge, PageHead, Panel, Skeleton, SplitBar, Tabs, useLoad } from "./ds";
 
-const TABS = ["Officer Login Codes", "Staff", "Assign Files", "System & AI", "Oversight Log"] as const;
-type Tab = (typeof TABS)[number];
+const Controls = lazy(() => import("./ManagerControls"));
+type Tab = "overview" | "workflow" | "people" | "cases" | "governance";
+const MODES = ["model", "deterministic", "sample", "unavailable", "human_review_required"] as const;
+const jobTone = (st: string): Tone => (st === "succeeded" ? "ok" : st === "failed" ? "danger" : st === "needs_human" ? "warn" : st === "running" ? "info" : "neutral");
 
-export default function Manager({ s }: { s: Session }) {
-  const [tab, setTab] = useState<Tab>("Officer Login Codes");
-  const [n, setN] = useState({ files: 0, codes: 0, blocked: 0, decided: 0 });
-  useEffect(() => {
-    Promise.allSettled([api.appList(s), api.invites(s)]).then(([a, i]) => setN({
-      files: a.status === "fulfilled" ? a.value.length : 0,
-      blocked: a.status === "fulfilled" ? a.value.filter((x) => x.verdict === "HARD_FAIL").length : 0,
-      decided: a.status === "fulfilled" ? a.value.filter((x) => x.status === "decided").length : 0,
-      codes: i.status === "fulfilled" ? i.value.filter((x) => x.state === "active").length : 0,
-    }));
-  }, [s, tab]);
+export default function Manager({ s, offline }: { s: Session; offline: boolean }) {
+  const ov = useLoad((signal) => api.opsOverview(s, signal), [s], () => 10000);
+  const [tab, setTab] = useState<Tab>("overview");
+  const d = ov.data;
   return (
-    <div className="stack">
-      <Hero eyebrow="Branch Manager" title="Run the branch with confidence" sub="Issue expiring officer login codes, manage who has access, hand out files and read exactly who did what." kind="mint" />
-      <div className="stat-row">
-        <Stat Icon={Folder} n={n.files} label="Files in the branch" tone="blue" />
-        <Stat Icon={KeyRound} n={n.codes} label="Active login codes" tone="lilac" />
-        <Stat Icon={ShieldAlert} n={n.blocked} label="Blocked, fix needed" tone="rose" />
-        <Stat Icon={BadgeCheck} n={n.decided} label="Decisions signed off" tone="mint" />
+    <div className="k-stack">
+      <PageHead title="AI operations" sub={d ? `Every figure is computed from stored records. Updated ${ago(d.generated_at)}.` : "Live view of the KYC workflow"}
+        actions={<button className="btn sm" onClick={() => void ov.reload()} disabled={ov.loading}><RefreshCw size={14} aria-hidden="true" />Refresh</button>} />
+      {ov.error && !d ? <ErrorState message={ov.error} onRetry={() => void ov.reload()} /> : !d ? <Skeleton lines={5} label="Loading operations" /> : (
+        <>
+          {ov.error && <ErrorState message={`Could not refresh: ${ov.error}`} onRetry={() => void ov.reload()} />}
+          <Tabs label="Operations sections" value={tab} onChange={setTab} items={[
+            { id: "overview", label: "Overview" }, { id: "workflow", label: "Workflow", count: d.exceptions.length || undefined },
+            { id: "people", label: "Officers & access" }, { id: "cases", label: "Cases & overrides" }, { id: "governance", label: "Governance" }]} />
+          {tab === "overview" && <Panel id="overview"><Overview d={d} /></Panel>}
+          {tab === "workflow" && <Panel id="workflow"><Workflow s={s} d={d} offline={offline} reload={() => void ov.reload()} /></Panel>}
+          {(tab === "people" || tab === "cases" || tab === "governance") && (
+            <Panel id={tab}><Suspense fallback={<Skeleton lines={4} label="Loading controls" />}><Controls s={s} d={d} section={tab} offline={offline} reload={() => void ov.reload()} /></Suspense></Panel>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+const runTone = (k: string): Tone => (k === "completed" ? "ok" : k === "failed" ? "danger" : k === "escalated" ? "warn" : "info");
+const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+
+function Overview({ d }: { d: OpsOverview }) {
+  const ps = d.jobs.processing_seconds;
+  const modeTotal = sum(d.supervisor.actions_by_mode);
+  const sec = (n: number | null) => (n === null ? "n/a" : n < 60 ? `${n.toFixed(1)} s` : `${(n / 60).toFixed(1)} min`);
+  return (
+    <div className="k-stack">
+      <div className="metrics" aria-label="Case totals">
+        <Metric label="Cases" value={d.cases.total} />
+        <Metric label="Completed" value={d.cases.completed} />
+        <Metric label="Pending" value={d.cases.pending} />
+        <Metric label="Awaiting an officer" value={d.cases.pending_assignment} tone={d.cases.pending_assignment ? "warn" : undefined} />
+        <Metric label="Open exceptions" value={d.exceptions.length} tone={d.exceptions.length ? "warn" : undefined} />
+        <Metric label="Workers alive" value={d.workers.alive} tone={d.workers.alive ? undefined : "warn"} hint={d.workers.alive ? undefined : "No worker has reported in"} />
       </div>
-      <div className="tabs" role="tablist" aria-label="Manager console">{TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
-      {tab === "Officer Login Codes" && <Codes s={s} />}
-      {tab === "Staff" && <Staff s={s} />}
-      {tab === "Assign Files" && <Assign s={s} />}
-      {tab === "System & AI" && <System s={s} />}
-      {tab === "Oversight Log" && <Oversight s={s} />}
+      <div className="ops">
+        <Card title="Where cases stand" sub="By stored case status">
+          <Bars label="Cases by status" items={Object.entries(d.cases.by_status).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ name: titleCase(k), value: v, of: d.cases.total }))} />
+        </Card>
+        <Card title="Officer workload" sub="Open cases against each officer's limit">
+          {d.officers.length === 0 ? <EmptyState title="No officers yet">Invite one from Officers &amp; access.</EmptyState> : <Bars label="Open cases per officer" items={d.officers.map((o) => ({ name: <>{o.display_name}<small>{o.active ? titleCase(o.availability) : "Suspended"}</small></>, value: o.open_cases, of: o.max_open_cases, tone: o.open_cases >= o.max_open_cases ? "danger" : undefined, note: `Weighted load ${o.weighted_load}` }))} />}
+        </Card>
+      </div>
+      <Card title="Document processing" sub="Every reading so far, including files replaced since">
+        <div className="proc">
+          <div><h3>Reading jobs by outcome</h3><SplitBar label="Reading jobs by outcome" parts={Object.entries(d.jobs.by_status).map(([k, v]) => ({ name: titleCase(k), value: v, tone: jobTone(k) }))} />
+            {Object.keys(d.jobs.in_flight_by_stage).length > 0 && <p className="muted">In flight: {Object.entries(d.jobs.in_flight_by_stage).map(([k, v]) => `${titleCase(k)} ${v}`).join(", ")}</p>}</div>
+          <div><h3>Time to read one document</h3>{ps.count === 0 ? <p className="muted">No finished job has been timed yet.</p> : <><ul className="bars times" aria-label="Processing time">{([["Median", ps.p50], ["95th percentile", ps.p95], ["Slowest", ps.max]] as const).map(([n, v]) => <li key={n}><span className="bar-n">{n}</span><span className="bar-t" aria-hidden="true"><i style={{ width: `${ps.max ? ((v ?? 0) / ps.max) * 100 : 0}%` }} /></span><b>{sec(v)}</b></li>)}</ul><p className="fine">Measured on {ps.count} finished job{ps.count === 1 ? "" : "s"}.</p></>}</div>
+          <dl className="facts"><div><dt>Retries</dt><dd>{d.jobs.retries}</dd></div><div><dt>Expired leases</dt><dd>{d.jobs.expired_leases}</dd></div></dl>
+        </div>
+      </Card>
+      <div className="ops">
+        <Card title="What ran the agents" sub={`${modeTotal} supervisor action${modeTotal === 1 ? "" : "s"} recorded`}>
+          {modeTotal === 0 ? <p className="muted">No supervisor actions have run yet.</p> : (
+            <ul className="mode-list" aria-label="Supervisor actions by execution mode">{MODES.map((m) => (
+              <li key={m}><ModeBadge mode={m} /><b>{d.supervisor.actions_by_mode[m] ?? 0}</b><span className="muted">{MODE_LABEL[m].hint}</span></li>))}</ul>
+          )}
+          {Object.keys(d.supervisor.model_fallbacks).length > 0 && <p className="muted">Model fallbacks: {Object.entries(d.supervisor.model_fallbacks).map(([k, v]) => `${titleCase(k)} ×${v}`).join(", ")}</p>}
+          {Object.keys(d.supervisor.model_proposals_rejected).length > 0 && <p className="muted">Model proposals rejected: {Object.entries(d.supervisor.model_proposals_rejected).map(([k, v]) => `${titleCase(k)} ×${v}`).join(", ")}</p>}
+          {d.supervisor.failed_actions > 0 && <p><Chip tone="danger">{d.supervisor.failed_actions} failed action{d.supervisor.failed_actions > 1 ? "s" : ""}</Chip></p>}
+        </Card>
+        <Card title="Supervisor activity">
+          {Object.keys(d.supervisor.runs_by_status).length === 0 ? <p className="muted">No supervisor runs yet.</p> : <SplitBar label="Supervisor runs by status" parts={Object.entries(d.supervisor.runs_by_status).map(([k, v]) => ({ name: titleCase(k), value: v, tone: runTone(k) }))} />}
+          {Object.keys(d.supervisor.succeeded_actions_by_type).length > 0 && <><h3>Completed actions</h3><Bars label="Completed supervisor actions" items={Object.entries(d.supervisor.succeeded_actions_by_type).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ name: ACTION[k] ?? titleCase(k), value: v }))} /></>}
+        </Card>
+      </div>
+      <section className="sec"><header className="card-h"><div><h2>Evaluation</h2></div>{d.evaluation.status === "available" ? <Chip tone="ok">Results available</Chip> : <Chip tone="neutral">Not run</Chip>}</header>
+        {d.evaluation.status === "available" ? <pre className="pre-box">{JSON.stringify(d.evaluation.results, null, 2)}</pre> : <p className="muted">No evaluation results are stored yet. They appear here after an evaluation run.</p>}</section>
+      <Card title="Reader workers" sub={`Pipeline ${d.workers.pipeline_version}`}>
+        {d.workers.workers.length === 0 ? <EmptyState title="No worker has reported">Documents cannot be read until a worker is running.</EmptyState> : (
+          <div className="tscroll"><table className="tbl"><caption className="sr-only">Workers</caption><thead><tr><th>Worker</th><th>State</th><th>Last heartbeat</th><th>OCR engine</th><th>AI mode</th><th>Jobs done</th></tr></thead>
+            <tbody>{d.workers.workers.map((w) => <tr key={w.worker_id}><td className="mono">{w.worker_id}</td><td><Chip tone={w.alive ? "ok" : "danger"}>{w.alive ? "Alive" : "Silent"}</Chip></td><td>{ago(w.last_seen)}</td><td>{w.ocr_engine}</td><td><ModeBadge mode={w.ai_mode} /></td><td>{w.jobs_done}</td></tr>)}</tbody></table></div>
+        )}
+      </Card>
+      <Card title="Recent audit entries" sub="Newest first. Identifiers only; no business names or document text.">
+        {d.recent_audit.length === 0 ? <p className="muted">No entries yet.</p> : (
+          <div className="tscroll"><table className="tbl"><caption className="sr-only">Recent audit entries</caption><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th></tr></thead>
+            <tbody>{d.recent_audit.map((e) => <tr key={e.id}><td>{fmtDate(e.at)}</td><td>{e.actor_role ?? "system"}</td><td>{titleCase(e.action.replace(/\./g, " "))}</td><td className="mono">{e.target ?? "n/a"}</td></tr>)}</tbody></table></div>
+        )}
+      </Card>
     </div>
   );
 }
 
-function Codes({ s }: { s: Session }) {
-  const [list, setList] = useState<Invite[]>([]);
-  const [branch, setBranch] = useState("");
-  const [level, setLevel] = useState("junior_reviewer");
-  const [days, setDays] = useState(7);
-  const [err, setErr] = useState("");
-  const [fresh, setFresh] = useState<Invite | null>(null);
-  const [copied, setCopied] = useState("");
-  const load = useCallback(() => api.invites(s).then(setList).catch((x) => setErr(errText(x))), [s]);
-  useEffect(() => { load(); }, [load]);
-  async function make(e: React.FormEvent) {
-    e.preventDefault(); setErr("");
-    try { setFresh(await api.inviteCreate(s, branch.trim(), level, days)); await load(); } catch (x) { setErr(errText(x)); }
-  }
-  const copy = async (c: string) => { await navigator.clipboard.writeText(c); setCopied(c); setTimeout(() => setCopied(""), 1800); };
-  async function revoke(c: string) { setErr(""); try { await api.inviteRevoke(s, c); await load(); } catch (x) { setErr(errText(x)); } }
+function Workflow({ s, d, offline, reload }: { s: Session; d: OpsOverview; offline: boolean; reload: () => void }) {
+  const [status, setStatus] = useState("");
+  const jobs = useLoad(() => api.opsJobs(s, status), [s, status, d.generated_at]);
+  const runs = useLoad(() => api.opsRuns(s), [s, d.generated_at]);
+  const [msg, setMsg] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  async function run(fn: () => Promise<string>) { setBusy(true); setErr(""); setMsg(""); try { setMsg(await fn()); reload(); } catch (x) { setErr(errText(x)); } finally { setBusy(false); } }
   return (
-    <>
-      <form className="card" onSubmit={make}>
-        <h2><KeyRound size={18} aria-hidden="true" /> Create an Officer Login Code</h2>
-        <p className="t2">Give the code to a new officer. It works once, for the branch and access level you choose, and expires.</p>
-        <div className="row wrap">
-          <div className="grow"><label htmlFor="cb">Branch</label><input id="cb" className="field" value={branch} onChange={(e) => setBranch(e.target.value)} required /></div>
-          <div><label htmlFor="cl">Access level</label><select id="cl" className="field" value={level} onChange={(e) => setLevel(e.target.value)}>{Object.entries(LEVEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-          <div><label htmlFor="cd">Expires in</label><select id="cd" className="field" value={days} onChange={(e) => setDays(+e.target.value)}>{[1, 3, 7, 14, 30].map((n) => <option key={n} value={n}>{n} day{n > 1 ? "s" : ""}</option>)}</select></div>
-          <button className="btn primary" disabled={!branch.trim()}>Generate code</button>
-        </div>
-        <div className="err" role="alert">{err}</div>
-        {fresh && <div className="note" role="status">New code: <code style={{ fontSize: 16 }}>{fresh.code}</code> <button type="button" className="btn sm" onClick={() => copy(fresh.code)}>{copied === fresh.code ? <Check size={14} /> : <Copy size={14} />} Copy</button></div>}
-      </form>
-      <section className="card"><h2>Codes</h2>
-        {list.length === 0 ? <p className="t2">No codes yet.</p> : (
-          <div className="tscroll"><table><thead><tr><th>Code</th><th>Branch</th><th>Access</th><th>Expires</th><th>State</th><th /></tr></thead>
-            <tbody>{list.map((c) => (
-              <tr key={c.code}><td className="num">{c.code}</td><td>{c.branch ?? "—"}</td><td>{LEVEL[c.staff_level] ?? c.staff_level}</td><td>{c.expires_at ? fmtDate(c.expires_at) : "Never"}</td>
-                <td><span className={`pill ${c.state === "active" ? "ok" : c.state === "used" ? "info" : "idle"}`}>{pretty(c.state)}</span></td>
-                <td><div className="row"><button className="btn sm" onClick={() => copy(c.code)}>{copied === c.code ? "Copied" : "Copy"}</button>{c.state === "active" && <button className="btn sm danger" onClick={() => revoke(c.code)}>Revoke</button>}</div></td></tr>))}</tbody></table></div>)}
-      </section>
-    </>
-  );
-}
-
-function Staff({ s }: { s: Session }) {
-  const [list, setList] = useState<User[] | null>(null);
-  const [err, setErr] = useState("");
-  const load = useCallback(() => api.staff(s).then(setList).catch((x) => setErr(errText(x))), [s]);
-  useEffect(() => { load(); }, [load]);
-  async function upd(id: string, b: { staff_level?: string; is_active?: boolean }) { setErr(""); try { await api.staffUpdate(s, id, b); await load(); } catch (x) { setErr(errText(x)); } }
-  return (
-    <section className="card"><h2><Users size={18} aria-hidden="true" /> Staff</h2>
-      <div className="err" role="alert">{err}</div>
-      {list === null ? <p className="t2">Loading…</p> : list.length === 0 ? <p className="t2">No officers have joined yet. Create a login code first.</p> : (
-        <div className="tscroll"><table><thead><tr><th>Name</th><th>Branch</th><th>Access level</th><th>Status</th><th /></tr></thead>
-          <tbody>{list.map((u) => (
-            <tr key={u.id}><td><b>{u.full_name}</b><br /><small className="t3">{u.email}</small></td><td>{u.branch ?? u.organization}</td>
-              <td><select className="field" style={{ minHeight: 36, padding: "4px 8px" }} aria-label={`Access level for ${u.full_name}`} value={u.staff_level ?? "junior_reviewer"} onChange={(e) => upd(u.id, { staff_level: e.target.value })}>{Object.entries(LEVEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
-              <td>{u.is_active === false ? <span className="pill blocked">Suspended</span> : <span className="pill ok">Active</span>}</td>
-              <td>{u.is_active === false ? <button className="btn sm" onClick={() => upd(u.id, { is_active: true })}>Reactivate</button> : <button className="btn sm danger" onClick={() => upd(u.id, { is_active: false })}>Suspend</button>}</td></tr>))}</tbody></table></div>)}
-    </section>
-  );
-}
-
-function Assign({ s }: { s: Session }) {
-  const [apps, setApps] = useState<App[] | null>(null);
-  const [staff, setStaff] = useState<User[]>([]);
-  const [err, setErr] = useState("");
-  const [ok, setOk] = useState("");
-  const load = useCallback(() => { api.appList(s).then(setApps).catch((x) => setErr(errText(x))); api.staff(s).then(setStaff).catch(() => undefined); }, [s]);
-  useEffect(() => { load(); }, [load]);
-  const branches = [...new Set(staff.map((u) => u.branch ?? u.organization).filter(Boolean))] as string[];
-  async function set(a: App, branch: string | null, officer: string | null) {
-    setErr(""); setOk("");
-    try { await api.assign(s, a.id, branch, officer); setOk(`${a.business_name} updated.`); await load(); } catch (x) { setErr(errText(x)); }
-  }
-  return (
-    <section className="card"><h2>Assign files to a branch or officer</h2>
-      <div className="err" role="alert">{err}</div><div className="okmsg" role="status">{ok}</div>
-      {apps === null ? <p className="t2">Loading…</p> : apps.length === 0 ? <p className="t2">No files yet.</p> : (
-        <div className="tscroll"><table><thead><tr><th>Business</th><th>Journey</th><th>Status</th><th>Branch</th><th>Officer</th></tr></thead>
-          <tbody>{apps.map((a) => (
-            <tr key={a.id}><td><b>{a.business_name}</b><br /><small className="num t3">{a.id}</small></td><td>{JOURNEY[a.journey_type]}</td><td><Pill p={pillFor(a.verdict, a.unreadable)} /></td>
-              <td><select className="field" style={{ minHeight: 36, padding: "4px 8px" }} aria-label={`Branch for ${a.business_name}`} value={a.assigned_branch ?? ""} onChange={(e) => set(a, e.target.value || null, a.assigned_officer_id)}><option value="">Not assigned</option>{branches.map((b) => <option key={b}>{b}</option>)}</select></td>
-              <td><select className="field" style={{ minHeight: 36, padding: "4px 8px" }} aria-label={`Officer for ${a.business_name}`} value={a.assigned_officer_id ?? ""} onChange={(e) => set(a, a.assigned_branch, e.target.value || null)}><option value="">Any officer</option>{staff.filter((u) => u.is_active !== false).map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select></td></tr>))}</tbody></table></div>)}
-    </section>
-  );
-}
-
-function System({ s }: { s: Session }) {
-  const [sys, setSys] = useState<SystemInfo | null>(null);
-  const [err, setErr] = useState("");
-  const load = useCallback(() => api.system(s).then(setSys).catch((x) => setErr(errText(x))), [s]);
-  useEffect(() => { load(); }, [load]);
-  async function set(b: { ai_mode?: "sample" | "live"; chat_enabled?: boolean }) { setErr(""); try { await api.systemSet(s, b); await load(); } catch (x) { setErr(errText(x)); } }
-  if (!sys) return <p className="t2" role="status">{err || "Loading…"}</p>;
-  return (
-    <div className="grid2">
-      <section className="card"><h2>Storage</h2>
-        <div className="stats"><div className="stat"><b>{sys.usage.documents}</b>Documents saved</div><div className="stat"><b>{fmtSize(sys.usage.bytes)}</b>Space used</div></div>
-        <p className="hint">{sys.usage.storage.backend === "supabase" ? "Private cloud vault" : "Private local vault (offline mode)"}{sys.usage.bucket ? ` · ${sys.usage.bucket}` : ""}</p>
-      </section>
-      <section className="card"><h2>AI mode</h2>
-        <div className="seg" role="group" aria-label="AI mode">
-          <button aria-pressed={sys.ai_mode === "sample"} onClick={() => set({ ai_mode: "sample" })}>Sample</button>
-          <button aria-pressed={sys.ai_mode === "live"} disabled={!sys.live_available} onClick={() => set({ ai_mode: "live" })}>Live</button>
-        </div>
-        <p className="t2">{sys.ai_mode === "live" ? "Live: the helpers use the connected AI service." : "Sample: the helpers use built-in sample answers. Nothing leaves this server."}</p>
-        {!sys.live_available && <p className="hint">Live is unavailable until an AI service is connected on the server.</p>}
-        <div className="err" role="alert">{err}</div>
-      </section>
-      <section className="card"><h2><PauseCircle size={18} aria-hidden="true" /> Pause AI Chat</h2>
-        <label className="switch" style={{ margin: 0 }}><input type="checkbox" role="switch" checked={!sys.chat_enabled} onChange={(e) => set({ chat_enabled: !e.target.checked })} /> {sys.chat_enabled ? "Chat is on" : "Chat is paused"}</label>
-        <p className="t2">When paused, owners and officers cannot start new AI chats. Everything else keeps working.</p></section>
+    <div className="k-stack">
+      <Card title="Exceptions" sub="Cases that need a person's attention" actions={
+        <><button className="btn sm" disabled={offline || busy} onClick={() => void run(async () => { const r = await api.opsTick(s); return `Supervisor ran: ${r.runs_with_actions} run(s) acted, ${r.pending_assignments_assigned} assignment(s) made.`; })}>Run supervisor now</button>
+          <button className="btn sm" disabled={offline || busy} onClick={() => void run(async () => `${(await api.opsRetryAssignments(s)).assigned} pending case(s) assigned.`)}>Retry assignments</button></>}>
+        {msg && <div className="okmsg" role="status">{msg}</div>}<div className="err" role="alert">{err}</div>
+        {d.exceptions.length === 0 ? <EmptyState title="No exceptions">Every case is moving or waiting on its owner.</EmptyState> : (
+          <ul className="plain-list" aria-label="Exceptions">{d.exceptions.map((e, i) => <li key={i}><Chip tone="warn">{EXC[e.type] ?? titleCase(e.type)}</Chip> <code>{e.application_id}</code>{e.stage ? ` · ${titleCase(e.stage)}` : ""}{e.code ? ` · ${e.code}` : ""} · {ago(e.at)}</li>)}</ul>
+        )}
+      </Card>
+      <Card title="Reading jobs" actions={<><label htmlFor="jf" className="sr-only">Filter by status</label><select id="jf" className="field sm" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{["queued", "running", "succeeded", "needs_human", "failed"].map((x) => <option key={x} value={x}>{titleCase(x)}</option>)}</select></>}>
+        {jobs.error ? <ErrorState message={jobs.error} onRetry={() => void jobs.reload()} /> : !jobs.data ? <Skeleton lines={3} label="Loading jobs" /> : jobs.data.jobs.length === 0 ? <EmptyState title="No jobs match" /> : <JobTable jobs={jobs.data.jobs} />}
+      </Card>
+      <Card title="Supervisor runs">
+        {runs.error ? <ErrorState message={runs.error} onRetry={() => void runs.reload()} /> : !runs.data ? <Skeleton lines={3} label="Loading runs" /> : runs.data.runs.length === 0 ? <EmptyState title="No runs yet" /> : <RunTable runs={runs.data.runs} />}
+      </Card>
+      <Card title="Automatic assignments" sub={`${sum(d.assignments.by_kind)} recorded: ${Object.entries(d.assignments.by_kind).map(([k, v]) => `${titleCase(k)} ${v}`).join(", ") || "none"}`}>
+        {d.assignments.recent.length === 0 ? <p className="muted">No assignments yet.</p> : (
+          <div className="tscroll"><table className="tbl"><caption className="sr-only">Recent assignments</caption><thead><tr><th>When</th><th>Application</th><th>Kind</th><th>Mode</th><th>Officer</th><th>Reason</th></tr></thead>
+            <tbody>{d.assignments.recent.map((a, i) => <tr key={i}><td>{fmtDate(a.at)}</td><td className="mono">{a.application_id}</td><td>{titleCase(a.kind)}</td><td><ModeBadge mode={a.mode} /></td>
+              <td>{d.officers.find((o) => o.officer_id === a.new_officer_id)?.display_name ?? "Not assigned"}</td><td>{a.reason ?? "n/a"}</td></tr>)}</tbody></table></div>
+        )}
+      </Card>
     </div>
   );
 }
 
-function Oversight({ s }: { s: Session }) {
-  const [d, setD] = useState<{ entries: AuditRow[]; chain: Chain } | null>(null);
-  const [err, setErr] = useState("");
-  useEffect(() => { api.audit(s).then(setD).catch((x) => setErr(errText(x))); }, [s]);
-  if (!d) return <p className="t2" role="status">{err || "Loading…"}</p>;
+function JobTable({ jobs }: { jobs: OpsJob[] }) {
   return (
-    <section className="card"><div className="row center wrap"><h2 style={{ margin: 0, flex: 1 }}>Oversight Log</h2>
-      {d.chain.ok ? <span className="pill ok">History unbroken · {d.chain.entries} entries</span> : <span className="pill blocked">History broken at entry {d.chain.first_bad_id}</span>}</div>
-      <p className="t2">Read only. Every action is chained to the one before it, so changes cannot be hidden.</p>
-      <div className="tscroll"><table><thead><tr><th>When</th><th>Who</th><th>What happened</th><th>File</th></tr></thead>
-        <tbody>{d.entries.map((e) => <tr key={e.id}><td>{fmtDate(e.created_at)}</td><td>{e.actor_role ?? "system"}</td><td>{ACTION[e.action] ?? pretty(e.action.replace(".", " "))}</td><td className="num">{e.target_id ?? "—"}</td></tr>)}</tbody></table></div>
-    </section>
+    <div className="tscroll"><table className="tbl"><caption className="sr-only">Reading jobs</caption><thead><tr><th>Application</th><th>Stage</th><th>Status</th><th>Attempts</th><th>Failure</th><th>Updated</th></tr></thead>
+      <tbody>{jobs.map((j) => <tr key={j.id}><td className="mono">{j.application_id}</td><td>{titleCase(j.stage)}</td><td><Chip tone={jobTone(j.status)}>{titleCase(j.status)}</Chip></td><td>{j.attempts} / {j.max_attempts}{j.attempts > 1 ? " (retried)" : ""}</td><td>{j.failure_code ?? "n/a"}</td><td>{ago(j.updated_at)}</td></tr>)}</tbody></table></div>
+  );
+}
+function RunTable({ runs }: { runs: OpsRun[] }) {
+  return (
+    <div className="tscroll"><table className="tbl"><caption className="sr-only">Supervisor runs</caption><thead><tr><th>Application</th><th>Status</th><th>Iterations</th><th>Retries</th><th>Stop reason</th></tr></thead>
+      <tbody>{runs.map((r) => <tr key={r.id}><td className="mono">{r.application_id}</td><td><Chip tone={runTone(r.status)}>{titleCase(r.status)}</Chip></td><td>{r.iteration} / {r.max_iterations}</td><td>{r.retries_used} / {r.retry_budget}</td><td>{r.stop_reason ?? "n/a"}</td></tr>)}</tbody></table></div>
   );
 }

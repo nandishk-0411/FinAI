@@ -97,7 +97,7 @@ export default function App() {
   );
   if (phase === "anon" || !s || !user) {
     const m = authRoute.exec(path);
-    if (m) return <Suspense fallback={<div className="boot" role="status">Opening sign in…</div>}><Auth mode={m[1] === "signin" ? "in" : "up"} role={m[2] as Role} onIn={signIn} onBack={() => go("/")} offline={offline} /></Suspense>;
+    if (m) return <Suspense fallback={<div className="boot" role="status">Opening sign in…</div>}><Auth key={path} mode={m[1] === "signin" ? "in" : "up"} role={m[2] as Role} onIn={signIn} onBack={() => go("/")} offline={offline} /></Suspense>;
     return <Suspense fallback={<div className="boot" role="status">Opening KYCBOT…</div>}><FrontDoor go={(mode, role) => go(`/${mode === "in" ? "signin" : "signup"}/${role}`)} /></Suspense>;
   }
   const view: View = path === "/profile" ? "profile" : path === "/security" ? "security" : "home";
@@ -105,10 +105,10 @@ export default function App() {
   const id = caseId(path);
   const open = (next: string | null) => go(next ? `${HOME[user.role]}/${next}` : HOME[user.role]);
   return (
-    <Layout user={user} view={view} onView={onView} onSignOut={signOut} offline={offline}>
-      {notice && <div className="banner-off" role="status">{notice}</div>}
+    <Layout s={s} view={view} onView={onView} onSignOut={signOut} onOpenCase={(cid) => open(cid)} offline={offline} focus={user.role === "officer" && view === "home" && !!id}>
+      {notice && <div className="banner-warn" role="status">{notice}</div>}
       <Suspense fallback={<div className="boot" role="status">Opening your workspace…</div>}>
-        {view === "home" && (user.role === "owner" ? <Owner key={s.user.id} s={s} offline={offline} id={id} open={open} /> : user.role === "manager" ? <Manager s={s} /> : <Officer key={s.user.id} s={s} offline={offline} id={id} open={open} />)}
+        {view === "home" && (user.role === "owner" ? <Owner key={s.user.id} s={s} offline={offline} id={id} open={open} /> : user.role === "manager" ? <Manager s={s} offline={offline} /> : <Officer key={s.user.id} s={s} offline={offline} id={id} open={open} />)}
         {view !== "home" && <Profile s={s} section={view === "security" ? "security" : "profile"} onUser={setUser} onSignOut={signOut} />}
       </Suspense>
     </Layout>

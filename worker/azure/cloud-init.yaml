@@ -1,0 +1,18 @@
+#cloud-config
+# First boot of the document reader machine. Holds no secrets. __REPO__ and __COMMIT__ are filled in by azure_worker.py.
+package_update: true
+packages: [docker.io, docker-buildx, git, openssl]
+ssh_pwauth: false
+swap: {filename: /swapfile, size: 2147483648}
+write_files:
+  # Docker restarts a reader that crashes; this restarts one that hangs (its health check fails).
+  - path: /etc/cron.d/kycbot-watchdog
+    content: |
+      */5 * * * * root docker ps -q --filter name=kycbot-worker --filter health=unhealthy | xargs -r docker restart | logger -t kycbot-watchdog
+runcmd:
+  - systemctl enable --now docker
+  - install -d -m 700 /opt/kycbot
+  - openssl genrsa -out /opt/kycbot/key.pem 4096
+  - git clone --no-checkout __REPO__ /opt/kycbot/src
+  - git -C /opt/kycbot/src checkout --detach __COMMIT__
+  - cd /opt/kycbot/src && docker build -f worker/Dockerfile -t kycbot-doc-worker . > /opt/kycbot/build.log 2>&1 && touch /opt/kycbot/image-ready

@@ -28,7 +28,7 @@ def test_invalid_packet_ids_rejected(tools, bad):
 
 def test_unknown_packet(tools):
     with pytest.raises(GateError):
-        tools.get_forecast_summary("PKT-none")
+        tools.get_packet_summary("PKT-none")
 
 
 def test_gstin_tool(tools):
@@ -47,9 +47,11 @@ def test_registry_tool(tools):
         tools.lookup_mock_registry("not-a-pan")
 
 
-def test_forecast_tool_is_labelled(tools):
-    f = tools.get_forecast_summary("packet_04_bad_gstin_checksum")
-    assert "not installed" in f["method_label"] and f["flagged_months"] == ["2026-09"]
+def test_forecast_tool_is_gone(tools):
+    from finai.mcp_server import READ_ONLY
+
+    assert not hasattr(tools, "get_forecast_summary")
+    assert "get_forecast_summary" not in READ_ONLY
 
 
 def test_decision_is_request_only(tools):
@@ -86,4 +88,4 @@ def test_server_registers_every_tool(tools):
     import asyncio
 
     names = {t.name for t in asyncio.run(build_server(tools).list_tools())}
-    assert names == set(READ_ONLY) | {"request_officer_decision"}
+    assert names == set(READ_ONLY) | {"request_officer_decision", "copilot_case_tool"}

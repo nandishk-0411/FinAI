@@ -13,6 +13,9 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
+from finai.ai.agentic_schema import DOC_COLUMNS
+from finai.ai.agentic_schema import SCHEMA as _AGENTIC_SCHEMA
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(
   id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL,
@@ -89,6 +92,35 @@ CREATE TABLE IF NOT EXISTS case_events(
   id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT, stage TEXT NOT NULL,
   detail TEXT, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS case_events_app ON case_events(application_id);
+CREATE TABLE IF NOT EXISTS processing_jobs(
+  id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT NOT NULL,
+  document_version INTEGER NOT NULL DEFAULT 1, document_sha256 TEXT NOT NULL,
+  pipeline_version TEXT NOT NULL, stage TEXT NOT NULL DEFAULT 'queued',
+  status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 3, lease_owner TEXT, lease_expires_at TEXT,
+  next_attempt_at TEXT NOT NULL, failure_code TEXT, failure_detail TEXT, checkpoint_json TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, completed_at TEXT,
+  UNIQUE(application_id, document_id, document_sha256, pipeline_version));
+CREATE INDEX IF NOT EXISTS processing_jobs_claim ON processing_jobs(status, next_attempt_at);
+CREATE TABLE IF NOT EXISTS document_extractions(
+  id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT NOT NULL,
+  document_version INTEGER NOT NULL, document_sha256 TEXT NOT NULL, pipeline_version TEXT NOT NULL,
+  status TEXT NOT NULL, doc_type TEXT NOT NULL DEFAULT 'unknown', result_json TEXT NOT NULL,
+  superseded_at TEXT, created_at TEXT NOT NULL,
+  UNIQUE(document_id, document_version, pipeline_version));
+CREATE TABLE IF NOT EXISTS field_corrections(
+  id TEXT PRIMARY KEY, application_id TEXT NOT NULL, document_id TEXT NOT NULL,
+  evidence_id TEXT NOT NULL, field_name TEXT NOT NULL, original_value TEXT NOT NULL,
+  corrected_value TEXT NOT NULL, reviewer_id TEXT NOT NULL, reason TEXT NOT NULL,
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ai_case_results(
+  application_id TEXT PRIMARY KEY, checks_json TEXT, outcome_json TEXT, briefing_json TEXT,
+  status TEXT NOT NULL DEFAULT 'pending', mode TEXT NOT NULL DEFAULT 'rule_based', provider TEXT,
+  model TEXT, pipeline_version TEXT, privacy_blocked INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS worker_heartbeats(
+  worker_id TEXT PRIMARY KEY, last_seen TEXT NOT NULL, ocr_engine TEXT, ai_mode TEXT,
+  jobs_done INTEGER NOT NULL DEFAULT 0);
 """
 
 # Columns added after the first release; applied to an existing local SQLite file.
@@ -103,6 +135,7 @@ _DOC_COLUMNS = (
     ("stage", "TEXT NOT NULL DEFAULT 'saved'"),
     ("stage_detail", "TEXT"),
     ("stage_at", "TEXT"),
+    *DOC_COLUMNS,
 )
 
 
@@ -123,17 +156,24 @@ class Database:
     def __init__(self, path: str = ":memory:"):
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self._c = sqlite3.connect(path, check_same_thread=False)
+        # the local worker is a second process on this file: wait for its short writes
+        self._c = sqlite3.connect(path, check_same_thread=False, timeout=30)
+        if path != ":memory:":
+            self._c.execute("PRAGMA journal_mode=WAL")
         self._c.row_factory = sqlite3.Row
         self._lock = threading.RLock()
         self._depth = 0
         with self._lock:
             self._migrate_legacy()
             self._c.executescript(SCHEMA)
+            self._c.executescript(_AGENTIC_SCHEMA)
             cols = {r["name"] for r in self._c.execute("PRAGMA table_info(users)")}
             for name, decl in _USER_COLUMNS:
                 if name not in cols:
                     self._c.execute(f"ALTER TABLE users ADD COLUMN {name} {decl}")
+            acols = {r["name"] for r in self._c.execute("PRAGMA table_info(applications)")}
+            if "entity_type" not in acols:
+                self._c.execute("ALTER TABLE applications ADD COLUMN entity_type TEXT")
             dcols = {r["name"] for r in self._c.execute("PRAGMA table_info(documents)")}
             for name, decl in _DOC_COLUMNS:
                 if name not in dcols:

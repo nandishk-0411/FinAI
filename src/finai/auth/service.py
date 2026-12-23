@@ -8,8 +8,6 @@ if tokens move out of the Authorization header.
 """
 
 import hmac
-import secrets
-import uuid
 from datetime import UTC, datetime, timedelta
 
 from email_validator import EmailNotValidError, validate_email
@@ -19,6 +17,7 @@ from finai.auth.mail import Mailer
 from finai.auth.repo import STAFF_LEVELS, DuplicateEmail, User, UserRepository
 from finai.auth.security import AuthError
 from finai.config import Settings
+from finai.ids import invite_code, letters_only_id
 
 OTP_MINUTES, OTP_MAX_ATTEMPTS = 10, 5
 BAD_LOGIN = "Invalid email or password."
@@ -64,7 +63,7 @@ class AuthService:
         """New refresh session (hash stored) plus a short-lived access token bound to it."""
         raw = sec.new_refresh_token()
         exp = (datetime.now(UTC) + timedelta(days=self.cfg.refresh_days)).isoformat()
-        fam = family or uuid.uuid4().hex
+        fam = family or letters_only_id()
         sid = self.users.session_create(u.id, fam, sec.refresh_hash(self.cfg.jwt_secret, raw), exp)
         tok = sec.make_token(
             self.cfg.jwt_secret, u.id, "access", self.cfg.jwt_minutes, role=u.role, sid=sid
@@ -206,7 +205,7 @@ class AuthService:
                     or (row["expires_at"] and row["expires_at"] <= now)
                 ):
                     raise AuthError(
-                        403, "A valid invite code is required for Bank Officer accounts."
+                        403, "A valid invite code is required for KYC Officer accounts."
                     )
                 table_code, level, branch = invite, row["staff_level"], row["branch"]
         # Account creation and single-use invite consumption commit together or not at all, and
@@ -226,7 +225,7 @@ class AuthService:
             except DuplicateEmail:
                 raise AuthError(409, "An account with this email already exists.") from None
             if table_code and not self.users.use_invite(table_code, u.id):
-                raise AuthError(403, "A valid invite code is required for Bank Officer accounts.")
+                raise AuthError(403, "A valid invite code is required for KYC Officer accounts.")
         return self._next(u, ["email_otp"] if self.cfg.email_otp else [])
 
     def login(self, email: str, password: str) -> dict:
@@ -318,7 +317,7 @@ class AuthService:
             raise AuthError(422, f"staff_level must be one of {', '.join(STAFF_LEVELS)}.")
         if not 1 <= days <= 30:
             raise AuthError(422, "Expiry must be 1 to 30 days.")
-        code = "PD-" + secrets.token_hex(5).upper()
+        code = invite_code()
         exp = (datetime.now(UTC) + timedelta(days=days)).isoformat()
         self.users.create_invite(code, (branch or "").strip() or None, staff_level, manager.id, exp)
         return {"code": code, "branch": branch, "staff_level": staff_level, "expires_at": exp}

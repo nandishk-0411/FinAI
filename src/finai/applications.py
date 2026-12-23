@@ -24,11 +24,12 @@ from finai.audit import AuditLog
 from finai.auth.repo import User
 from finai.config import Settings
 from finai.db import Database
+from finai.ids import letters_only_id, opaque_id
 from finai.memory import CaseMemory
 from finai.smart_checker import run_smart_checks
 from finai.storage import DocumentStorage, StorageError
 
-JOURNEYS = ("full_onboarding", "light_loan_review")
+JOURNEYS = ("full_onboarding",)  # the loan-review journey was retired (docs/loan-deprecation.md)
 MAX_DOCS = 20
 
 
@@ -42,15 +43,46 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _opaque_id(prefix: str) -> str:
-    """Keep random IDs from looking like phone/Aadhaar numbers to the PII gate."""
-    value = uuid.uuid4().hex
-    # A non-numeric separator every six characters prevents a 10-digit run.
-    return f"{prefix}-{value[:6]}x{value[6:12]}x{value[12:18]}"
+_opaque_id = opaque_id  # see finai.ids
 
 
 def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "business"
+
+
+# "nothing else is needed", "you're all set", "no further documents are required"
+DENIES_NEED = re.compile(
+    r"\bnothing\b(?! wrong)|\ball set\b|\ball done\b|\bno (?:more|further|other|additional)\b"
+    r"|(?:\bnot|n['\u2019]t) (?:need|require|have to)\b|\beverything\b[^.]{0,40}\b(?:order|complete|received)\b"
+    r"|\bhave (?:all|everything)\b|\bno (?:documents?|files?|action)\b",
+    re.I,
+)
+# "your GST certificate is not required" names the document but denies the need for it
+DENIES_ITEM = re.compile(
+    r"(?:\bnot|n['\u2019]t|\bno longer)\s+(?:be\s+)?(?:required|needed|necessary|need|require)\b|\boptional\b",
+    re.I,
+)
+
+
+def mentions(answer: str, need: dict, needs: list[dict]) -> bool:
+    """Does the answer name this requirement, in whatever words? The filename with or without its
+    ending, or the kind of document when only one requirement is about that kind."""
+    from finai.ai.wording import label
+
+    def norm(s: str) -> str:
+        return re.sub(r"[\W_]+", " ", s.lower()).strip()
+
+    said = [s for s in re.split(r"[.!?;]\s+|\n", answer) if not DENIES_ITEM.search(s)]
+    text = f" {norm('. '.join(said))} "
+    if need["file"]:
+        stem = norm(need["file"].rsplit(".", 1)[0])
+        if f" {norm(need['file'])} " in text or (len(stem) > 5 and f" {stem} " in text):
+            return True
+    if need["kind"] != "unknown" and sum(n["kind"] == need["kind"] for n in needs) == 1:
+        name = norm(label(need["kind"]))
+        # people say "your invoice", not "your tax invoice"
+        return f" {name} " in text or (name.endswith(" invoice") and " invoice " in text)
+    return norm(need["text"]) in text
 
 
 def _j(v) -> str | None:
@@ -82,6 +114,8 @@ class ApplicationService:
         self.sample_decider = SampleDecisionClient()
         self.eval_date = eval_date or date(2026, 12, 15)  # matches the mock registry's as_of
         self.gateway = None  # set by the app: an McpGateway over this service
+        self.ai_queue = None  # set by the app: durable job queue for the AI worker
+        self.agentic = None  # set by the app: the Supervisor (see finai.ai.supervisor)
 
     # ---- settings ------------------------------------------------------------------------
     def setting(self, key: str, default: str) -> str:
@@ -120,6 +154,7 @@ class ApplicationService:
         journey_type: str,
         business_key: str | None = None,
         app_id: str | None = None,
+        entity_type: str | None = None,
     ) -> dict:
         name = (business_name or "").strip()
         if not 2 <= len(name) <= 120:
@@ -133,6 +168,8 @@ class ApplicationService:
             "assigned_branch,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
             (aid, owner.id, bkey, name, journey_type, None, "draft", _now(), _now()),
         )
+        if entity_type:
+            self.db.run("UPDATE applications SET entity_type=? WHERE id=?", (entity_type, aid))
         self.audit.append(
             owner.id, owner.role, "application.create", aid, {"journey": journey_type}
         )
@@ -184,6 +221,8 @@ class ApplicationService:
                 return False
             if r["assigned_officer_id"]:  # explicit assignment is exclusive, whatever the branch
                 return r["assigned_officer_id"] == u.id
+            if self.cfg.agentic_supervisor:  # assignment is automatic: there is no shared queue
+                return False
             if r["assigned_branch"]:  # a branch queue needs a real, equal branch (None != None)
                 return bool(u.branch) and r["assigned_branch"] == u.branch
             return True  # the unassigned triage queue is open to every active officer
@@ -211,11 +250,14 @@ class ApplicationService:
             o = users.by_id(officer_id)
             if o is None or o.role != "officer" or not o.is_active:
                 raise AppError(422, "Assign to an active officer account.")
+        prev = self.row(app_id)["assigned_officer_id"]
         self.db.run(
             "UPDATE applications SET assigned_branch=?, assigned_officer_id=?, updated_at=?"
             " WHERE id=?",
             (branch, officer_id, _now(), app_id),
         )
+        if self.agentic is not None:  # the legacy manual route leaves assignment history too
+            self.agentic.assignments.record_manual(manager, app_id, officer_id, prev)
         self.audit.append(
             manager.id,
             manager.role,
@@ -234,7 +276,8 @@ class ApplicationService:
     # ---- documents -----------------------------------------------------------------------
     def documents(self, app_id: str) -> list[dict]:
         rows = self.db.run(
-            "SELECT * FROM documents WHERE application_id=? ORDER BY created_at", (app_id,)
+            "SELECT * FROM documents WHERE application_id=? AND superseded_at IS NULL ORDER BY created_at",
+            (app_id,),
         )
         return [
             {
@@ -279,6 +322,10 @@ class ApplicationService:
             for d in self.documents(app_id):
                 self._stage(app_id, d["id"], "saved", "Files changed, so checks must run again.")
             self._stage(app_id, None, "reset", why)
+        if self.ai_queue is not None:
+            from finai.ai.worker import reset_case
+
+            reset_case(self, app_id)
         self.db.run(
             "UPDATE applications SET status='draft', updated_at=? WHERE id=? AND status<>'decided'",
             (_now(), app_id),
@@ -352,6 +399,7 @@ class ApplicationService:
         except uploads.UploadError as e:
             raise AppError(e.status, e.message) from None
         doc = self._store(owner.id, app_id, _opaque_id("doc"), name, mime, data)
+        self._ai_enqueue(doc)
         self._touch(app_id)
         self.audit.append(
             owner.id,
@@ -427,6 +475,7 @@ class ApplicationService:
         except BaseException:
             self.storage.delete(owner.id, app_id, key)
             raise
+        self._ai_enqueue(doc)
         self.audit.append(
             owner.id,
             owner.role,
@@ -440,6 +489,22 @@ class ApplicationService:
             },
         )
         return doc
+
+    def _ai_enqueue(self, doc: dict) -> None:
+        """Upload returns at once; the AI worker picks the job up later. Off unless enabled."""
+        if self.ai_queue is None or not self.cfg.ai_pipeline:
+            return
+        from finai.ai.worker import enqueue_document
+
+        # the stage first: once the job exists the worker may finish before the next line runs
+        app_id = self.row_app_of(doc["id"])
+        self._stage(app_id, doc["id"], "queued", "Waiting to be read.")
+        enqueue_document(self, self.ai_queue, doc)
+        if self.agentic is not None:  # a durable supervisor run starts with the upload job
+            self.agentic.on_upload(app_id)
+
+    def row_app_of(self, doc_id: str) -> str:
+        return self.doc_row(doc_id)["application_id"]
 
     def doc_row(self, doc_id: str) -> dict:
         rows = self.db.run("SELECT * FROM documents WHERE id=?", (doc_id,))
@@ -512,7 +577,7 @@ class ApplicationService:
             "smart_checker_json=excluded.smart_checker_json, reader_json=excluded.reader_json, "
             "investigator_json=excluded.investigator_json, case_partner_json=excluded.case_partner_json, "
             "officer_overrides_json=excluded.officer_overrides_json, updated_at=excluded.updated_at",
-            (uuid.uuid4().hex, app_id, *(_j(vals[k]) for k in col), _now()),
+            (letters_only_id(), app_id, *(_j(vals[k]) for k in col), _now()),
         )
 
     @staticmethod
@@ -534,19 +599,74 @@ class ApplicationService:
         out["overrides_applied"] = len(overrides)
         return out
 
+    def _case_requirements(self, app_id: str) -> tuple[dict, list[dict]]:
+        """What the stored pipeline records say the owner still has to do, naming each file."""
+        from finai.ai import case_facts, report
+
+        facts = case_facts.load(self, self.ai_queue, app_id)
+        names = {e["doc"]["id"]: e["doc"]["original_filename"] for e in facts["entries"]}
+        kinds = {
+            e["doc"]["id"]: e["extraction"]["doc_type"] for e in facts["entries"] if e["extraction"]
+        }
+        out = []
+        for r in report.requirements(facts):
+            name = names.get(r["document_id"])
+            out.append(
+                {
+                    "ref": r["document_id"] or r.get("document_type") or r["kind"],
+                    "file": name,
+                    "kind": r.get("document_type") or kinds.get(r["document_id"], "unknown"),
+                    "text": f"{name}: {r['message']}" if name else r["message"],
+                }
+            )
+        return facts, out
+
+    def typed_by_people(self, app_id: str) -> list[str]:
+        """Free text that staff wrote on this case. It appears inside requirements and history."""
+        out: list[str] = []
+        for sql in (
+            "SELECT reason FROM document_replacement_requests WHERE application_id=?",
+            "SELECT reason FROM document_replacements WHERE application_id=?",
+            "SELECT reason FROM field_corrections WHERE application_id=?",
+            "SELECT reason FROM decisions WHERE packet_id=?",
+        ):
+            out += [r["reason"] for r in self.db.run(sql, (app_id,)) if r["reason"]]
+        return out
+
+    def _supported_items(self, app_id: str) -> list[dict]:
+        """The only things the Case Partner may ask about: requirements and failed checks."""
+        facts, reqs = self._case_requirements(app_id)
+        items = [{"ref": r["ref"], "text": r["text"], "required": True} for r in reqs]
+        checks = json.loads((facts["ai"] or {}).get("checks_json") or "[]")
+        items += [
+            {"ref": c["id"], "text": c["detail"], "required": False}
+            for c in checks
+            if c["status"] in ("discrepancy_found", "unable_to_read")
+        ]
+        return items
+
     def _agents(self, app_id: str, caller: str) -> None:
         """Agents 2 and 3. Their inputs come through the MCP gateway; the run is traced there."""
+        if self.cfg.ai_pipeline:  # both work from the worker's current checks, not the old reader
+            from finai.ai import explanations, visits
+
+            explanations.prepare(self, app_id)
+            visits.prepare_partner(self, app_id)
+            return
         ctx = self.gateway.call(
             "get_application_context", {"application_id": app_id, "audience": "officer"}, caller
         )
+        inv = inv_mod.investigate(ctx["facts"], self.decider)
         mem = self.gateway.call(
             "search_case_memory",
             {"application_id": app_id, "query": "explanation reason difference visit", "k": 12},
             caller,
         )
-        inv = inv_mod.investigate(ctx["facts"], self.decider)
-        cp = partner(ctx["facts"], inv, mem["chunks"], self.decider)
-        self._save_run(app_id, investigator=inv, case_partner=cp)
+        self._save_run(
+            app_id,
+            investigator=inv,
+            case_partner=partner(ctx["facts"], inv, mem["chunks"], self.decider),
+        )
 
     def analyze(self, actor: User, app_id: str) -> dict:
         app = self.get_for(actor, app_id)
@@ -555,6 +675,8 @@ class ApplicationService:
             raise AppError(400, "Upload at least one document first.")
         if app["status"] == "decided":
             raise AppError(409, "This application has been decided.")
+        if self.cfg.ai_pipeline:
+            return self._analyze(actor, app, docs)
         self._stage(app_id, None, "queued", "Checks requested.")
         for d in docs:
             self._stage(app_id, d["id"], "queued", "Waiting to be read.")
@@ -569,16 +691,62 @@ class ApplicationService:
                     )
             raise
 
+    def refresh_smart_check(self, app_id: str) -> bool:
+        """Recompute the legacy Smart Checker verdict from the CURRENT (non-superseded) documents.
+
+        The officer decision gate reads `agent_runs.smart`. After an owner replaces a document that
+        verdict would be stale (a fixed HARD_FAIL still blocking, or a new fault not yet blocking),
+        so the supervisor calls this once the case-level results are current. Only applications that
+        already have a stored verdict are touched; no stage, status or notification changes. Returns
+        True when the verdict was recomputed."""
+        run = self.run_row(app_id)
+        app = self.row(app_id)
+        if not run or not run.get("smart") or app["status"] == "decided":
+            return False
+        docs = self.documents(app_id)
+        if not docs:
+            return False
+        try:
+            files = {d["original_filename"]: self.file_bytes(self.doc_row(d["id"])) for d in docs}
+            reader = read_files(files, presidio=self.cfg.presidio, ocr=self.ocr).model_dump()
+        except (StorageError, ShieldError, ReaderError):
+            return False  # keep the previous verdict; the next run tries again
+        overrides = run.get("overrides", [])
+        smart = self._smart(reader, app, overrides)
+        self._save_run(app_id, reader=reader, smart=smart, overrides=overrides)
+        return True
+
+    def _findings_summary(self, app_id: str, smart: dict) -> str:
+        """What case memory keeps of this visit. The worker's checks count when they exist: the
+        older reader can miss every figure of a scan and would then report nothing wrong."""
+        if self.cfg.ai_pipeline:
+            from finai.ai import case_facts
+
+            ai = case_facts.load(self, self.ai_queue, app_id)["ai"]
+            if checks := json.loads((ai or {}).get("checks_json") or "[]"):
+                bad = [
+                    c["detail"]
+                    for c in checks
+                    if c["status"] in ("discrepancy_found", "unable_to_read")
+                ]
+                return "; ".join(bad) or "No discrepancy found by the document checks."
+        if not smart["checks"]:
+            return "No checks could be made on these documents."
+        bad = [c["detail"] for c in smart["checks"] if c["status"] != "PASS"]
+        return "; ".join(bad) or "All checks passed."
+
     def _analyze(self, actor: User, app: dict, docs: list[dict]) -> dict:
         app_id = app["id"]
+        # With the pipeline on, only the background worker writes document and case stages.
+        stage = (lambda *_: None) if self.cfg.ai_pipeline else self._stage
         files = {}
         for d in docs:
-            self._stage(app_id, d["id"], "reading", "Reading this file.")
+            stage(app_id, d["id"], "reading", "Reading this file.")
             row = self.doc_row(d["id"])
             try:
                 files[f"{d['original_filename']}"] = self.file_bytes(row)
             except StorageError:
-                self._stage(app_id, d["id"], "read_failed", "The stored file could not be opened.")
+                stage(app_id, d["id"], "read_failed", "The stored file could not be opened.")
                 raise AppError(
                     503, "A stored document could not be opened. Please retry."
                 ) from None
@@ -586,10 +754,10 @@ class ApplicationService:
             reader = read_files(files, presidio=self.cfg.presidio, ocr=self.ocr).model_dump()
         except (ShieldError, ReaderError):
             for d in docs:
-                self._stage(app_id, d["id"], "read_failed", "This file was withheld for privacy.")
+                stage(app_id, d["id"], "read_failed", "This file was withheld for privacy.")
             raise AppError(422, "A document was withheld by the privacy shield.") from None
         for d in docs:
-            self._stage(app_id, d["id"], "checking", "Checking what was read.")
+            stage(app_id, d["id"], "checking", "Checking what was read.")
         old = self.run_row(app_id) or {}
         overrides = old.get("overrides", [])
         smart = self._smart(reader, app, overrides)
@@ -600,10 +768,7 @@ class ApplicationService:
             "business_key=? AND source_type='analysis'",
             (app["business_key"],),
         )[0]["n"]
-        summary = (
-            "; ".join(c["detail"] for c in smart["checks"] if c["status"] != "PASS")
-            or "All checks passed."
-        )
+        summary = self._findings_summary(app_id, smart)
         try:
             self.memory.add(
                 app["business_key"],
@@ -614,8 +779,9 @@ class ApplicationService:
             )
         except ShieldError:
             pass  # a summary that cannot be masked is simply not remembered
-        self._finish_stages(app_id, reader)
-        self._touch(app_id, "in_review")
+        if not self.cfg.ai_pipeline:
+            self._finish_stages(app_id, reader)
+            self._touch(app_id, "in_review")
         self.audit.append(
             actor.id,
             actor.role,
@@ -809,7 +975,7 @@ class ApplicationService:
                 decision = {
                     **decision,
                     "outcome": "RESCAN_ANSWERED",
-                    "message": "You sent new papers. A bank officer will take another look.",
+                    "message": "You sent new papers. A KYC Officer will take another look.",
                 }
         events = [
             {
@@ -962,12 +1128,18 @@ class ApplicationService:
         rows = self.db.run(
             "SELECT * FROM chat_messages WHERE application_id=? ORDER BY created_at, id", (app_id,)
         )
+        sent = self.db.run(
+            "SELECT message_id FROM communication_log WHERE application_id=?", (app_id,)
+        )
+        automatic = {
+            r["message_id"] for r in sent
+        }  # written by the case, not a reply to a question
         out = []
         for r in rows:
             r = dict(r)
             if viewer.role == "owner" and (r["audience"] != "owner" or r["is_draft"]):
                 continue  # owners never see officer-side notes or unsent drafts
-            out.append(self._pub_msg(r))
+            out.append(self._pub_msg(r) | {"automatic": r["id"] in automatic})
         return out
 
     def chat(self, user: User, app_id: str, text: str, escalate: bool = False) -> dict:
@@ -995,7 +1167,9 @@ class ApplicationService:
         ans = self._reply("officer", text, app_id)
         a = self._msg(app_id, "officer", "assistant", None, ans["text"], cites=ans["citations"])
         # a suggested reply to the owner, held as a draft until the officer presses Send
-        d = self._msg(app_id, "owner", "assistant", None, ans["owner_draft"], draft=True)
+        d = None
+        if ans["owner_draft"]:
+            d = self._msg(app_id, "owner", "assistant", None, ans["owner_draft"], draft=True)
         return {"message": q, "reply": a, "draft": d}
 
     def _reply(self, audience: str, text: str, app_id: str) -> dict:
@@ -1011,6 +1185,7 @@ class ApplicationService:
             "case_partner": ctx.get("case_partner"),
             "smart": ctx.get("smart"),
             "memory": [],
+            "typed": self.typed_by_people(app_id),
         }
         if audience == "officer":
             full["memory"] = self.gateway.call(
@@ -1020,14 +1195,34 @@ class ApplicationService:
             )["chunks"]
         else:  # the owner context carries only the checklist
             full["case_partner"] = {"owner_checklist": ctx.get("checklist", [])}
+        reqs = []
+        if audience == "owner" and self.cfg.ai_pipeline:
+            facts, reqs = self._case_requirements(app_id)
+            full["status_text"] = facts["stage"].message
+            full["case_partner"] = {"owner_checklist": [r["text"] for r in reqs]}
         out = reply(audience, text, full, self.decider)
+        missing = [r for r in reqs if not mentions(out["text"], r, reqs)]
+        if missing:  # never let an answer leave out, or deny, something the owner must do
+            needed = "Still needed from you: " + " ".join(r["text"] for r in reqs)
+            if out["decider"].startswith("unavailable"):
+                out["text"] = f"{out['text']} From your file: {needed}"
+            elif not (DENIES_NEED.search(out["text"]) or DENIES_ITEM.search(out["text"])):
+                rest = " ".join(r["text"] for r in missing)
+                out["text"] = f"{out['text']} Still needed from you: {rest}"
+                out["decider"] += " (a reminder was added by rules)"
+            else:
+                out["text"] = f"{full['status_text']} {needed}"
+                out["decider"] = "rules only, not AI-written (the model omitted a requirement)"
         if audience == "officer":
             r2 = reply
             owner_ctx = {**full, "memory": []}
             owner_ctx["case_partner"] = {
                 "owner_checklist": (ctx.get("case_partner") or {}).get("owner_checklist", [])
             }
-            out["owner_draft"] = r2("owner", text, owner_ctx, self.decider)["text"]
+            drafted = r2("owner", text, owner_ctx, self.decider)
+            out["owner_draft"] = (
+                "" if drafted["decider"].startswith("unavailable") else drafted["text"]
+            )
         return out
 
     def send_draft(self, officer: User, app_id: str, msg_id: str) -> dict:

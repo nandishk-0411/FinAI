@@ -1,0 +1,10 @@
+Invoice No: INV-205
+Supplier: Sample Hardware Mart
+Item: Paint buckets
+Qty: 10
+Rate: 500
+Total: 5100
+GSTIN: 29SYNTF0010R1ZH
+Contact: 9876543210
+Email: asha.verma@example.com
+Aadhaar: 2345 6789 0123

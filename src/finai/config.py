@@ -1,6 +1,9 @@
 """Environment settings. A `.env` at the repo root is read once and never overrides real env."""
 
+import base64
+import json
 import os
+import re
 import secrets
 import tempfile
 import warnings
@@ -77,10 +80,18 @@ class Settings:
     decision_backend: str = ""  # sample | jev | clef | claude | local ("" = claude if a key is set)
     anthropic_key: str = ""
     claude_model: str = "claude-sonnet-5-5"
+    live_tasks: str = ""  # comma list of reply,investigate,partner; "" = all three
     decision_url: str = ""
     decision_key: str = ""
     presidio: bool = False
     ocr_enabled: bool = False
+    ai_pipeline: bool = False  # FINAI_AI_PIPELINE: enqueue uploads for the AI worker
+    real_kyc_allowed: bool = False  # FINAI_REAL_KYC_ALLOWED: required for anything but demo data
+    agentic_supervisor: bool = False  # FINAI_AGENTIC: supervisor + auto-assignment (on from env)
+    ai_external: bool = False  # FINAI_AI_EXTERNAL: allow sanitised evidence to leave this machine
+    ocr_engine: str = "auto"  # auto | rapidocr | tesseract
+    ocr_langs: str = "en"  # comma list: en,hi,gu (hi/gu need Tesseract language packs)
+    max_pages: int = 30
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
@@ -142,10 +153,18 @@ class Settings:
             decision_backend=e("FINAI_DECISION_BACKEND", ""),
             anthropic_key=e("ANTHROPIC_API_KEY", ""),
             claude_model=e("FINAI_CLAUDE_MODEL", "claude-sonnet-5-5"),
+            live_tasks=e("FINAI_LIVE_TASKS", ""),
             decision_url=e("FINAI_DECISION_URL", ""),
             decision_key=e("FINAI_DECISION_KEY", ""),
             presidio=_flag("FINAI_PRESIDIO"),
             ocr_enabled=_flag("FINAI_OCR"),
+            ai_pipeline=_flag("FINAI_AI_PIPELINE"),
+            real_kyc_allowed=_flag("FINAI_REAL_KYC_ALLOWED"),
+            agentic_supervisor=e("FINAI_AGENTIC", "1") == "1",
+            ai_external=_flag("FINAI_AI_EXTERNAL"),
+            ocr_engine=e("FINAI_OCR_ENGINE", "auto"),
+            ocr_langs=e("FINAI_OCR_LANGS", "en"),
+            max_pages=int(e("FINAI_MAX_PAGES", "30")),
             smtp_host=e("SMTP_HOST", ""),
             smtp_port=int(e("SMTP_PORT", "587")),
             smtp_user=e("SMTP_USER", ""),
@@ -153,6 +172,30 @@ class Settings:
             smtp_from=e("SMTP_FROM", "no-reply@kycbot.invalid"),
             **extra,
         )
+
+
+def mixed_projects(cfg: "Settings") -> str | None:
+    """The Supabase address, database address and service key must belong to one project. Pasting
+    one production value into a preview would otherwise join the two. Names the settings that
+    disagree, never a value; a format that does not show its project is not judged."""
+
+    def of_key(key: str) -> str | None:
+        try:  # older service keys are tokens that name their project; nothing is trusted from it
+            part = key.split(".")[1]
+            data = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+            return data.get("ref") if isinstance(data, dict) else None
+        except (IndexError, ValueError):
+            return None
+
+    url = re.match(r"https://([a-z0-9]{20})\.supabase\.co", cfg.supabase_url or "")
+    db = re.search(r"(?:postgres\.|@db\.)([a-z0-9]{20})\b", cfg.database_url or "")
+    refs = {
+        "SUPABASE_URL": url and url[1],
+        "SUPABASE_DB_URL": db and db[1],
+        "SUPABASE_SERVICE_ROLE_KEY": of_key(cfg.supabase_key or ""),
+    }
+    known = {k: v for k, v in refs.items() if v}
+    return ", ".join(sorted(known)) if len(set(known.values())) > 1 else None
 
 
 DEMO_BANNER = (

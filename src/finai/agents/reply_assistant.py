@@ -7,7 +7,7 @@ and drafts a reply that is stored as a draft; only the officer's Send makes it v
 import re
 
 from finai.agent3.gate import APPROVAL, client_safe
-from finai.agents.decision import DecisionClient, DecisionError, SampleDecisionClient
+from finai.agents.decision import DecisionClient, DecisionError
 
 OWNER_FALLBACK = (
     "I can only answer from your own file. You can ask what is still needed, or press "
@@ -26,6 +26,13 @@ STATUS_TEXT = {
 }
 
 
+UNAVAILABLE = (
+    "The AI assistant is unavailable right now, so this is not an AI answer. Nothing about your "
+    "file has changed. Please try again shortly, or ask your KYC officer.",
+    "The AI assistant is unavailable right now, so no answer was generated. Please try again.",
+)
+
+
 def reply(audience: str, question: str, ctx: dict, decider: DecisionClient) -> dict:
     inv = ctx.get("investigator") or {"issues": []}
     issues = inv["issues"]
@@ -35,14 +42,20 @@ def reply(audience: str, question: str, ctx: dict, decider: DecisionClient) -> d
         "checklist": (ctx.get("case_partner") or {}).get("owner_checklist", []),
         "issues": issues if audience == "officer" else [],  # the owner side never sees internals
         "memory": ctx.get("memory", []) if audience == "officer" else [],
+        "typed": ctx.get("typed", []),  # sentences people wrote, hidden from a model
         "refs": [c["id"] for c in (ctx.get("smart") or {}).get("checks", [])],
-        "status_text": STATUS_TEXT.get(ctx.get("status", ""), "with the branch team"),
+        "status_text": ctx.get("status_text")
+        or STATUS_TEXT.get(ctx.get("status", ""), "with the branch team"),
     }
-    note = None
     try:
         raw = decider.complete("reply", facts)
     except DecisionError as e:
-        raw, note = SampleDecisionClient().complete("reply", facts), f"fallback: {e}"
+        # no stand-in answer: the person is told plainly that no AI answered them
+        return {
+            "text": UNAVAILABLE[audience == "officer"],
+            "citations": [],
+            "decider": f"unavailable ({e})",
+        }
     text = str(raw.get("text", "")).strip()[:2000]
     valid = set(facts["refs"]) | {c for i in issues for c in i["citations"]}
     cites = [c for c in raw.get("citations", []) if c in valid] if audience == "officer" else []
@@ -59,5 +72,5 @@ def reply(audience: str, question: str, ctx: dict, decider: DecisionClient) -> d
     return {
         "text": text,
         "citations": cites,
-        "decider": f"{decider.name}{' (' + note + ')' if note else ''}",
+        "decider": decider.name,
     }

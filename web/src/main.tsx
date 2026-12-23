@@ -9,6 +9,7 @@ import "@fontsource/plus-jakarta-sans/700.css";
 import "@fontsource/plus-jakarta-sans/800.css";
 import "./index.css";
 import "./door.css";
+import "./ds.css";
 import App from "./App";
 
 // A tab left open across a deployment asks for chunks that no longer exist: reload once for the new build.

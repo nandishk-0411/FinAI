@@ -6,7 +6,9 @@ call made through this client is checked and recorded exactly like one from any 
 """
 
 import asyncio
+import contextvars
 import json
+import queue
 import threading
 from typing import Any
 
@@ -24,10 +26,11 @@ def _run(coro):
     except RuntimeError:
         return asyncio.run(coro)
     box: dict[str, Any] = {}  # called from inside a running loop: use a worker thread
+    ctx = contextvars.copy_context()  # keeps the trusted principal across the thread hop
 
     def go():
         try:
-            box["r"] = asyncio.run(coro)
+            box["r"] = ctx.run(asyncio.run, coro)
         except BaseException as e:  # noqa: BLE001
             box["e"] = e
 
@@ -40,14 +43,41 @@ def _run(coro):
 
 
 class McpGateway:
+    """Every call runs in its own event loop. A FastMCP server keeps asyncio locks, which only work
+    inside one loop: two overlapping calls on one server could wait for each other for ever. So a
+    server is lent to one call at a time, and a further one is built when all are in use."""
+
+    IDLE = 8  # servers kept for reuse; more may exist while more calls overlap
+
     def __init__(self, tools: KycbotTools):
         self.tools, self.server = tools, build_server(tools)
+        self._free: queue.LifoQueue = queue.LifoQueue(self.IDLE)
+        self._free.put(self.server)
 
-    async def _call(self, tool: str, args: dict, caller: str):
+    def _exchange(self, tool: str, args: dict, caller: str):
+        try:
+            server = self._free.get_nowait()
+        except queue.Empty:
+            server = build_server(self.tools)
+        try:
+            out = _run(self._call(server, tool, args, caller))
+        except McpBlocked:  # a refusal is a normal answer: the server is fine
+            self._give_back(server)
+            raise
+        self._give_back(server)  # after any other error the server is dropped
+        return out
+
+    def _give_back(self, server) -> None:
+        try:
+            self._free.put_nowait(server)
+        except queue.Full:
+            pass
+
+    async def _call(self, server, tool: str, args: dict, caller: str):
         from fastmcp import Client
         from fastmcp.exceptions import ToolError
 
-        async with Client(self.server) as c:
+        async with Client(server) as c:
             try:
                 res = await c.call_tool(tool, {**args, "caller": caller})
             except ToolError as e:
@@ -61,8 +91,16 @@ class McpGateway:
             data = json.loads(res.content[0].text)
         return data
 
-    def call(self, tool: str, args: dict, caller: str = "agent") -> Any:
-        data = _run(self._call(tool, args, caller))
+    def call(self, tool: str, args: dict, caller: str = "agent", principal=None) -> Any:
+        """`principal` is the signed-in User, supplied by server code only. It is bound to a context
+        variable the tools read; no argument a model can write can set or override it."""
+        from finai.mcp_server import PRINCIPAL
+
+        token = PRINCIPAL.set(principal)
+        try:
+            data = self._exchange(tool, args, caller)
+        finally:
+            PRINCIPAL.reset(token)
         if isinstance(data, dict) and set(data) == {"result"}:  # fastmcp wraps non-object returns
             data = data["result"]
         return data

@@ -611,3 +611,40 @@ def test_legacy_packet_routes_are_off_in_google_only_mode(case):
         ("get", "/api/officer/packets/p1", officer),
     ):
         assert getattr(c, method)(path, headers=h).status_code == 404, path
+
+
+def test_a_file_too_big_for_one_request_can_still_replace_a_document(env):
+    c, st, cfg = env
+    owner = register(c, "owner", "a@example.com", "Asha")
+    aid = make_app(c, owner)
+    old = up(c, owner, aid, "inv.txt", INVOICE, "text/plain").json()["id"]
+    uid = c.get("/api/auth/profile", headers=owner).json()["id"]
+    big = PNG + b"\0" * (cfg.direct_upload_max + 10)
+    direct = f"/api/owner/applications/{aid}/documents/{old}/replace"
+    assert (
+        c.post(direct, headers=owner, files={"file": ("p.png", big, "image/png")}).status_code
+        == 413
+    )
+
+    def sent(data, name="photo.png"):
+        g = c.post(
+            f"/api/applications/{aid}/documents/upload-url",
+            headers=owner,
+            json={"filename": name, "size_bytes": len(data), "content_type": "image/png"},
+        ).json()
+        st.put(uid, aid, f"{g['doc_id']}_{name}", data)
+        return {"doc_id": g["doc_id"], "filename": name}
+
+    url = f"/api/owner/applications/{aid}/documents/{old}/replace-uploaded"
+    other = register(c, "owner", "ravi@example.com", "Ravi")
+    body = sent(big)
+    assert c.post(url, headers=other, json=body).status_code == 404
+    bad = sent(b"not a picture", "bad.png")
+    assert c.post(url, headers=owner, json=bad).status_code == 415
+    assert f"{bad['doc_id']}_bad.png" in st.deleted
+    done = c.post(url, headers=owner, json=body)
+    assert done.status_code == 200 and done.json()["document_id"] == body["doc_id"]
+    assert c.post(url, headers=owner, json=body).status_code == 409  # not twice
+    assert [d["id"] for d in c.get(f"/api/applications/{aid}/documents", headers=owner).json()] == [
+        body["doc_id"]
+    ]

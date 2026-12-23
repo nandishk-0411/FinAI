@@ -7,12 +7,14 @@ from pydantic import BaseModel, TypeAdapter, ValidationError, field_validator
 
 from finai.agent3.gate import APPROVAL
 from finai.agents.decision import (
+    OUTCOME_LANGUAGE,
     DecisionClient,
     DecisionError,
     Flag,
     SampleDecisionClient,
     task_backend,
 )
+from finai.agents.reply_assistant import PROMISE
 
 _FLAGS = TypeAdapter(list[Flag])
 
@@ -46,6 +48,8 @@ def investigate(facts: dict, decider: DecisionClient) -> dict:
         raw = decider.complete("investigate", facts)
     except DecisionError as e:
         raw, note = SampleDecisionClient().complete("investigate", facts), f"fallback: {e}"
+    if raw.get("no_model_call") and decider.name != "sample":
+        note = "no model call was needed"
     valid = set(facts["refs"])
     try:
         flags = _FLAGS.validate_python(raw.get("flags", []))
@@ -66,12 +70,14 @@ def investigate(facts: dict, decider: DecisionClient) -> dict:
             or any(c not in valid for c in cites)
         ):
             rejected.append({"issue": i.issue_id, "why": "UNCITED_OR_INVALID_CITATION"})
-        elif APPROVAL.search(text):
+        elif APPROVAL.search(text) or PROMISE.search(text) or OUTCOME_LANGUAGE.search(text):
             rejected.append({"issue": i.issue_id, "why": "APPROVAL_LANGUAGE"})
         else:
             issues.append(i.model_dump())
     return {
-        "decider": f"{task_backend(decider, 'investigate')}{' (' + note + ')' if note else ''}",
+        "decider": f"rules only, not AI-written ({note})"
+        if note
+        else task_backend(decider, "investigate"),
         "flags": [f.model_dump() for f in flags],
         "issues": issues,
         "rejected": rejected,

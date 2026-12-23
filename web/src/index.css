@@ -265,3 +265,13 @@ button.stat-tile:hover { background: var(--choc-2); } button.stat-tile.active { 
 @media (max-width: 800px) { .window { transform: none; } .stage { perspective: none; } .mascot { display: none; } .hero-card { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { *::before, *::after { animation: none !important; transition: none !important; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+/* ---------- sign-in: a sheet of paper on the desk ---------- */
+.auth { grid-template-columns: 1.1fr 1fr; background: radial-gradient(70% 90% at 0 100%, #7A420F, transparent 70%), radial-gradient(50% 60% at 60% 0, #2F1A0C, transparent 70%), #100A07; }
+.auth-brand { background: none; border: 0; padding: clamp(32px, 6vw, 96px); } .auth-brand::after { display: none; } .auth-brand h1 { font-size: clamp(34px, 4.6vw, 72px); line-height: 1.02; max-width: 12ch; }
+.auth .brand small { font-size: 12.5px; color: #D6C6B2; } .auth-brand li { color: #E6D6C2; } .auth-brand .t3 { color: #BFAE9B; max-width: 52ch; }
+.auth-card { --t1: #1C100A; --t2: #4A382B; --t3: #6A5645; --amber: #8A4A0B; --line: #DECDB5; --line-2: #A8937E; color: #1C100A; color-scheme: light; background: #FFFBF4; border: 0; border-radius: 6px; padding: 34px 34px 28px; box-shadow: 0 2px 0 #E3D2BA, 0 50px 90px -20px rgba(0, 0, 0, .75); }
+.auth-card :is(h2, label, p, .t2) { color: #1C100A; } .auth-card :is(.t3, .hint, .demo) { color: #6A5645; } .auth-card .field { background: #fff; color: #1C100A; border: 1px solid #A8937E; } .auth-card .field:focus { border-color: #99540F; box-shadow: 0 0 0 3px #F7E3C8; }
+.auth-card .link { color: #8A4A0B; } .auth-card .btn.primary { background: #99540F; color: #FFFBF4; border-radius: 9px; min-height: 48px; } .auth-card .btn.primary:hover:not(:disabled) { background: #7D430A; } .auth-card .itile { background: #F8F1E5; color: #4A382B; border: 1px solid #A8937E; }
+.auth-card .tabs button { color: #6A5645; } .auth-card .tabs button[aria-selected="true"] { color: #8A4A0B; border-color: #99540F; } .auth-card .seg { background: #F1E6D5; } .auth-card .seg button { color: #4A382B; } .auth-card .seg button[aria-pressed="true"] { background: #99540F; color: #FFFBF4; } .auth-card .err { color: #8A2314; } .auth-card .note { background: #F7E3C8; color: #4A2A0C; }
+@media (max-width: 860px) { .auth-brand { padding: 24px 20px 0; } .auth-card { padding: 24px 20px; } }

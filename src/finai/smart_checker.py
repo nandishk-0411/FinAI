@@ -17,7 +17,6 @@ from finai.agent1.reader import CANNOT_READ, ReaderResult
 from finai.agent2.identifiers import PAN_RX, gstin_check_char, gstin_checksum_ok, gstin_format_ok
 from finai.agent2.ledger import RANK, worst
 from finai.agent2.registry import MockRegistry, RegistryDataSource
-from finai.forecast import TurnoverForecaster, forecast_packet, get_forecaster
 
 QTY = ("qty", "quantity", "invoice_qty", "invoice_quantity")
 PRICE = ("rate", "unit_price", "price", "invoice_rate", "invoice_unit_price")
@@ -85,7 +84,6 @@ def run_smart_checks(
     eval_date: date,
     *,
     registry: RegistryDataSource | None = None,
-    forecaster: TurnoverForecaster | None = None,
     series_key: str | None = None,
 ) -> SmartResult:
     registry = registry or MockRegistry()
@@ -257,24 +255,6 @@ def run_smart_checks(
                 else "SOFT_FLAG",
                 f"Registry status: {st}.",
             )
-
-    if series_key:
-        fc = forecast_packet(series_key, forecaster or get_forecaster())
-        if fc is None:
-            add("sales_trend", "SKIPPED", "No monthly sales series for this business.")
-        else:
-            n = len(fc["flagged_months"])
-            add(
-                "sales_trend",
-                "SOFT_FLAG" if n else "PASS",
-                f"{n} month(s) outside the expected range ({fc['method_label']})."
-                if n
-                else f"Sales within the expected range ({fc['method_label']}).",
-                method=fc["method"],
-                flagged_months=fc["flagged_months"],
-            )
-    else:
-        add("sales_trend", "SKIPPED", "No monthly sales series for this business.")
 
     scored = [c.status for c in checks if c.status in RANK]
     return SmartResult(worst(scored), checks)

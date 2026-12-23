@@ -7,9 +7,10 @@ requires-python = ">=3.11"
 dependencies = ["pydantic>=2", "pypdf", "fastapi", "python-multipart", "uvicorn", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "httpx", "fastmcp", "psycopg[binary]"]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "pgserver", "httpx", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "fastapi", "python-multipart", "fastmcp"]
+dev = ["pytest", "ruff", "pgserver", "cryptography", "httpx", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "fastapi", "python-multipart", "fastmcp", "psycopg[binary]", "pillow==13.0.0", "pypdfium2==5.15.2", "numpy", "psutil", "rapidfuzz"]
 api = ["fastapi", "python-multipart", "uvicorn", "pwdlib[argon2]", "pyjwt", "pyotp", "segno", "email-validator", "httpx", "fastmcp", "psycopg[binary]"]
-ocr = ["docling", "onnxruntime"]
+ocr = ["docling==2.159.1", "docling-core==2.110.0", "docling-ibm-models==4.0.6", "docling-parse==7.29.1", "rapidocr==3.10.1", "onnxruntime==1.32.0", "pillow==13.0.0", "pypdfium2==5.15.2", "psutil==7.2.2", "rapidfuzz"]  # Docling primary parser (ADR-0022); tested set, see docs/docling-setup.md
+worker = ["finai[ocr]", "presidio-analyzer==2.2.366", "presidio-anonymizer==2.2.366", "spacy==3.8.21"]  # AI worker image, see worker/
 mcp = ["fastmcp"]
 postgres = ["psycopg[binary]"]  # Supabase Postgres; SQLite is used when SUPABASE_URL is unset
 shield = ["presidio-analyzer", "presidio-anonymizer"]  # optional; FINAI_PRESIDIO=1
@@ -33,15 +34,27 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "B"]
 
 [tool.pytest.ini_options]
+markers = [
+  "real_ocr: runs real Docling/OCR engines (skipped when they are not installed)",
+  "mocked: uses fake engines or stub readers (no real OCR)",
+  "mocked_model: uses a scripted fake model transport (not a real model)",
+]
 testpaths = ["tests"]
 pythonpath = ["."]  # lets tests import `tests.api.apihelp` when run via the `pytest` script (CI)
 
 [tool.ruff.lint.per-file-ignores]
 "src/finai/api/app.py" = ["B008"]  # FastAPI Depends() idiom
 "tests/**" = ["E731", "E501"]
+"src/finai/api/case_routes.py" = ["B008", "E501"]
+"src/finai/ai/{copilot,report,case_views,case_facts,masked_view,agentic_schema}.py" = ["E501", "E741"]
 "src/finai/api/pd.py" = ["B008", "E501"]
 "src/finai/agents/decision.py" = ["E501"]
 "src/finai/applications.py" = ["E501"]
+"src/finai/ai/*.py" = ["E501"]  # long SQL and user-facing sentences
+"src/finai/eval/*.py" = ["E501", "E731", "B905"]
+"worker/*.py" = ["E501", "E402"]
+"src/finai/api/ai_routes.py" = ["E501", "B008"]
+"src/finai/api/ops_routes.py" = ["E501", "B008"]
 "src/finai/mcp_server.py" = ["E501"]
 "src/finai/memory.py" = ["E501"]
 "src/finai/smart_checker.py" = ["E501"]

@@ -104,6 +104,7 @@ def seed_demo(cfg, auth, svc) -> dict:
     import sys
 
     from finai.auth import security as sec
+    from finai.auth.repo import DuplicateEmail
 
     pw = cfg.seed_password or (secrets.token_urlsafe(12) + "aA1!")
     users = auth.users
@@ -115,16 +116,19 @@ def seed_demo(cfg, auth, svc) -> dict:
     ):
         u = users.by_email(email)
         if u is None:
-            u = users.create(
-                email,
-                name,
-                sec.hash_password(pw),
-                role,
-                "Lakeshore Branch",
-                None,
-                level,
-                "Lakeshore Branch" if role != "owner" else None,
-            )
+            try:
+                u = users.create(
+                    email,
+                    name,
+                    sec.hash_password(pw),
+                    role,
+                    "Lakeshore Branch",
+                    None,
+                    level,
+                    "Lakeshore Branch" if role != "owner" else None,
+                )
+            except DuplicateEmail:  # another process starting now created it first
+                u = users.by_email(email)
         made[role] = u
     seed_extra_demo_manager(cfg, users)
     if not cfg.seed_password:

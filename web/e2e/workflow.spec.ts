@@ -46,6 +46,52 @@ async function assignCaseToOfficer(browser: Browser, caseId: string, officerEmai
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
+test("landing page leads to every portal and to sign-up", async ({ browser }) => {
+  const { ctx, page } = await fresh(browser);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/From complex paperwork\s+to clear financial decisions/);
+  await page.getByRole("navigation", { name: "Page sections" }).getByRole("button", { name: "Investigator" }).click();
+  await expect.poll(() => page.locator("#investigator").evaluate((e) => Math.abs(Math.round(e.getBoundingClientRect().top)))).toBeLessThan(3);
+  await noSideScroll(page);
+  // The workflow rail jumps to a stage and the figure follows.
+  await page.getByRole("button", { name: /^Explain\./ }).click();
+  await expect(page.getByRole("button", { name: /^Explain\./ })).toHaveAttribute("aria-current", "step");
+  await expect(page.locator('.a-stage[data-stage="4"]')).toHaveCSS("opacity", "1");
+  await expect(page.locator('.a-stage[data-stage="1"]').first()).toBeHidden();
+  // The Smart Checker applies the real arithmetic and GSTIN rules to whatever the visitor types.
+  const slate = page.locator("#checker");
+  await expect(slate).toContainText("₹8,750, but the total reads ₹9,750. The difference is ₹1,000.");
+  await slate.getByLabel("Written total").fill("8750");
+  await expect(slate).toContainText("Information matched.");
+  await slate.getByLabel("Quantity").fill("");
+  await expect(slate).toContainText("Unable to check. A value is missing.");
+  await slate.getByLabel("GSTIN format").fill("29SYNTF0001R1ZJ");
+  await expect(slate).toContainText("The check character does not match.");
+  await slate.getByLabel("GSTIN format").fill("29SYNTF0001R1ZI");
+  await expect(slate).toContainText("This does not prove the number is registered.");
+  // The blocked-action example is labelled and never changes the decision.
+  const block = page.getByRole("region", { name: "A blocked action" });
+  await block.getByRole("button", { name: "Send the request" }).click();
+  await expect(block).toContainText("Blocked. A case with a failed check cannot be approved.");
+  await expect(block).toContainText("Illustrative demonstration");
+  for (const [name, role] of [["Business Owner", "owner"], ["KYC Officer", "officer"], ["Manager", "manager"]]) {
+    await page.goto("/#/");
+    await page.getByRole("button", { name: "Login", exact: true }).click();
+    await page.getByRole("button", { name: `${name} portal sign in` }).click();
+    await expect(page).toHaveURL(new RegExp(`#/signin/${role}`));
+  }
+  await page.goto("/#/");
+  await page.getByRole("button", { name: /Get Started/ }).first().click();
+  await expect(page).toHaveURL(/#\/signup\/owner/);
+  // the form always follows the address, also when only the address changes
+  await expect(page.getByRole("tab", { name: "Create Account" })).toHaveAttribute("aria-selected", "true");
+  await page.goto("/#/signin/owner");
+  await expect(page.getByRole("tab", { name: "Sign In" })).toHaveAttribute("aria-selected", "true");
+  await page.goto("/#/signup/owner");
+  await expect(page.getByRole("tab", { name: "Create Account" })).toHaveAttribute("aria-selected", "true");
+  await ctx.close();
+});
+
 test.describe.serial("persistent KYCBOT workflow", () => {
   test("wrong credentials are refused and do not sign in", async ({ browser }) => {
     const { ctx, page } = await fresh(browser);
@@ -59,10 +105,10 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     const { ctx, page } = await fresh(browser);
     await signIn(page, "manager", "manager@kycbot.test");
     await expect(page).toHaveURL(/#\/console/);
+    await page.getByRole("tab", { name: "Officers & access" }).click();
     await page.getByLabel("Branch").fill(OFFICER.branch);
-    await page.getByLabel("Access level").selectOption("credit_officer"); // only this level can sign off
     await page.getByRole("button", { name: "Generate code" }).click();
-    const code = (await page.getByText(/PD-[0-9A-F]{10}/).first().textContent())!.match(/PD-[0-9A-F]{10}/)![0];
+    const code = (await page.getByRole("status").filter({ hasText: "New code" }).textContent())!.match(/PD-[0-9A-F]{10}/)![0];
     state.code = code;
     await ctx.close();
   });
@@ -82,22 +128,23 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     const { ctx, page } = await fresh(browser);
     await signUp(page, "owner", OWNER, OWNER.org);
     await expect(page).toHaveURL(/#\/files/);
-    await page.getByRole("button", { name: /Start$/ }).click();
+    await page.getByRole("button", { name: "Start application" }).click();
     await expect(page).toHaveURL(/#\/files\/APP-/);
     state.caseId = page.url().split("/").pop()!;
     // a script disguised as a document never reaches the server; a fake PDF is refused by it
-    await page.locator('input[type=file]').setInputFiles({ name: "evil.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ") });
+    await page.getByLabel("Choose documents to upload").setInputFiles({ name: "evil.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ") });
     await expect(page.getByText("Please use a PDF, PNG, JPG or text file.")).toBeVisible();
     await page.getByRole("button", { name: "Dismiss" }).click();
-    await page.locator('input[type=file]').setInputFiles({ name: "fake.pdf", mimeType: "application/pdf", buffer: Buffer.from("not really a pdf") });
+    await page.getByLabel("Choose documents to upload").setInputFiles({ name: "fake.pdf", mimeType: "application/pdf", buffer: Buffer.from("not really a pdf") });
     await expect(page.getByText(/Not saved:/)).toBeVisible();
     await page.getByRole("button", { name: "Dismiss" }).click();
-    await page.locator('input[type=file]').setInputFiles([file("invoice.txt"), file("deed.txt"), file("scan.png"), file("licence.pdf")]);
-    const list = page.getByRole("list", { name: "Your files and their progress" });
+    await page.getByLabel("Choose documents to upload").setInputFiles([file("invoice.txt"), file("deed.txt"), file("scan.png"), file("licence.pdf")]);
+    const list = page.getByRole("list", { name: "Your documents" });
     await expect(list.getByText("invoice.txt")).toBeVisible({ timeout: 60_000 });
-    await expect(list.getByText("Ready for the bank team").first()).toBeVisible({ timeout: 60_000 });
+    await expect(list.getByText("Readable and consistent").first()).toBeVisible({ timeout: 60_000 });
+    await expect(list.getByText("Needs a clearer copy").first()).toBeVisible({ timeout: 60_000 }); // fake files are never passed off as read
     // the same file again is refused
-    await page.locator('input[type=file]').setInputFiles(file("deed.txt"));
+    await page.getByLabel("Choose documents to upload").setInputFiles(file("deed.txt"));
     await expect(page.getByText(/already in this application/)).toBeVisible();
     await ctx.close();
   });
@@ -106,16 +153,16 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     const { ctx, page } = await fresh(browser);
     await signIn(page, "owner", OWNER.email);
     await expect(page).toHaveURL(/#\/files$/);
-    await page.locator(".case-card").getByRole("button", { name: /Open/ }).first().click();
+    await page.getByRole("button", { name: /Open application/ }).first().click();
     await expect(page).toHaveURL(new RegExp(`#/files/${state.caseId}$`));
-    const list = page.getByRole("list", { name: "Your files and their progress" });
+    const list = page.getByRole("list", { name: "Your documents" });
     await expect(list.getByText("deed.txt")).toBeVisible();
     await page.reload();
     await expect(page).toHaveURL(new RegExp(`#/files/${state.caseId}$`));
-    await expect(list.getByText("Ready for the bank team").first()).toBeVisible();
-    await expect(list.getByText("Needs attention")).toBeVisible(); // the smudged invoice really was unclear
-    await expect(page.getByRole("list", { name: "Case timeline" })).toBeVisible();
-    await page.getByRole("button", { name: /All files/ }).click();
+    await expect(list.getByText("Readable and consistent").first()).toBeVisible({ timeout: 30_000 });
+    await expect(list.getByText("Needs a clearer copy").first()).toBeVisible(); // the smudged invoice really was unclear
+    await expect(page.getByRole("list", { name: "Case activity" })).toBeVisible();
+    await page.getByRole("button", { name: /All applications/ }).click();
     await expect(page).toHaveURL(/#\/files$/);
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`#/files/${state.caseId}$`));
@@ -134,77 +181,64 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     await ctx.close();
   });
 
-  test("officer sees the case, client and enterprise, opens originals and a citation, asks and decides", async ({ browser }) => {
+  test("officer sees the case, opens masked copies and a citation, asks the copilot and decides", async ({ browser }) => {
     await assignCaseToOfficer(browser, state.caseId!, OFFICER.email);
     const { ctx, page } = await fresh(browser);
     await signIn(page, "officer", OFFICER.email);
     await expect(page).toHaveURL(/#\/inbox/);
     await page.getByRole("button", { name: /Open case/ }).first().click();
     await expect(page).toHaveURL(new RegExp(`#/inbox/${state.caseId}$`));
-    const strip = page.getByRole("region", { name: "Client and case" });
-    await expect(strip.getByText(OWNER.name)).toBeVisible();
-    await expect(strip.getByText(OWNER.org).first()).toBeVisible();
-    await expect(strip.getByText(state.caseId!)).toBeVisible();
-    // survives reload with the same case open
-    await page.reload();
-    await expect(page.getByRole("region", { name: "Client and case" })).toBeVisible();
-    // original files: text, image and pdf
-    const files = page.getByRole("list", { name: "Files on this case" });
-    await files.getByRole("listitem").filter({ hasText: "deed.txt" }).getByRole("button", { name: "Open" }).click();
-    await expect(page.getByRole("region", { name: "File text" })).toContainText("Firm Name: Lakeshore Sample Traders");
-    await files.getByRole("listitem").filter({ hasText: "scan.png" }).getByRole("button", { name: "Open" }).click();
-    await expect(page.getByRole("img", { name: /Scan of scan.png/ })).toBeVisible();
-    await files.getByRole("listitem").filter({ hasText: "licence.pdf" }).getByRole("button", { name: "Open" }).click();
-    await expect(page.locator("iframe.viewer-frame")).toBeVisible();
-    // a citation opens the real file at the cited line
-    await page.getByRole("tab", { name: "Paper Review" }).click();
-    await page.getByRole("button", { name: "Open original" }).first().click();
+    await expect(page.getByRole("heading", { name: OWNER.org })).toBeVisible();
+    await expect(page.getByText(state.caseId!).first()).toBeVisible();
+    await page.reload(); // survives reload with the same case open
+    await expect(page.getByRole("heading", { name: OWNER.org })).toBeVisible();
+    // documents: only server-generated masked copies are offered, never an original
+    await page.getByRole("tab", { name: /^Documents/ }).click();
+    
+    await page.getByRole("button", { name: "View masked copy of deed.txt" }).click();
+    const masked = page.getByRole("region", { name: "Masked text" });
+    await expect(masked).toContainText("Firm Name");
+    await expect(masked).not.toContainText("Rajesh Kumar"); // personal names are masked by the server
+    await expect(masked).toContainText("[HIDDEN]");
+    await expect(page.getByText(/original is not shown here/i)).toBeVisible();
+    // a citation opens the masked copy at the cited line
+    await page.getByRole("tab", { name: /^Evidence/ }).click();
+    await page.getByRole("button", { name: /^Open .* in deed.txt/ }).first().click();
     await expect(page.locator(".viewer-text .cited")).toBeVisible();
     // clarification: draft, edit, send
-    await page.getByRole("tab", { name: "Case Chat & Draft Replies" }).click();
-    await page.getByLabel("Ask about this case").fill("What should the owner send next?");
-    await page.getByRole("button", { name: "Ask the case" }).click();
-    await page.getByLabel("Edit draft reply").fill("Please upload a clearer copy of the invoice.");
-    await page.getByRole("button", { name: /Send to Owner/ }).click();
-    // decision needs a reason
-    await page.getByRole("tab", { name: /Sign-Off/ }).click();
+    await page.getByRole("tab", { name: /^Communication/ }).click();
+    await page.getByLabel("Edit draft reply").first().fill("Please upload a clearer copy of the invoice.");
+    await page.getByRole("button", { name: /Send to owner/ }).first().click();
+    await expect(page.getByText("Sent to the owner.")).toBeVisible();
+    // decision needs a reason and an explicit confirmation
+    await page.getByRole("tab", { name: "Decision" }).click();
     await page.getByLabel("Your reason").fill("short");
-    await expect(page.getByRole("button", { name: "Sign Off Decision" })).toBeDisabled(); // a reason is mandatory
+    await expect(page.getByRole("button", { name: "Record decision" })).toBeDisabled();
+    await page.getByLabel("Request more documents").check();
     await page.getByLabel("Your reason").fill("Invoice number is unreadable on the copy.");
-    await expect(page.getByRole("button", { name: "Sign Off Decision" })).toBeEnabled();
-    await page.getByRole("button", { name: "Sign Off Decision" }).click();
-    await expect(page.getByText("Decision signed off and written to the permanent history.")).toBeVisible();
+    await page.getByRole("button", { name: "Record decision" }).click();
+    await page.getByRole("dialog", { name: "Confirm your decision" }).getByRole("button", { name: "Confirm decision" }).click();
+    await expect(page.getByText("Decision recorded and written to the permanent history.")).toBeVisible();
     await ctx.close();
   });
 
-  test("a refused original shows a clear message and is never re-requested on its own", async ({ browser }) => {
+  test("a refused masked copy shows a clear message and is never re-requested on its own", async ({ browser }) => {
     const { ctx, page } = await fresh(browser);
     await signIn(page, "officer", OFFICER.email);
     await page.getByRole("button", { name: /Open case/ }).first().click();
-    let opens = 0, saves = 0;
-    await page.route("**/api/officer/applications/*/documents/*/content", async (route) => {
-      opens++; // every request the browser sends reaches the server and is audited there
-      await new Promise((r) => setTimeout(r, 700)); // slow enough that the extra clicks land while it is in flight
-      await route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ detail: "Original files open only for the officer assigned to this case." }) });
+    await page.getByRole("tab", { name: /Documents/ }).click();
+    let requests = 0;
+    await page.route("**/api/officer/cases/*/documents/*/masked", async (route) => {
+      requests++; // every request reaches the server and is audited there
+      await new Promise((r) => setTimeout(r, 700));
+      await route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ detail: "This case is not assigned to you." }) });
     });
-    const files = page.getByRole("list", { name: "Files on this case" });
-    const deed = files.getByRole("listitem").filter({ hasText: "deed.txt" });
-    await deed.getByRole("button", { name: "Open" }).dblclick(); // a double click is one request
-    await deed.getByRole("button", { name: "Open" }).click({ force: true });
-    await expect(page.getByRole("alert").filter({ hasText: "Access denied" })).toBeVisible();
-    await expect(page.getByRole("alert").filter({ hasText: "Access denied" })).toContainText("assigned to this case");
+    await page.getByRole("button", { name: "View masked copy of deed.txt" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: /not assigned|denied/i })).toBeVisible();
     await page.waitForTimeout(3000); // no automatic retry, no polling loop
-    expect(opens).toBe(1); // three clicks, one request, never a stream
-    const before = opens;
-    await page.waitForTimeout(3000);
-    expect(opens).toBe(before);
-    await page.getByRole("button", { name: "Try again" }).click(); // an explicit retry is allowed (and audited)
-    await expect.poll(() => opens).toBe(before + 1);
-    page.on("request", (r) => { if (/documents\/.*\/content/.test(r.url())) saves++; });
-    const dl = page.getByRole("button", { name: "Download deed.txt" });
-    await dl.dblclick({ force: true });
-    await page.waitForTimeout(1500);
-    expect(saves).toBe(1); // repeated Download clicks make one request
+    expect(requests).toBe(1);
+    await page.getByRole("button", { name: "Try again" }).click(); // an explicit retry is allowed
+    await expect.poll(() => requests).toBe(2);
     await ctx.close();
   });
 
@@ -213,8 +247,7 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     await signIn(page, "owner", OWNER.email);
     await expect(page).toHaveURL(/#\/files$/);
     await page.goto(`/#/files/${state.caseId}`); // a pasted deep link
-    await expect(page.getByRole("list", { name: "Your files and their progress" })).toBeVisible();
-    await expect(page.getByRole("status", { name: "Decision" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Your documents" })).toBeVisible();
     await expect(page.getByText("Please upload a clearer copy of the invoice.")).toBeVisible();
     await expect(page.getByText("What should the owner send next?")).toHaveCount(0);
     const text = (await page.locator("main").textContent())!.toLowerCase();
@@ -246,10 +279,10 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     test(`owner dashboard fits ${label}`, async ({ browser }) => {
       const { ctx, page } = await fresh(browser, viewport);
       await signIn(page, "owner", OWNER.email);
-      await expect(page.getByText("My Business Files").first()).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Your applications" })).toBeVisible();
       await noSideScroll(page);
-      await page.locator(".case-card").getByRole("button", { name: /Open/ }).first().click();
-      await expect(page.getByRole("list", { name: "Your files and their progress" })).toBeVisible();
+      await page.getByRole("button", { name: /Open application/ }).first().click();
+      await expect(page.getByRole("list", { name: "Your documents" })).toBeVisible();
       await noSideScroll(page);
       await ctx.close();
     });
@@ -269,7 +302,7 @@ test.describe.serial("persistent KYCBOT workflow", () => {
       for (const b of await nav.getByRole("button").all()) {
         if (await b.isVisible()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(40); // touch-sized
       }
-      for (const [role, label] of [["owner", "Business Owner"], ["officer", "Officer"], ["manager", "Manager"]]) {
+      for (const [role, label] of [["owner", "Business Owner"], ["officer", "KYC Officer"], ["manager", "Manager"]]) {
         if (!(await nav.isVisible())) await login.click();
         await page.getByRole("button", { name: `${label} portal sign in` }).click();
         await expect(page).toHaveURL(new RegExp(`#/signin/${role}`));

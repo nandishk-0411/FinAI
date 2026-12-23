@@ -12,6 +12,8 @@ from finai.agents.decision import (
 from finai.agents.reply_assistant import OWNER_FALLBACK, reply
 from finai.config import Settings
 
+pytestmark = pytest.mark.usefixtures("external_ai_allowed")
+
 CTX = {
     "status": "in_review",
     "investigator": {"issues": []},
@@ -21,9 +23,13 @@ CTX = {
 }
 
 
-def client(handler):
+def client(handler, live_tasks=frozenset({"reply"})):
+    """Reply-only by default: the investigate/partner tasks are covered in tests/agents."""
     return ClaudeDecisionClient(
-        "k-test", client=httpx.Client(transport=httpx.MockTransport(handler))
+        "k-test",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+        live_tasks=live_tasks,
+        backoff=0,
     )
 
 
@@ -61,14 +67,15 @@ def test_unknown_citations_are_dropped():
 
 
 @pytest.mark.parametrize("body", ["no json here", '{"text": 5}', "{bad json}"])
-def test_bad_model_output_falls_back_to_sample(body):
+def test_bad_model_output_is_reported_unavailable_never_replaced_by_sample_text(body):
     out = reply("owner", "what do I need?", CTX, client(answer(body)))
-    assert "fallback" in out["decider"] and "printed tax invoice" in out["text"]
+    assert out["decider"].startswith("unavailable") and "not an AI answer" in out["text"]
+    assert "printed tax invoice" not in out["text"]
 
 
 def test_http_failure_falls_back_and_other_tasks_stay_deterministic():
     c = client(lambda r: httpx.Response(500))
-    assert "fallback" in reply("owner", "status?", CTX, c)["decider"]
+    assert reply("owner", "status?", CTX, c)["decider"].startswith("unavailable")
     facts = {"checks": [], "issues": [], "memory": []}
     assert c.complete("partner", facts) == SampleDecisionClient().complete("partner", facts)
 

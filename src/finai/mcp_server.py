@@ -7,6 +7,7 @@ request that waits for a human in the officer UI. TODO(security-pass): the reque
 memory, and the stdio transport has no authentication (ADR-0008).
 """
 
+import contextvars
 import functools
 import inspect
 import json
@@ -23,11 +24,17 @@ from finai.agent2.identifiers import gstin_check_char, gstin_checksum_ok, gstin_
 from finai.agent2.registry import MockRegistry, RegistryDataSource
 from finai.api.seed import seed_synthetic
 from finai.api.store import MemoryPacketStore, PacketStore
-from finai.forecast import TurnoverForecaster, forecast_packet, get_forecaster
 from finai.gates import GateError, business_pans_of, check_packet_id, output_gate, pii_guard
+from finai.ids import letters_only_id
 
 if TYPE_CHECKING:
     from finai.applications import ApplicationService
+
+# Trusted caller context, set by Python code (never by a model or a tool argument).
+PRINCIPAL: contextvars.ContextVar = contextvars.ContextVar("kycbot_principal", default=None)
+# the copilot's tool set for ONE case, bound by server code for the duration of one call
+COPILOT_SESSION: contextvars.ContextVar = contextvars.ContextVar("kycbot_copilot", default=None)
+_DOC_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 
 Decision = Literal["APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL"]
 DECISIONS = ("APPROVE", "REQUEST_RESCAN", "ESCALATE_HARD_FAIL")
@@ -40,14 +47,12 @@ class KycbotTools:
         self,
         packets: PacketStore,
         registry: RegistryDataSource | None = None,
-        forecaster: TurnoverForecaster | None = None,
         apps: "ApplicationService | None" = None,
         traces: "TraceStore | None" = None,
     ):
         self.apps, self.traces = apps, traces
         self.packets = packets
         self.registry = registry or MockRegistry()
-        self.forecaster = forecaster or get_forecaster()
         self.requests: list[dict] = []
 
     def _rec(self, packet_id: str):
@@ -63,15 +68,31 @@ class KycbotTools:
             return self.packets.get(ident).result.brief.overall  # type: ignore[union-attr]
         if self.apps is not None:
             try:
-                run = self.apps.run_row(self.apps.row(ident)["id"])
+                app_id = self.apps.row(ident)["id"]
+                run = self.apps.run_row(app_id)
             except Exception:
                 raise GateError("Unknown packet.") from None
+            if self._identity_mismatch(app_id):
+                return "HARD_FAIL"
             return (
-                (run or {}).get("smart", {}).get("overall", "MISSING_OR_UNVERIFIED")
+                ((run or {}).get("smart") or {}).get("overall", "MISSING_OR_UNVERIFIED")
                 if run
                 else "MISSING_OR_UNVERIFIED"
             )
         raise GateError("Unknown packet.")
+
+    def _identity_mismatch(self, app_id: str) -> bool:
+        """The AI pipeline found the business's GSTIN and PAN to disagree on the current files."""
+        rows = self.apps.db.run(
+            "SELECT checks_json, status FROM ai_case_results WHERE application_id=?", (app_id,)
+        )
+        if not rows or rows[0]["status"] == "stale_replaced" or not rows[0]["checks_json"]:
+            return False
+        return any(
+            c["kind"] in ("gstin_pan_match", "gstin_checksum")
+            and c["status"] == "discrepancy_found"
+            for c in json.loads(rows[0]["checks_json"])
+        )
 
     def _app(self, application_id: str) -> dict:
         check_packet_id(application_id)
@@ -135,18 +156,6 @@ class KycbotTools:
         rec = self.registry.lookup(pan)
         return output_gate({"found": rec is not None, "record": rec, "synthetic": True}, [pan])
 
-    def get_forecast_summary(self, packet_id: str) -> dict:
-        """Turnover forecast band and flagged months for a packet. Read-only, advisory."""
-        self._rec(packet_id)
-        fc = forecast_packet(packet_id, self.forecaster)
-        if fc is None:
-            raise GateError("No monthly sales series for this packet.")
-        keep = ("packet_id", "method", "method_label", "band", "unit", "flagged_months", "note")
-        return output_gate(
-            {k: fc[k] for k in keep}
-            | {"review_points": [p for p in fc["points"] if p["phase"] == "review"]}
-        )
-
     # ---- application tools (live agents and the officer workbench) ----
     def get_application_context(self, application_id: str, audience: str = "officer") -> dict:
         """Masked facts for one application. Owner audience gets a plain checklist only."""
@@ -206,6 +215,201 @@ class KycbotTools:
         run = self.apps.run_row(application_id) or {}  # type: ignore[union-attr]
         return run.get("investigator") or {"flags": [], "issues": []}
 
+    # ---- AI pipeline evidence tools (read-only, per-case, trusted caller) ----
+    def _authorize(self, application_id: str) -> dict:
+        """Gate 1 for case data: the caller identity comes from PRINCIPAL (server context). An owner
+        never reaches staff tools; an officer needs assignment; a case that is not theirs is
+        'unknown', not 'forbidden', so ids are never confirmed."""
+        app = self._app(application_id)
+        who = PRINCIPAL.get()
+        if who is not None:
+            if who.role == "owner" or not self.apps.can_see(who, app):  # type: ignore[union-attr]
+                raise GateError("Unknown application.")
+        return app
+
+    def copilot_case_tool(self, application_id: str, tool: str, args: dict | None = None) -> dict:
+        """The officer copilot's case tools. Only for the officer assigned to this case, inside a
+        session the server opened: an outside MCP client has no session and no principal."""
+        self._authorize(application_id)
+        who, session = PRINCIPAL.get(), COPILOT_SESSION.get()
+        if who is None or who.role != "officer" or session is None:
+            raise GateError("Unknown application.")
+        if session.app_id != application_id or session.officer.id != who.id:
+            raise GateError("Unknown application.")
+        if self.apps.row(application_id)["assigned_officer_id"] != who.id:  # type: ignore[union-attr]
+            raise GateError("Unknown application.")
+        return session.call(tool, args)
+
+    def _ai_row(self, application_id: str) -> dict | None:
+        rows = self.apps.db.run(
+            "SELECT * FROM ai_case_results WHERE application_id=?", (application_id,)
+        )  # type: ignore[union-attr]
+        return dict(rows[0]) if rows else None
+
+    def get_document_evidence(
+        self, application_id: str, document_id: str = "", field: str = "", limit: int = 30
+    ) -> dict:
+        """Masked extracted fields with evidence ids, for ONE case. Read-only."""
+        from finai.agent1.shield import ShieldError, mask
+
+        self._authorize(application_id)
+        if document_id and not _DOC_ID.match(document_id):
+            raise GateError("document_id is not valid.")
+        if not isinstance(limit, int) or not 1 <= limit <= 50:
+            raise GateError("limit must be 1 to 50.")
+        rows = self.apps.db.run(  # type: ignore[union-attr]
+            "SELECT document_id, doc_type, result_json FROM document_extractions WHERE application_id=? "
+            "AND superseded_at IS NULL",
+            (application_id,),
+        )
+        out = []
+        for r in rows:
+            if document_id and r["document_id"] != document_id:
+                continue  # a document of another case simply is not in this query
+            for f in json.loads(r["result_json"])["fields"]:
+                if field and f["name"] != field:
+                    continue
+                try:
+                    shown = mask(f["observed"], strict=False).text
+                except ShieldError:
+                    shown = "[WITHHELD]"
+                out.append(
+                    {
+                        "document_id": r["document_id"],
+                        "type": r["doc_type"],
+                        "field": f["name"],
+                        "value": shown,
+                        "evidence_id": f["evidence"]["evidence_id"],
+                        "page": f["page"],
+                        "reading_uncertainty": f["reading_uncertainty"],
+                        "verification": f["verification"],
+                    }
+                )
+        return {
+            "application_id": application_id,
+            "fields": out[:limit],
+            "truncated": len(out) > limit,
+        }
+
+    def _stored_reads(self, application_id: str, document_id: str) -> list[dict]:
+        """Stored ReadDocument blobs of ONE case (never reads files or other cases)."""
+        if document_id and not _DOC_ID.match(document_id):
+            raise GateError("document_id is not valid.")
+        rows = self.apps.db.run(  # type: ignore[union-attr]
+            "SELECT document_id, doc_type, result_json FROM document_extractions WHERE application_id=? "
+            "AND superseded_at IS NULL",
+            (application_id,),
+        )
+        return [
+            {
+                "document_id": r["document_id"],
+                "doc_type": r["doc_type"],
+                **json.loads(r["result_json"])["read"],
+            }
+            for r in rows
+            if not document_id or r["document_id"] == document_id
+        ]
+
+    def get_document_tables(self, application_id: str, document_id: str = "") -> dict:
+        """Structured tables Docling extracted (cells already masked at storage time). Read-only."""
+        self._authorize(application_id)
+        out = []
+        for r in self._stored_reads(application_id, document_id):
+            for t in r.get("tables", [])[:10]:
+                out.append(
+                    {
+                        "document_id": r["document_id"],
+                        "type": r["doc_type"],
+                        "table_id": t["table_id"],
+                        "page": t["page"],
+                        "header_rows": t["header_rows"],
+                        "grid": t["grid"][:60],
+                        "bbox": t.get("bbox"),
+                    }
+                )
+        return {"application_id": application_id, "tables": out[:20], "parser": "docling"}
+
+    def get_document_quality(self, application_id: str, document_id: str = "") -> dict:
+        """Parser, engine, per-page method/confidence and the recommended action. Read-only."""
+        self._authorize(application_id)
+        out = []
+        for r in self._stored_reads(application_id, document_id):
+            pages = r.get("pages", [])
+            bad = [p["page"] for p in pages if p.get("quality") != "ok"]
+            out.append(
+                {
+                    "document_id": r["document_id"],
+                    "type": r["doc_type"],
+                    "status": r["status"],
+                    "parser": r.get("parser", "legacy"),
+                    "engine": r.get("engine"),
+                    "quality_score": r.get("quality_score"),
+                    "reading_uncertainty": r.get("reading_uncertainty"),
+                    "pages": [
+                        {
+                            "page": p["page"],
+                            "method": p["method"],
+                            "confidence": p.get("mean_confidence"),
+                            "quality": p.get("quality"),
+                        }
+                        for p in pages
+                    ],
+                    "recommended_action": "accept"
+                    if r["status"] == "ok"
+                    else ("request_replacement" if r["status"] == "unreadable" else "human_review"),
+                    "pages_needing_attention": bad,
+                }
+            )
+        return {"application_id": application_id, "documents": out}
+
+    def get_verification_status(self, application_id: str) -> dict:
+        """Check results grouped by the shared status vocabulary. Read-only."""
+        self._authorize(application_id)
+        row = self._ai_row(application_id)
+        checks = json.loads(row["checks_json"]) if row and row["checks_json"] else []
+        counts: dict[str, int] = {}
+        for c in checks:
+            counts[c["status"]] = counts.get(c["status"], 0) + 1
+        return {
+            "application_id": application_id,
+            "counts": counts,
+            "checks": checks,
+            "externally_verified": False,
+            "note": "Nothing is externally verified in this build.",
+        }
+
+    def list_missing_documents(self, application_id: str) -> dict:
+        """Required document types not yet received, from the stored briefing. Read-only."""
+        self._authorize(application_id)
+        row = self._ai_row(application_id)
+        b = json.loads(row["briefing_json"]) if row and row["briefing_json"] else {}
+        return {
+            "application_id": application_id,
+            "missing": (b.get("completeness") or {}).get("missing", []),
+            "entity_type": (b.get("business") or {}).get("entity_type", "not provided"),
+        }
+
+    def get_investigator_findings(self, application_id: str) -> dict:
+        """The evidence-grounded investigator outcome, including an honest failure status. Read-only."""
+        self._authorize(application_id)
+        row = self._ai_row(application_id)
+        if not row:
+            return {"application_id": application_id, "status": "not_run", "report": None}
+        o = json.loads(row["outcome_json"])
+        return {
+            "application_id": application_id,
+            "status": o["status"],
+            "mode": o["mode"],
+            "provider": o.get("provider", ""),
+            "report": (
+                json.loads(row["briefing_json"]).get("investigator")
+                if row["briefing_json"]
+                else None
+            ),
+            "needs_manual_review": o["needs_manual_review"],
+            "human_review_required": True,
+        }
+
     # ---- human-gated, request only ----
     def request_officer_decision(self, packet_id: str, decision: Decision, reason: str) -> dict:
         """Ask a human officer to decide. Records a PENDING request; never approves anything."""
@@ -238,11 +442,16 @@ READ_ONLY = (
     "get_packet_summary",
     "verify_gstin_checksum",
     "lookup_mock_registry",
-    "get_forecast_summary",
     "get_application_context",
     "search_case_memory",
     "get_smart_check_results",
     "get_investigator_report",
+    "get_document_evidence",
+    "get_verification_status",
+    "list_missing_documents",
+    "get_investigator_findings",
+    "get_document_tables",
+    "get_document_quality",
 )
 
 
@@ -257,7 +466,7 @@ class TraceStore:
             "INSERT INTO mcp_traces(id,application_id,caller,tool_name,inputs_json,gate_1_result,"
             "gate_2_result,status,output_preview,duration_ms,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (
-                uuid.uuid4().hex,
+                letters_only_id(),
                 t["application_id"],
                 t["caller"],
                 t["tool"],
@@ -308,7 +517,10 @@ def gate1(tools: "KycbotTools", tool: str, args: dict) -> None:
         if not MIN_REASON <= len(reason) <= MAX_REASON:
             raise GateError(f"reason must be {MIN_REASON} to {MAX_REASON} characters.")
         if args["decision"] == "APPROVE" and tools._overall(args["packet_id"]) == "HARD_FAIL":
-            raise GateError("A HARD_FAIL cannot be approved; request a rescan or escalate.")
+            raise GateError(
+                "A HARD_FAIL cannot be approved (failed checks, or GSTIN and PAN disagree); "
+                "request a rescan or escalate."
+            )
 
 
 def _traced(tools: "KycbotTools", name: str, fn):
@@ -371,6 +583,11 @@ def build_server(tools: KycbotTools | None = None) -> Any:
             name=name,
             annotations={"readOnlyHint": True, "destructiveHint": False},
         )
+    mcp.tool(
+        _traced(tools, "copilot_case_tool", tools.copilot_case_tool),
+        name="copilot_case_tool",
+        annotations={"readOnlyHint": False, "destructiveHint": False},  # may save an unsent draft
+    )
     mcp.tool(
         _traced(tools, "request_officer_decision", tools.request_officer_decision),
         name="request_officer_decision",

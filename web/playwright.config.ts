@@ -15,6 +15,7 @@ export default defineConfig({
     command: `${process.env.E2E_PYTHON || "python"} e2e/server.py`,
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: false,
+    stdout: process.env.E2E_PARSER === "docling" ? "pipe" : "ignore", // what the reader did with each file
     timeout: 90_000,
   },
 });
