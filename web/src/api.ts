@@ -352,7 +352,7 @@ export const api = {
   /** Searches this business's masked case memory through the same safety gates the specialists use. */
   memorySearch: (s: T, id: string, query: string) => req<{ blocked: true; reason: string } | { blocked: false; result: { chunks: MemoryChunk[] } }>("/api/officer/mcp/invoke", s, json({ tool: "search_case_memory", args: { application_id: id, query, k: 6 } })),
   reportFile: async (s: T, id: string, who: "owner" | "officer") => (await raw(who === "owner" ? `/api/owner/applications/${id}/report/download` : `/api/officer/cases/${id}/report/download`, s)).blob(),
-  correctValue: (s: T, id: string, document_id: string, evidence_id: string, corrected_value: string, reason: string) => req<{ ok: boolean; duplicate: boolean; applies_to_checks: boolean; note: string }>(`/api/officer/applications/${id}/ai/corrections`, s, json({ document_id, evidence_id, corrected_value, reason })),
+  correctValue: (s: T, id: string, document_id: string, evidence_id: string, field_name: string, corrected_value: string, reason: string) => req<{ ok: boolean; duplicate: boolean; applies_to_checks: boolean; note: string }>(`/api/officer/applications/${id}/ai/corrections`, s, json({ document_id, evidence_id, field_name, corrected_value, reason })),
   officerReport: (s: T, id: string) => req<OfficerReport>(`/api/officer/cases/${id}/report`, s),
 
   // manager

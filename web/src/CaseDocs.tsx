@@ -33,7 +33,7 @@ function CorrectValue({ s, appId, e, reload }: { s: Session; appId: string; e: E
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(""); const [err, setErr] = useState("");
   async function send() {
     setBusy(true); setErr(""); setMsg("");
-    try { const r = await api.correctValue(s, appId, e.document_id, e.evidence_id, value.trim(), reason.trim()); setMsg(r.duplicate ? "You already recorded this correction." : r.note); setValue(""); setReason(""); reload(); }
+    try { const r = await api.correctValue(s, appId, e.document_id, e.evidence_id, e.field, value.trim(), reason.trim()); setMsg(r.duplicate ? "You already recorded this correction." : r.note); setValue(""); setReason(""); reload(); }
     catch (x) { setErr(errText(x)); } finally { setBusy(false); }
   }
   return (
@@ -55,8 +55,6 @@ export default function CaseDocs({ d, s, view, onView, onLine, onClose, onEviden
   const fields = view ? d.evidence_references.filter((e) => e.document_id === view.doc.document_id) : [];
   const [pick, setPick] = useState(""); // several values can share one line, so the line alone does not say which was picked
   const picked = fields.find((e) => e.evidence_id + e.field === pick);
-  // The API finds a value by its evidence id alone, so only the first value under an id can be corrected safely.
-  const correctable = picked && fields.find((e) => e.evidence_id === picked.evidence_id) === picked;
   return (
     <div className="k-stack">
       <div id="viewer-anchor" />
@@ -71,7 +69,7 @@ export default function CaseDocs({ d, s, view, onView, onLine, onClose, onEviden
                   <span>{titleCase(e.field)}</span><b className="mono">{e.value}</b><small>{e.line ? `Line ${e.line}` : `Page ${e.page}`}{e.reading_uncertainty >= 1 ? " · could not be read" : e.reading_uncertainty > 0 ? ` · ${Math.round(e.reading_uncertainty * 100)}% uncertain` : ""}{e.suspected_injection ? " · instruction-like text ignored" : ""}</small>
                 </button></li>))}</ul>
             )}
-            {picked && correctable && d.stage.slug !== "completed" && <CorrectValue key={pick} s={s} appId={d.application.id} e={picked} reload={reload} />}
+            {picked && d.stage.slug !== "completed" && <CorrectValue key={pick} s={s} appId={d.application.id} e={picked} reload={reload} />}
             <p className="fine">Pick a value to find it on the page{d.stage.slug !== "completed" ? " or correct a misreading" : ""}. Values are masked.</p>
           </section>
         </div>

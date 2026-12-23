@@ -62,8 +62,7 @@ any branch.
 4. **Owner messages:** automatic updates and Reply Assistant answers have the same sender, so the page labels both "KYCBOT".
 5. **Fair explanations** (one worrying reading beside the everyday ones) come only from `POST /api/applications/{id}/analyze`,
    which the worker does not run. No screen starts it, so new cases show "has not run". Could the worker prepare it too?
-6. **Corrections** find a value by `evidence_id` alone, and two values on one line can share it. The screen offers a correction
-   only for the first one; accepting the field name as well would lift that. `corrections[]` also lacks the document id.
+6. `corrections[]` in the workspace names the field but not the document, so the list cannot say which file was corrected.
 7. The Decision form opens with Approve selected, as before. Starting with nothing selected would be safer.
 
 ## Screenshots
