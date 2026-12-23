@@ -10,7 +10,7 @@ Record private incidents and credentials outside this public repo.
 | Python, browser, lint, build | See the last entry | GitHub runs them on every push to the branch. |
 | Privacy and roles | Tested by script | `tests/security/`, `tests/agentic/`; an independent check is still open. |
 | Specialists, MCP, search | Tested | Real mode of each one is in the last entry. |
-| Preview website, database, storage | Running | All three portals open and reload there; no case can move until a document reader runs. |
+| Preview website, database, storage | Running | Officer and manager portals open and reload there; the owner portal was checked there before the redesign only. No case can move until a document reader runs. |
 | Cloud document reader | Not running | Prepared for Azure for Students; waits for the owner's approval of the cost. |
 | Expo UX | Joined | Owner's review, real phones, Safari and Firefox are open. |
 | Architecture infographic | Not started | |
@@ -288,3 +288,5 @@ Results on `62f422a`, on GitHub:
 - **The whole workflow in a browser on scanned papers, read by the worker image within 4 GB: 7 of 7** (`worker-image.yml`).
   Upload, reading, assignment, masked copy, copilot, request for one file, its replacement, decision, manager override.
   The agents ran in sample mode: no model was asked. The same has not yet been shown on the deployed preview.
+- Final code commit `fc7f070` (raw language codes no longer shown to officers): the same checks pass again, 960 Python,
+  22 browser, and 7 of 7 on scans in the worker image.
