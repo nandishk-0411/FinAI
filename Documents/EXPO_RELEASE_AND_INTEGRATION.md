@@ -40,13 +40,17 @@ every table at one moment, read-only, and every stored file.
 - To go back to it: an empty Supabase project with the same four migrations, then `backup.py restore`, then upload the files folder.
 
 **C. Database (owner)**
-- [ ] Apply to production in this order: `20261221130000_ai_pipeline`, `20261222000001_agentic_supervisor`,
+- [x] Apply to production in this order: `20261221130000_ai_pipeline`, `20261222000001_agentic_supervisor`,
       `20261222000100_agentic_views`, `20261222000200_document_replacement_requests`, `20261222000300_entity_type`,
       `20261222000400_revoke_browser_grants`. They only add things, or take browser rights away, so the version now live keeps
       working. Compared on 23 December by reading production's table and column names: it has exactly the four older steps, and nothing
-      clashes. Tested on a copy of that structure (`tests/test_migrations_postgres.py`), not on production itself.
-- [ ] One step at a time through Supabase's own migration tool, the way the preview was done; stop at the first error.
-- [ ] Row counts are unchanged; the Supabase security adviser shows nothing new; the live site still works.
+      clashes. Tested on a copy of that structure (`tests/test_migrations_postgres.py`) first.
+- [x] One step at a time through Supabase's own migration tool, the way the preview was done; stop at the first error.
+- [x] **Done on 23 December, 16:24 to 16:56 UTC.** Every existing record is identical by fingerprint, not only by count (accounts, cases,
+      documents, decision, 655 audit records, Google links, stored files). 38 tables, all with row security; the browser roles have no rights
+      left. The adviser shows nothing new of note (two old warnings: the `vector` extension sits in `public`; the leaked-password check is off,
+      and nobody signs in with a password). The live site answers and writes. Its signed-in pages were tried in all three roles after the
+      first step, not again after the last.
 
 **D. Settings (owner)**, Vercel, Production only
 
@@ -66,6 +70,11 @@ every table at one moment, read-only, and every stored file.
 - The session secret and the storage key of production were entered again on 23 December, after the version now live was built. This
   release is the first to use them: everyone signs in again, and uploads must be tried first after the release.
 - `FINAI_LLM_PROVIDER` and `GEMINI_API_KEY` stay unset on production until the preview check with Gemini has passed and the owner approves it.
+- **Changing the database password breaks the live site at once**, until `SUPABASE_DB_URL` is corrected and the site is built again. Symbols in
+  the password must be percent-encoded in that line (`@` is `%40`).
+- Until 23 December the live address stayed on PR 68, although PR 70 had been merged and built after it: new builds did not take the
+  address by themselves. After the merge, check which
+  deployment `finai-peach.vercel.app` points to, and promote the new one if it did not move.
 - Settings act only on the next build, so enter them **before** the merge. The version now live keeps its own.
 
 **The three old cases.** The reader has never seen their files, and it reads an old case only when the owner has named it
@@ -105,7 +114,10 @@ read even then. It has no officer, so no officer sees its photos now.
 
 ## 4. Rolling back
 
-1. Vercel → Deployments → the previous production deployment (`2416791`, `dpl_2HQBJG6u4reAwJ7km168hpaxn9Dj`) → Promote (or Instant Rollback).
+1. **Rollback target: `dpl_6nZx2H6u9tM4FXL2TTEjJQbB8cqK`** (code `82cd504`, PR 68). Vercel → Deployments → that one → Promote (or Instant Rollback).
+   **Every production deployment older than this one is unusable**: the database password was changed on 23 December at 16:18 UTC, and a
+   deployment keeps the password it was built with. The site was down from then until 16:48 UTC, when the same code was built again with the
+   new password and the live address was moved to it. (`dpl_9dSQKVFkj4uBjvKKBYuSByY2uU19`, built between, has a wrong line and does not start.)
    It keeps the settings it was built with. The older code ignores the
    added tables, which the migration tests check.
 2. `python3 worker/azure/azure_worker.py go-back`: the reader leaves production at once.
