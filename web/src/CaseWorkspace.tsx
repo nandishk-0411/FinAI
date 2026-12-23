@@ -194,7 +194,7 @@ function Comms({ d, s, id, offline, reload }: { d: Workspace; s: Session; id: st
 
 const CHOICES: { id: "APPROVE" | "REQUEST_RESCAN" | "ESCALATE_HARD_FAIL"; label: string; help: string }[] = [
   { id: "APPROVE", label: "Approve", help: "Record that you are satisfied with the documents." },
-  { id: "REQUEST_RESCAN", label: "Request more documents", help: "Say in your reason what you need: the owner reads it. The case stays open." },
+  { id: "REQUEST_RESCAN", label: "Request more documents", help: "Write below what you need: the owner reads it word for word. The case stays open." },
   { id: "ESCALATE_HARD_FAIL", label: "Escalate", help: "Escalate this case instead of approving it." },
 ];
 function Decision({ d, s, id, offline, reload, go }: { d: Workspace; s: Session; id: string; offline: boolean; reload: () => void; go: (t: Tab) => void }) {
