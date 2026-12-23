@@ -60,6 +60,19 @@ def test_processing_time_stats_and_job_counts_come_from_the_database(world):
     )  # changes with the data: not hardcoded
 
 
+def test_time_in_the_queue_is_not_counted_as_reading_time(world):
+    seed_jobs(world, [100])
+    began = datetime(2026, 12, 20, 10, 1, 30, tzinfo=UTC)
+    for i, at in enumerate((began - timedelta(seconds=40), began, began + timedelta(hours=1))):
+        world.svc.db.run(
+            "INSERT INTO case_events(id,application_id,document_id,stage,created_at) VALUES(?,?,?,?,?)",
+            (f"ev-{i}", "APP-X", "doc-0", "reading", at.isoformat()),
+        )
+    j = ov(world)["jobs"]
+    assert j["processing_seconds"] == {"count": 1, "p50": 10.0, "p95": 10.0, "max": 10.0}
+    assert j["waiting_seconds"] == {"count": 1, "p50": 90.0, "p95": 90.0, "max": 90.0}
+
+
 def test_action_modes_are_counted_separately(world):
     seed_actions(
         world,

@@ -99,9 +99,20 @@ def job_metrics(svc) -> dict:
         )
     }
     done = db.run(
-        "SELECT created_at, completed_at FROM processing_jobs WHERE status='succeeded' AND completed_at IS NOT NULL"
+        "SELECT j.created_at, j.completed_at, (SELECT MAX(e.created_at) FROM case_events e "
+        "WHERE e.document_id=j.document_id AND e.stage='reading' AND e.created_at<=j.completed_at) AS began "
+        "FROM processing_jobs j WHERE j.status='succeeded' AND j.completed_at IS NOT NULL"
     )
-    durs = [d for d in (_secs(r["created_at"], r["completed_at"]) for r in done) if d is not None]
+
+    def stats(values) -> dict:
+        v = [d for d in values if d is not None]
+        return {
+            "count": len(v),
+            "p50": pct(v, 0.5),
+            "p95": pct(v, 0.95),
+            "max": round(max(v), 3) if v else None,
+        }
+
     return {
         "by_status": {
             k: q.get(k, 0) for k in ("queued", "running", "succeeded", "needs_human", "failed")
@@ -109,12 +120,11 @@ def job_metrics(svc) -> dict:
         "retries": q.get("retries", 0),
         "expired_leases": q.get("expired_leases", 0),
         "in_flight_by_stage": by_stage,
-        "processing_seconds": {
-            "count": len(durs),
-            "p50": pct(durs, 0.5),
-            "p95": pct(durs, 0.95),
-            "max": round(max(durs), 3) if durs else None,
-        },
+        # from the moment the last reading began; the time spent in the queue is counted apart
+        "processing_seconds": stats(
+            _secs(r["began"] or r["created_at"], r["completed_at"]) for r in done
+        ),
+        "waiting_seconds": stats(_secs(r["created_at"], r["began"]) for r in done),
     }
 
 
