@@ -386,6 +386,10 @@ def connect_production():
     cases = input("Old cases it may read, with commas (Enter for none):\n> ").replace(" ", "")
     if cases and not re.fullmatch(r"APP-[0-9a-f]{8}(,APP-[0-9a-f]{8})*", cases):
         raise Stop("That is not a list of case numbers. Nothing was changed.")
+    if "APP-de79d165" in cases:
+        phrase = "the photos in APP-de79d165 are made up"
+        if input(f"That case is blocked. To release it type:  {phrase}\n> ").strip() != phrase:
+            raise Stop("Not confirmed. Nothing was changed.")
     connect("production", LIVE, cases)
 
 

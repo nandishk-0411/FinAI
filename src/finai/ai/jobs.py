@@ -15,6 +15,7 @@ Failure details are short sanitised sentences and codes, never document text.
 from __future__ import annotations
 
 import json
+import os
 from datetime import UTC, datetime, timedelta
 
 from finai.ai import PIPELINE_VERSION
@@ -48,6 +49,12 @@ def _now() -> datetime:
 
 def _iso(d: datetime) -> str:
     return d.isoformat()
+
+
+def held_cases() -> list[str]:
+    """Cases the owner has blocked: nothing in them is read, checked or handed to anyone by itself,
+    whatever is uploaded or clicked (FINAI_HOLD_CASES, case numbers with commas)."""
+    return os.environ.get("FINAI_HOLD_CASES", "").replace(",", " ").split()
 
 
 class JobQueue:
@@ -106,15 +113,18 @@ class JobQueue:
         now, until = _iso(n), _iso(n + timedelta(seconds=self.lease))
         self._exhaust_expired(now)
         skip = " FOR UPDATE SKIP LOCKED" if getattr(self.db, "is_pg", False) else ""
+        held = held_cases()
+        block = f"j.application_id NOT IN ({','.join('?' * len(held))}) AND " if held else ""
         rows = self.db.run(
             "UPDATE processing_jobs SET status='running', lease_owner=?, lease_expires_at=?, "
             "attempts=attempts+1, updated_at=? WHERE id=(SELECT j.id FROM processing_jobs j WHERE "
-            "(j.status='queued' AND j.next_attempt_at<=?) OR (j.status='running' AND j.lease_expires_at<?) "
+            f"{block}((j.status='queued' AND j.next_attempt_at<=?) "
+            "OR (j.status='running' AND j.lease_expires_at<?)) "
             # one paper per application in turn: a case with twenty papers never holds up the others
             "ORDER BY (SELECT MAX(d.completed_at) FROM processing_jobs d "
             "WHERE d.application_id=j.application_id) NULLS FIRST, j.created_at "
             f"LIMIT 1{skip}) RETURNING *",
-            (worker_id, until, now, now, now),
+            (worker_id, until, now, *held, now, now),
         )
         return dict(rows[0]) if rows else None
 

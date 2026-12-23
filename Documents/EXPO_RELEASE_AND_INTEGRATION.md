@@ -27,11 +27,12 @@ refused masked copy is not requested again on its own; the owner never sees inte
 **B. Backup (owner)**. The Supabase plan is the free one, so do not count on a ready backup to restore from. `pg_dump` on the project
 laptop is version 16 and refuses this server (17.12), and a database dump holds none of the uploaded files. `scripts/backup.py` copies
 every table at one moment, read-only, and every stored file.
-- [ ] `python scripts/backup.py take C:\Users\<you>\KYCBOT-backup`. It asks for the **Session pooler** string (port 5432) with the
-      password in it, and the service_role key; both stay hidden. It refuses a folder inside a Git project. The copy holds personal data.
-- [ ] `python scripts/backup.py prove <the same folder>`. It restores into an empty local database built from our migrations and compares
-      every table byte for byte. **No "PROVED", no release.** Tested on production's structure with made-up data
-      (`tests/test_migrations_postgres.py`), not yet on production.
+- [ ] `python scripts/backup.py take C:\Users\<you>\KYCBOT-backup\live-before-release.enc`. It asks for a new backup password, the
+      **Session pooler** string (port 5432), the database password and the service_role key, all hidden. The copy is one encrypted file; nothing
+      readable is written. Git, OneDrive and shared folders are refused. **Keep the backup password safe: without it the copy is useless.**
+- [ ] `python scripts/backup.py prove <the same file>`. It restores into an empty local database built from our migrations, compares
+      every table byte for byte, and deletes that database. **No "PROVED", no release.** Tested on production's structure with made-up data
+      (`tests/test_migrations_postgres.py`).
 - [ ] On 23 December production held 9 users, 5 cases, 8 files and 1 decision.
 - To go back to it: an empty Supabase project with the same four migrations, then `backup.py restore`, then upload the files folder.
 
@@ -56,6 +57,7 @@ every table at one moment, read-only, and every stored file.
 | `FINAI_SEED_DEMO`, `..._CASES`, `FINAI_SEED_SYNTHETIC` | `0` | `0` | no demo accounts or cases on the live site |
 | `FINAI_GOOGLE_ONLY` | `1` | `1` | Google sign-in stays the only way in |
 | `FINAI_REAL_KYC_ALLOWED` | not set | not set | real documents are not allowed |
+| `FINAI_HOLD_CASES` | not set | `APP-de79d165` | that case is never processed until the owner confirms its photos are made up |
 | `FINAI_REQUIRE_PERSISTENCE` | `1` | `1` | stops rather than losing data |
 
 - The session secret and the storage key of production were entered again on 23 December, after the version now live was built. This
@@ -70,10 +72,10 @@ every table at one moment, read-only, and every stored file.
 |---|---|---|
 | APP-cf4b0936 | 3 text files, 479 bytes together: a test | may be named |
 | APP-1e441a66 | 1 text file, 62 bytes: a test | may be named |
-| APP-de79d165 | **4 JPEG photos**, 0.6 MB: may be a real person's papers. Not opened | not named. The owner looks first; real papers are removed |
+| APP-de79d165 | **4 JPEG photos**, 0.6 MB: may be a real person's papers. Not opened | **blocked** (`FINAI_HOLD_CASES`), whatever is uploaded or clicked. The owner looks first; real papers are removed |
 
-A case that is not named stays as it is and cannot be approved. If its owner adds a file, the whole case is read: so look at
-APP-de79d165 before the reader is connected. It has no officer, so nobody sees its photos now.
+A case that is not named stays as it is and cannot be approved; if its owner adds a file, the whole case is read. The blocked case is not
+read even then. It has no officer, so no officer sees its photos now.
 
 **E. Document reader (owner)**: the existing machine moves; no second one, no extra cost. The preview then has no reader.
 - [ ] Database steps first, then settings and release, then the reader. Until it runs, uploads are kept and wait.

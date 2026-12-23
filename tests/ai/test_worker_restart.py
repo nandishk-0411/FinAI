@@ -152,3 +152,22 @@ def test_a_reader_that_has_grown_ends_between_papers_but_never_for_ever(tmp_path
     assert not worker.worn_out(9, 2000, 2900)
     assert not worker.worn_out(9, 9999, 0)  # off unless the machine sets a limit
     worker.tidy_memory()
+
+
+def test_a_blocked_case_is_never_read_whatever_its_owner_uploads(monkeypatch, world):  # noqa: F811
+    from tests.ai import synth
+    from tests.ai.conftest import make_worker, new_case, upload
+
+    blocked, other = new_case(world), new_case(world, world.owner2, "Other Traders")
+    pdf = synth.digital_pdf([synth.GST_LINES])
+    upload(world, blocked, "a.pdf", pdf)
+    upload(world, other, "b.pdf", pdf, headers=world.owner2)
+    monkeypatch.setenv("FINAI_HOLD_CASES", blocked)
+    w = make_worker(world)
+    w.drain()
+    db = world.svc.db
+    read = lambda: {r["application_id"] for r in db.run("select * from document_extractions")}  # noqa: E731
+    assert read() == {other}
+    monkeypatch.delenv("FINAI_HOLD_CASES")
+    w.drain()
+    assert read() == {blocked, other}

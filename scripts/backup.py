@@ -1,30 +1,41 @@
-"""A full copy of one Supabase project's data: every table and every stored file.
+"""An encrypted copy of one Supabase project's data: every table and every stored file, in one file.
 
-    python scripts/backup.py take  FOLDER    copy the data (reads only; asks for two keys)
-    python scripts/backup.py prove FOLDER    restore it into an empty local database and compare
-    python scripts/backup.py restore FOLDER  put it into an EMPTY database with the same migrations
+    python scripts/backup.py take  FILE    copy the data (reads only; asks for the keys, hidden)
+    python scripts/backup.py prove FILE    restore it into an empty local database and compare
+    python scripts/backup.py restore FILE  put it into an EMPTY database with the same migrations
 
 pg_dump must not be older than the server, and a database dump holds none of the uploaded files, so
 this reads the tables itself, all at one moment. The structure is not in the copy: it is in
-supabase/migrations.
-The copy holds personal data. Keep it private; the script refuses to write inside a Git folder.
+supabase/migrations. The file is encrypted (AES-256-GCM, key from a password through scrypt) before
+it is written; without the password nobody can open it, and it cannot be recovered.
 """
 
 import getpass
 import hashlib
+import io
 import json
+import os
 import re
+import shutil
 import sys
 import tempfile
+import time
+import urllib.parse
+import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 import psycopg
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from psycopg import sql
 
 MIG = Path(__file__).resolve().parents[1] / "supabase" / "migrations"
 BUCKET = "pannadesk-documents"
+MAGIC = b"KYCBOT-BACKUP-1\n"
+SHARED = ("onedrive", "dropbox", "google drive", "googledrive", "icloud", "public")
 
 
 class Stop(Exception):
@@ -77,14 +88,48 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def take(folder: Path, db: str, url: str = "", key: str = "", http=None) -> dict:
-    folder = folder.resolve()
-    if any((p / ".git").exists() for p in (folder, *folder.parents)):
-        raise Stop("That folder is inside a Git project. Choose one outside it.")
-    if folder.exists() and any(folder.iterdir()):
-        raise Stop("That folder is not empty.")
-    for sub in ("tables", "files"):
-        (folder / sub).mkdir(parents=True, exist_ok=True)
+def seal(parts: dict[str, bytes], password: str) -> bytes:
+    box = io.BytesIO()
+    with zipfile.ZipFile(box, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in parts.items():
+            z.writestr(name, data)
+    head = MAGIC + os.urandom(16)
+    nonce = os.urandom(12)
+    return head + nonce + AESGCM(_key(password, head[-16:])).encrypt(nonce, box.getvalue(), head)
+
+
+def unseal(data: bytes, password: str) -> dict[str, bytes]:
+    n = len(MAGIC) + 16
+    if not data.startswith(MAGIC):
+        raise Stop("That is not one of our backups.")
+    try:
+        plain = AESGCM(_key(password, data[n - 16 : n])).decrypt(
+            data[n : n + 12], data[n + 12 :], data[:n]
+        )
+    except InvalidTag:
+        raise Stop("Wrong password, or the file is damaged.") from None
+    with zipfile.ZipFile(io.BytesIO(plain)) as z:
+        return {name: z.read(name) for name in z.namelist()}
+
+
+def _key(password: str, salt: bytes) -> bytes:
+    return Scrypt(salt=salt, length=32, n=2**16, r=8, p=1).derive(password.encode())
+
+
+def private_place(file: Path) -> Path:
+    file = file.resolve()
+    if any((p / ".git").exists() for p in file.parents):
+        raise Stop("That place is inside a Git project. Choose one outside it.")
+    if any(p.name.lower().startswith(SHARED) for p in file.parents):
+        raise Stop("That place is shared or copied to a cloud. Choose another one.")
+    if file.exists():
+        raise Stop("That file exists already. Nothing was overwritten.")
+    return file
+
+
+def take(file: Path, password: str, db: str, url: str = "", key: str = "", http=None) -> dict:
+    file = private_place(file)
+    parts: dict[str, bytes] = {}
     with psycopg.connect(db, connect_timeout=20, prepare_threshold=None) as c:
         c.read_only = True
         c.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ  # all tables at one moment
@@ -100,7 +145,7 @@ def take(folder: Path, db: str, url: str = "", key: str = "", http=None) -> dict
         }
         for t, cols in shape.items():
             data = copy_out(c, t, cols)
-            (folder / "tables" / f"{t}.txt").write_bytes(data)
+            parts[f"tables/{t}.txt"] = data
             n = c.execute(sql.SQL("select count(*) from {}").format(sql.Identifier("public", t)))
             note["tables"][t] = {"rows": n.fetchone()[0], "sha256": sha(data)}
         stored = []
@@ -119,27 +164,31 @@ def take(folder: Path, db: str, url: str = "", key: str = "", http=None) -> dict
             raise Stop(
                 f"Stored file {i + 1} could not be copied completely. The backup is not usable."
             )
-        (folder / "files" / f"{i:05d}.bin").write_bytes(r.content)
+        parts[f"files/{i:05d}.bin"] = r.content
         note["files"][name] = {"copy": f"{i:05d}.bin", "sha256": sha(r.content)}
-    (folder / "manifest.json").write_text(json.dumps(note, indent=1), encoding="utf-8")
+    parts["manifest.json"] = json.dumps(note).encode()
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with file.open("xb") as f:
+        f.write(seal(parts, password))
     return note
 
 
-def load(folder: Path) -> dict:
-    """The manifest, after checking that no copied file changed since."""
-    note = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+def load(file: Path, password: str) -> tuple[dict, dict[str, bytes]]:
+    """The list of contents and the contents, after checking each against its fingerprint."""
+    parts = unseal(file.read_bytes(), password)
+    note = json.loads(parts["manifest.json"])
     for t, x in note["tables"].items():
-        if sha((folder / "tables" / f"{t}.txt").read_bytes()) != x["sha256"]:
+        if sha(parts[f"tables/{t}.txt"]) != x["sha256"]:
             raise Stop(f"The copy of table {t} is damaged.")
     for x in note["files"].values():
-        if sha((folder / "files" / x["copy"]).read_bytes()) != x["sha256"]:
+        if sha(parts[f"files/{x['copy']}"]) != x["sha256"]:
             raise Stop(f"The copied file {x['copy']} is damaged.")
-    return note
+    return note, parts
 
 
-def restore(folder: Path, db: str) -> dict:
+def restore(file: Path, password: str, db: str) -> dict:
     """All or nothing, and only into tables that are empty and shaped the same."""
-    note = load(folder)
+    note, parts = load(file, password)
     with psycopg.connect(db, connect_timeout=20, prepare_threshold=None) as c:
         c.execute("set local time zone 0")
         if layout(c) != note["layout"]:
@@ -154,7 +203,7 @@ def restore(folder: Path, db: str) -> dict:
             with c.cursor().copy(
                 sql.SQL("copy {} ({}) from stdin").format(sql.Identifier("public", t), cols)
             ) as into:
-                into.write((folder / "tables" / f"{t}.txt").read_bytes())
+                into.write(parts[f"tables/{t}.txt"])
         for t, cols in note["layout"].items():  # numbering continues after the highest restored row
             for name, _, _, default in cols:
                 if default.startswith("nextval("):
@@ -171,13 +220,14 @@ def restore(folder: Path, db: str) -> dict:
     return note
 
 
-def prove(folder: Path) -> dict:
+def prove(file: Path, password: str) -> dict:
     """Restore into a throwaway local database whose structure comes from the migrations."""
     import pgserver
 
-    note = load(folder)
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-        srv = pgserver.get_server(d, cleanup_mode="stop")
+    note, _ = load(file, password)
+    place = tempfile.mkdtemp(prefix="kycbot-prove-")
+    try:
+        srv = pgserver.get_server(place, cleanup_mode="stop")
         try:
             roles = "create role anon nologin; create role authenticated nologin;"
             srv.psql(roles)
@@ -186,9 +236,17 @@ def prove(folder: Path) -> dict:
                     if layout(c) == note["layout"]:
                         break
                 srv.psql(p.read_text(encoding="utf-8").split("-- private bucket")[0])
-            return restore(folder, srv.get_uri())
+            return restore(file, password, srv.get_uri())
         finally:
             srv.cleanup()
+    finally:  # the restored copy is readable, so it must really be gone
+        for _ in range(20):
+            shutil.rmtree(place, ignore_errors=True)
+            if not Path(place).exists():
+                break
+            time.sleep(0.5)
+        else:
+            print(f"DELETE THIS FOLDER BY HAND, it holds readable data: {place}")
 
 
 def tell(note: dict, words: str) -> None:
@@ -199,30 +257,49 @@ def tell(note: dict, words: str) -> None:
             print(f"  {t}: {note['tables'][t]['rows']}")
 
 
-def main(argv: list[str]) -> None:
-    if len(argv) != 2 or argv[0] not in ("take", "prove", "restore"):
-        raise Stop(__doc__)
-    what, folder = argv[0], Path(argv[1])
-    if what == "prove":
-        return tell(prove(folder), "PROVED, it restores and is identical")
-    db = getpass.getpass(
-        "Session pooler connection string, with the password in it (hidden): "
-    ).strip()
-    ref = re.match(
-        r"postgres(?:ql)?://postgres\.([a-z]{20}):.+@[a-z0-9.-]+\.pooler\.supabase\.com:5432/", db
+def ask(label: str) -> str:
+    return getpass.getpass(label + " (hidden), then Enter: ").strip().strip("\"'")
+
+
+def database() -> tuple[str, str]:
+    db = ask("Session pooler connection string")
+    if hole := re.search(r"\[YOUR-[A-Z-]*PASSWORD\]", db, re.I):
+        db = db.replace(hole[0], urllib.parse.quote(ask("Database password"), safe=""))
+    ref = re.fullmatch(
+        r"postgres(?:ql)?://postgres\.([a-z]{20}):.+@[a-z0-9.-]+\.pooler\.supabase\.com:5432/postgres",
+        db,
     )
     if not ref:
         raise Stop("That is not a Supabase Session pooler string (port 5432). Nothing was done.")
     print("Project:", ref[1])
+    return db, ref[1]
+
+
+def main(argv: list[str]) -> None:
+    if len(argv) != 2 or argv[0] not in ("take", "prove", "restore"):
+        raise Stop(__doc__)
+    what, file = argv[0], Path(argv[1])
+    if what == "prove":
+        note = prove(file, ask("Backup password"))
+        return tell(note, "PROVED, it restores and is identical")
     if what == "take":
-        key = getpass.getpass("service_role key of the same project (hidden): ").strip()
-        return tell(take(folder, db, f"https://{ref[1]}.supabase.co", key), "COPIED")
+        private_place(file)
+        password = ask("Choose a NEW password for the backup, 12 characters or more")
+        if len(password) < 12:
+            raise Stop("That is too short. Nothing was copied.")
+        if ask("The same password again") != password:
+            raise Stop("The two were not the same. Nothing was copied.")
+        db, ref = database()
+        key = ask("service_role key of the same project")
+        return tell(take(file, password, db, f"https://{ref}.supabase.co", key), "COPIED")
+    password = ask("Backup password")
+    db, ref = database()
     if (
-        input(f"This writes into {ref[1]}. Type:  restore into {ref[1]}\n> ").strip()
-        != f"restore into {ref[1]}"
+        input(f"This writes into {ref}. Type:  restore into {ref}\n> ").strip()
+        != f"restore into {ref}"
     ):
         raise Stop("Not confirmed. Nothing was changed.")
-    tell(restore(folder, db), "RESTORED (tables; upload the files folder separately)")
+    tell(restore(file, password, db), "RESTORED (tables only; the stored files are in the backup)")
 
 
 if __name__ == "__main__":

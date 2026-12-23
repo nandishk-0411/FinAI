@@ -36,6 +36,7 @@ from finai.ai import PIPELINE_VERSION
 from finai.ai.assignment import AssignmentService
 from finai.ai.case_status import escalation
 from finai.ai.communication import REASONS, CommunicationAgent, notify
+from finai.ai.jobs import held_cases
 from finai.ai.modelcall import ask
 from finai.applications import AppError
 from finai.gates import pii_guard
@@ -602,6 +603,8 @@ class Supervisor:
         """Run the supervisor for one application until it must wait, completes or is bounded."""
         if actor is not None:
             self._authorise_actor(actor, app_id)
+        if app_id in held_cases():  # blocked by the owner, whoever asks
+            return {"status": "held", "executed": 0}
         if self.run_row(app_id) is None:
             self.on_upload(app_id, "manual")
         run = self._claim(app_id)
@@ -894,6 +897,7 @@ class Supervisor:
         """A case sent in before the document reader existed has no run, so nothing would ever read
         its files and nobody could approve it. Starts the oldest such case the owner has named; one
         per call. Never on its own: such a case may hold a real person's papers."""
+        named = [n for n in named if n not in held_cases()]
         if not named:
             return False
         marks = ",".join("?" * len(named))
