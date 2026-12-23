@@ -10,8 +10,8 @@ Record private incidents and credentials outside this public repo.
 | Python, browser, lint, build | See the last entry | GitHub runs them on every push to the branch. |
 | Privacy and roles | Tested by script | `tests/security/`, `tests/agentic/`; an independent check is still open. |
 | Specialists, MCP, search | Tested | Real mode of each one is in the last entry. |
-| Preview website, database, storage | Running | Officer and manager portals open and reload there; the owner portal was checked there before the redesign only. No case can move until a document reader runs. |
-| Cloud document reader | Not running | Prepared for Azure for Students; waits for the owner's approval of the cost. |
+| Preview website, database, storage | Running | Officer and manager portals open and reload there; the owner portal was checked there before the redesign only. No case can move until the reader has its two keys. |
+| Cloud document reader | Built, not connected | On Azure since 23 December; reads made-up papers there. Waits for the owner to enter the two preview keys. |
 | Expo UX | Joined | Owner's review, real phones, Safari and Firefox are open. |
 | Architecture infographic | Not started | |
 | Production release | Not approved | Checklist in `EXPO_RELEASE_AND_INTEGRATION.md`. |
@@ -19,7 +19,7 @@ Record private incidents and credentials outside this public repo.
 ## Open owner decisions
 - Expo date and expected number of visitors.
 - Professor's latest feedback; required vs proposed new features.
-- The cloud document reader on Azure for Students: about $37.53 a month from the student credit.
+- For the release: move the one document reader to production, or pay for a second (about $37.53 a month more).
 - Final release approval.
 
 ## Handover
@@ -290,3 +290,17 @@ Results on `62f422a`, on GitHub:
   The agents ran in sample mode: no model was asked. The same has not yet been shown on the deployed preview.
 - Final code commit `fc7f070` (raw language codes no longer shown to officers): the same checks pass again, 960 Python,
   22 browser, and 7 of 7 on scans in the worker image.
+
+## 23 December 2026: the document reader on Azure
+- Owner approved $37.53 a month from the student credit. Before creating it: subscription `AzureForStudents`, spending limit on,
+  6 processors allowed and 2 used, price exactly $37.53; data in, the first 100 GB out each month and Cloud Shell cost nothing.
+- One machine in Indonesia Central, 4 GB. No inbound rule was added, password login is off. No key is on it yet.
+- On the machine, without network: sample PDF and scan read in 23 seconds; six made-up papers in two cases read, masked and
+  checked inside the 3.3 GB limit (peak 3.1 GB, which includes file cache), about a minute in all.
+- A stand-in reader that hung was restarted at the next 5-minute check, and one that was killed within seconds
+  (`worker/azure/test_recovery.sh`).
+- Switched off in 35 seconds (Azure says "deallocated") and on again in 74 seconds.
+- Fixed on the way: the machine would not have made the masked scan copies officers see (`FINAI_PREPARE_MASKED`); a reader that
+  hangs is now restarted, not only one that crashes; a new account's missing processors are explained.
+- Not done: nothing has been read on the preview yet, so the preview workflow, several cases and officers there, and the
+  redesigned owner portal there are all still open.
