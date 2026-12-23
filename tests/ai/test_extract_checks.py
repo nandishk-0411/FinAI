@@ -257,3 +257,17 @@ def test_address_proofs_have_their_own_type():
     bill = "Electricity Bill\nConsumer Number 000\nService Address 14 Example Lane\nDue Date 01/12/2026"
     assert classify(bill)[0] == "address_proof"
     assert classify("Rent Agreement between the landlord and the tenant")[0] == "address_proof"
+
+
+def test_an_upright_page_beats_noisy_upside_down_reading():
+    from types import SimpleNamespace as Ln
+
+    from finai.ai.docread import _orientation_score
+
+    def score(texts, conf):
+        lines = [Ln(text=t, conf=conf) for t in texts]
+        return _orientation_score(lines, conf)
+
+    upright = score(["The monthly rent for the shop is agreed", "from this month"], 0.9)
+    upside_down = score(["LWANNDOG ONIASSL", "NAMIDIAdS", "puno sep", "juoweesby", "umo pue"], 0.4)
+    assert upright > upside_down

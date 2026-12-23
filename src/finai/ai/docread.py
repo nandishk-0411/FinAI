@@ -211,6 +211,8 @@ _VOCAB = {
     for k in (*kws, *strong)
     for w in re.findall(r"[a-z]{3,}", k)
 } | {
+    # small words found on any English page, whatever the document is about
+    *("the and for this that between shall from with you please agreement month year".split()),
     "name",
     "date",
     "address",
@@ -228,7 +230,8 @@ def _orientation_score(lines, mean: float) -> float:
     """Upright text contains real words; sideways or upside-down OCR is high-confidence noise."""
     words = [w for ln in lines for w in re.findall(r"[a-z]{3,}", ln.text.lower())]
     hits = sum(w in _VOCAB for w in words)
-    return hits * 10 + len(lines) + mean
+    # noise makes many lines of low confidence, so the number of lines alone proves nothing
+    return hits * 10 + sum(ln.conf or 0.0 for ln in lines) * mean
 
 
 def _ocr_page(engine: OcrEngine, img, langs: list[str], limits: Limits):
