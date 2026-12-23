@@ -17,12 +17,21 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from finai.agent1.constants import LEGIBILITY_MIN
+from finai.agent1.reader import CANNOT_READ
 from finai.ai.classify import RESTRICTED, RULES, classify
 from finai.ai.fields import PageRead, QrCode, ReadStatus, TableRow
 from finai.ai.ocr import OcrEngine, OcrUnavailable, prepare_image
 from finai.uploads import TYPES
 
 UNCLASSIFIED_REASON = "We could not tell what kind of document this is."
+
+
+def only_type_unknown(reasons: list[str], values) -> bool:
+    """Every page and value was read; only the kind of paper is unknown. A new copy would not help,
+    so nobody may be told that it is hard to read: a person says what it is."""
+    return reasons == [UNCLASSIFIED_REASON] and CANNOT_READ not in values
+
+
 PDF_ACTIVE = (
     b"/JavaScript",
     b"/JS",
