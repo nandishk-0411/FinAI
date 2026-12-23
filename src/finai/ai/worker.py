@@ -15,6 +15,7 @@ import os
 import socket
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from finai.agent1.reader import CANNOT_READ
 from finai.agent1.shield import ShieldError, mask
@@ -115,7 +116,13 @@ class PipelineWorker:
                 return None
         return self.engine
 
+    def _alive(self) -> None:
+        """For the container's health check: a loop that hangs stops touching this file."""
+        if path := os.environ.get("FINAI_ALIVE_FILE"):
+            Path(path).touch()
+
     def heartbeat(self) -> None:
+        self._alive()
         eng = self.engine.name if self.engine else "none"
         if self._caps is None:  # startup capability check, cached; never blocks the heartbeat
             try:
@@ -245,6 +252,7 @@ class PipelineWorker:
 
     def _cp(self, job: dict, stage: str, data: dict | None = None) -> bool:
         assert stage in STAGES
+        self._alive()
         return self.q.checkpoint(job["id"], self.worker_id, stage, data)
 
     def _extractions(self, app_id: str) -> list[tuple[ReadDocument, list[ExtractedField]]]:

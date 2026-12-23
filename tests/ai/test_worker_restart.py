@@ -80,3 +80,12 @@ def test_a_killed_worker_loses_nothing(world):  # noqa: F811
     assert done["attempts"] == 2
     n = db.run("SELECT COUNT(*) AS n FROM document_extractions WHERE document_id=?", (doc["id"],))
     assert n[0]["n"] == 1
+
+
+def test_the_loop_shows_it_is_alive(world, tmp_path, monkeypatch):  # noqa: F811
+    from tests.ai.conftest import make_worker
+
+    mark = tmp_path / "alive"
+    monkeypatch.setenv("FINAI_ALIVE_FILE", str(mark))
+    make_worker(world).run_once()
+    assert mark.exists()

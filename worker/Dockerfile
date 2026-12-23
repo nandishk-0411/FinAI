@@ -43,7 +43,9 @@ USER worker
 # Secrets come at runtime only (never baked in): SUPABASE_DB_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 # Switches: FINAI_AI_PIPELINE=1, FINAI_DEMO_MODE=1 (synthetic only) or FINAI_REAL_KYC_ALLOWED=1.
 # Startup capability check fails the container fast when Docling/OCR cannot work (exit 1);
-# readiness = same check, run periodically. `--smoke` also converts a tiny sample (slower, use sparingly).
-HEALTHCHECK --interval=60s --timeout=30s --start-period=120s --retries=3 \
-  CMD python -m finai.ai.capabilities --check || exit 1
+# `--smoke` also converts a tiny sample (slower, use sparingly).
+# Healthy = the worker loop touched its file in the last 20 minutes (cheap; one file never takes that long).
+ENV FINAI_ALIVE_FILE=/tmp/kycbot-alive
+HEALTHCHECK --interval=60s --timeout=10s --start-period=300s --retries=3 \
+  CMD test -n "$(find /tmp/kycbot-alive -mmin -20 2>/dev/null)"
 CMD ["sh", "-c", "python -m finai.ai.capabilities --check && exec python -m finai.ai.worker"]

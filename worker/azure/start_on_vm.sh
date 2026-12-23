@@ -30,8 +30,4 @@ OMP_NUM_THREADS=2
 EOF
 docker run --rm --env-file new.env -v "$HOME_DIR/src/worker/azure:/check:ro" kycbot-doc-worker python /check/preview_check.py
 mv new.env worker.env
-docker rm -f kycbot-worker >/dev/null 2>&1 || true
-docker run -d --name kycbot-worker --restart unless-stopped --memory 3300m --memory-swap 4300m \
-  --cap-drop ALL --security-opt no-new-privileges --log-opt max-size=10m --log-opt max-file=3 \
-  --env-file worker.env kycbot-doc-worker >/dev/null
-echo STARTED
+sh "$HOME_DIR/src/worker/azure/run_reader.sh"

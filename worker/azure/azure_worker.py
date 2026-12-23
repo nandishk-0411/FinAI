@@ -5,6 +5,7 @@ Run in Azure Cloud Shell (Bash):  python3 worker/azure/azure_worker.py check
   create     make the machine, after you type the confirmation shown. This spends student credit.
   connect    ask for the two preview keys, encrypt them for the machine, start the reader.
   status     is the machine on, is the image built, is the reader running?
+  update     rebuild the reader from the commit checked out here, keeping its keys.
   stop/start switch the machine off or on (off: only the disk and address cost).
   open-ssh / close-ssh   allow SSH from this Cloud Shell only, with a key; closed again by close-ssh.
   delete     remove everything this script made.
@@ -101,24 +102,24 @@ def price(region, size):
 
 
 def usable_sizes(region):
+    """{size: its processor family} for the sizes this subscription may use here."""
     skus = az(
         "vm", "list-skus", "--location", region, "--resource-type", "virtualMachines", "--all"
     )
-    return [
-        s
-        for s in SIZES
-        if any(
-            k["name"] == s and not any(r["type"] == "Location" for r in k["restrictions"])
-            for k in skus
-        )
-    ]
+    ok = {
+        k["name"]: k["family"]
+        for k in skus
+        if not any(r["type"] == "Location" for r in k["restrictions"])
+    }
+    return {s: ok[s] for s in SIZES if s in ok}
 
 
 def cores_left(region):
-    for u in az("vm", "list-usage", "--location", region):
-        if u["name"]["value"] == "cores":
-            return int(u["limit"]) - int(u["currentValue"])
-    return 0
+    """Free processors by limit name, lower case: `cores` for all, and one for each family."""
+    return {
+        u["name"]["value"].lower(): int(u["limit"]) - int(u["currentValue"])
+        for u in az("vm", "list-usage", "--location", region)
+    }
 
 
 def monthly(hour):
@@ -137,11 +138,13 @@ def options():
         except Stop as e:
             print(f"  {region}: could not be checked. {str(e)[:200]}")
             continue
-        print(f"  {region}: {', '.join(sizes) or 'no 4 GB size offered'}; processors free: {left}")
-        if left < 2:
-            continue
-        for size in sizes:
-            if (hour := price(region, size)) is not None:
+        print(f"  {region}: processors free in total: {left.get('cores', 0)}")
+        if not sizes:
+            print("    no 4 GB size offered")
+        for size, family in sizes.items():
+            free = min(left.get("cores", 0), left.get(family.lower(), 0))
+            print(f"    {size}: processors free for it: {free}, needed: 2")
+            if free >= 2 and (hour := price(region, size)) is not None:
                 out.append((monthly(hour), region, size, hour))
     return sorted(out, key=lambda o: (o[1] != FAVOURITE, o[0]))
 
@@ -164,11 +167,15 @@ def check():
     return found[0]
 
 
-def create():
-    cost, region, size, _ = check()
-    commit = subprocess.run(
+def here():
+    return subprocess.run(
         ["git", "-C", str(HERE), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
+
+
+def create():
+    cost, region, size, _ = check()
+    commit = here()
     phrase = f"create for {cost:.2f}"
     if input(f"\nThis spends student credit. To go ahead type:  {phrase}\n> ").strip() != phrase:
         raise Stop("Not confirmed. Nothing was created.")
@@ -268,6 +275,12 @@ def status():
             "docker logs --tail 5 kycbot-worker 2>&1 | sed -E 's#postgres(ql)?://[^ ]+#[hidden]#g'; free -m | sed -n 2p; df -h / | tail -1"
         )
     )
+
+
+def update():
+    commit = here()
+    print("Rebuilding on the machine; this can take 20 minutes. Files wait in the queue meanwhile.")
+    print(on_vm((HERE / "update_on_vm.sh").read_text().replace("__COMMIT__", commit)))
 
 
 def ask(label):
@@ -450,7 +463,7 @@ def delete():
 
 COMMANDS = {
     f.__name__.replace("_", "-"): f
-    for f in (check, create, connect, status, stop, start, open_ssh, close_ssh, delete)
+    for f in (check, create, connect, status, update, stop, start, open_ssh, close_ssh, delete)
 }
 
 if __name__ == "__main__":

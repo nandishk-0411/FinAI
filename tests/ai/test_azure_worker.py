@@ -28,6 +28,7 @@ def azure(monkeypatch):
         "regions": ["Central India", "southeastasia"],
         "blocked": set(),
         "cores": 4,
+        "family": 4,
         "calls": [],
     }
 
@@ -41,9 +42,14 @@ def azure(monkeypatch):
             return [{"parameters": {"listOfAllowedLocations": {"value": world["regions"]}}}]
         if a[:2] == ("vm", "list-skus"):
             off = [{"type": "Location"}] if a[3] in world["blocked"] else []
-            return [{"name": "Standard_B2als_v2", "restrictions": off}]
+            return [
+                {"name": "Standard_B2als_v2", "family": "standardBasv2Family", "restrictions": off}
+            ]
         if a[:2] == ("vm", "list-usage"):
-            return [{"name": {"value": "cores"}, "limit": str(world["cores"]), "currentValue": 0}]
+            free = {"cores": world["cores"], "standardBasv2Family": world["family"]}
+            return [
+                {"name": {"value": k}, "limit": str(v), "currentValue": 0} for k, v in free.items()
+            ]
         return None
 
     monkeypatch.setattr(aw, "az", az)
@@ -87,6 +93,9 @@ def test_refuses_when_money_could_be_charged(azure, policy):
 
 def test_refuses_a_disabled_subscription_and_too_few_processors(azure):
     azure["cores"] = 1
+    with pytest.raises(aw.Stop, match="No 4 GB machine"):
+        aw.check()
+    azure["cores"], azure["family"] = 4, 0  # the limit of this machine type counts too
     with pytest.raises(aw.Stop, match="No 4 GB machine"):
         aw.check()
     azure["state"] = "Disabled"
@@ -151,3 +160,10 @@ def test_only_the_preview_service_key_is_accepted():
     ):
         with pytest.raises(aw.Stop):
             aw.preview_key(bad)
+
+
+def test_an_update_uses_this_commit_and_touches_no_key(azure, monkeypatch):
+    sent = []
+    monkeypatch.setattr(aw, "on_vm", lambda script: sent.append(script) or "STARTED")
+    aw.update()
+    assert aw.here() in sent[0] and "__COMMIT__" not in sent[0] and not changes(azure)
