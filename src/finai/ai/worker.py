@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import socket
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -69,6 +70,7 @@ def _mask_stored_text(read: ReadDocument) -> None:
 
 TRANSIENT_MODEL_ERRORS = ("timeout", "http_error", "rate_limited", "invalid_output")
 AI_RESUME_SECONDS = 600
+STUCK_SECONDS = 900
 
 
 class PipelineWorker:
@@ -96,6 +98,7 @@ class PipelineWorker:
         self.langs = [x.strip() for x in cfg.ocr_langs.split(",") if x.strip()] or ["en"]
         self.limits = limits or Limits(max_pages=cfg.max_pages, max_bytes=cfg.signed_upload_max)
         self.done = 0
+        self.progress = time.monotonic()
         self._caps: str | None = None
         self._engine_injected = engine is not None  # tests/demos pin the engine: stay on legacy
 
@@ -118,8 +121,19 @@ class PipelineWorker:
 
     def _alive(self) -> None:
         """For the container's health check: a loop that hangs stops touching this file."""
+        self.progress = time.monotonic()
         if path := os.environ.get("FINAI_ALIVE_FILE"):
             Path(path).touch()
+
+    def pulse(self) -> bool:
+        """Called from a side thread, so a long paper does not make the reader look stopped. A reader
+        that makes no progress at all still goes silent."""
+        if time.monotonic() - self.progress > STUCK_SECONDS:
+            return False
+        self.svc.db.run(
+            "UPDATE worker_heartbeats SET last_seen=? WHERE worker_id=?", (_now(), self.worker_id)
+        )
+        return True
 
     def heartbeat(self) -> None:
         self._alive()
@@ -652,7 +666,7 @@ def reset_case(svc, app_id: str) -> None:
 
 
 def main() -> None:  # pragma: no cover - process entry point
-    import time
+    import threading
 
     from finai.ai.llm import transport_from_env
     from finai.api.app import default_app
@@ -663,6 +677,16 @@ def main() -> None:  # pragma: no cover - process entry point
         f"worker {w.worker_id} policy={w.policy()} ocr={w._engine() and w._engine().name}",
         flush=True,
     )
+
+    def pulses() -> None:
+        while True:
+            time.sleep(30)
+            try:
+                w.pulse()
+            except Exception:  # noqa: BLE001 - the main loop reports database trouble
+                log.warning("the reader could not report in")
+
+    threading.Thread(target=pulses, daemon=True).start()
     while True:
         if w.run_once() in ("idle", "pipeline_disabled", "real_kyc_not_allowed"):
             time.sleep(3)

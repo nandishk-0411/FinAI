@@ -89,3 +89,21 @@ def test_the_loop_shows_it_is_alive(world, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setenv("FINAI_ALIVE_FILE", str(mark))
     make_worker(world).run_once()
     assert mark.exists()
+
+
+def test_a_long_paper_does_not_make_the_reader_look_stopped(world):  # noqa: F811
+    from finai.ai import worker as wk
+    from tests.ai.conftest import make_worker
+
+    w, db = make_worker(world), world.svc.db
+    w.heartbeat()
+    old = "2026-01-01T00:00:00+00:00"
+
+    def seen():
+        db.run("UPDATE worker_heartbeats SET last_seen=?", (old,))
+        w.pulse()
+        return db.run("SELECT last_seen FROM worker_heartbeats")[0]["last_seen"]
+
+    assert seen() > old  # busy with one paper: still reports in
+    w.progress -= wk.STUCK_SECONDS + 1
+    assert seen() == old  # hangs: goes silent, so people and the health check notice
