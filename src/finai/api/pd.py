@@ -259,8 +259,8 @@ def register(
             why = (
                 WITH_MANAGER
                 if escalation(svc.db, app_id)
-                else "A case with a failed check cannot be approved. Ask for a corrected document, "
-                "or escalate the case to a manager."
+                else "A case with a failed check, or a GSTIN and PAN that disagree, cannot be approved. "
+                "Ask for a corrected document, or escalate the case to a manager."
             )
             raise HTTPException(409, why) from None
         # one critical section with uploads and replacements: the evidence checked is the evidence
