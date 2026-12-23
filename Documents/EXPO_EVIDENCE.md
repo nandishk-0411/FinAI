@@ -12,7 +12,7 @@
 | Hiding personal data | privacy shield, on our own machine | no |
 | Sums, formats, missing papers, PAN and GSTIN agreement | Smart Checker | no, fixed rules |
 | Explaining what does not match, with links to the line | Investigator | yes, Gemini |
-| Questions for the officer's call, earlier visits | Case Partner | yes, Gemini; not on a screen yet |
+| Questions for the officer's call, earlier visits | Case Partner | yes, Gemini |
 | Answers for owner and officer | Reply Assistant, Copilot | yes, Gemini |
 | Every tool an AI uses | safety checkpoint before and after, each one logged | no |
 | Approve or escalate | the KYC Officer, always a person | never |

@@ -21,7 +21,7 @@ session's record, **not a release sign-off**: the owner ticks the boxes. The com
 | Copilot uses current evidence, labels history | Tested | `test_copilot.py`, `test_visits.py`, live run |
 | Human decision, policy, blocked attempts, saved once | Tested | `test_decision_gate.py`, `test_corrections.py`, `test_many_users.py` |
 | Four specialists with their real mode | Partly | Investigator, Case Partner, Reply Assistant and Copilot live on Gemini; Reader is OCR, not a model. All have screens now; the fair explanations are prepared for every case (`test_explanations.py`, live run) |
-| Private storage after reload and sign-in | Partly | on the preview: upload, reload and reopening the same file, as owner; not yet as officer or manager |
+| Private storage after reload and sign-in | Partly | on the preview: upload, reload and reopening the same file, as owner; officer and manager portals open and reload there, with no case to work on yet |
 | **Privacy and security** | | |
 | Made-up identifiers in PDF, scans, images, text; rotated and mixed language | Partly | `test_privacy_matrix.py`, `test_hidden_text.py`, `test_indian_languages.py`, `tests/ai/test_masking_release.py`, `test_docling_privacy.py`, `test_ocr_accuracy.py`. Gujarati through Docling is poor and marked as an expected failure |
 | Masked copies: pixels, hidden text, metadata | Tested | `test_masking_release.py` |

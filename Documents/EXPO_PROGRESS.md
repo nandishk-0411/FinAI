@@ -10,7 +10,7 @@ Record private incidents and credentials outside this public repo.
 | Python, browser, lint, build | See the last entry | GitHub runs them on every push to the branch. |
 | Privacy and roles | Tested by script | `tests/security/`, `tests/agentic/`; an independent check is still open. |
 | Specialists, MCP, search | Tested | Real mode of each one is in the last entry. |
-| Preview website, database, storage | Running | Signed-out pages and the owner's upload checked; officer and manager not yet tried there. |
+| Preview website, database, storage | Running | All three portals open and reload there; no case can move until a document reader runs. |
 | Cloud document reader | Not running | Prepared for Azure for Students; waits for the owner's approval of the cost. |
 | Expo UX | Joined | Owner's review, real phones, Safari and Firefox are open. |
 | Architecture infographic | Not started | |
@@ -244,3 +244,47 @@ Waiting for the owner: the preview's three secrets and database, a worker host, 
 - Not checked: live AI mode, Safari, Firefox, real phones, a screen reader. Needs the owner's review before integration.
 - The three new API pieces (Case Partner result, value corrections, report download) now have screens. No screen starts a
   specialist run; see "Needs the backend session" in the report.
+
+### 23 December 2026: preview checks and audit of the automatic workflow
+Branch `integration/expo-redesign`, code commit `62f422a`. Nothing merged into `main`, no production change, nothing bought.
+
+**Did the redesign break anything?** No. No backend call used by a screen was removed, seven were added, and the supervisor,
+assignment and manager API files were not changed by it. The faults below were older.
+
+Found by new tests and fixed:
+- A finished case waited for an officer until every file of every case in the queue had been read.
+- A case stopped by the privacy check never got an officer, so nobody could see it.
+- Suspending an officer left their open cases with them; reactivating one did not pick up waiting cases.
+- One broken case could stop assignment for all others. "Run supervisor now" always reported 0 assignments.
+  (`tests/agentic/test_workflow_audit.py`)
+- **With Hindi and Gujarati switched on, as in the worker image, every value of a clean English scan came back as "cannot
+  read".** Tesseract returns single words and they were stored as separate lines. Found by the first browser run on that
+  image (`tests/ai/test_docling_real.py`).
+- One live explanation used the word "fraudulent" and an internal check number. Such wording is now replaced or removed.
+- A sign-up address opened from a sign-in page still showed sign-in.
+
+| Component | Implemented and connected | Runs in tests | Ran live on Gemini (this laptop, made-up papers) | Ran on the preview |
+|---|---|---|---|---|
+| Reader | yes | yes, real Docling and OCR | not a model | no, no worker |
+| Smart Checker | yes | yes | fixed rules, no model | no, no worker |
+| Investigator, fair explanations | yes | yes | yes | no, no worker |
+| Case Partner, memory of earlier visits | yes | yes | yes | no, no worker |
+| Reply Assistant | yes | yes | yes | not tried |
+| Officer Copilot | yes | yes | yes | no, needs a read case |
+| Supervisor, automatic assignment | yes | yes | yes, one case | run is queued; no worker |
+| Gate 1 and Gate 2 | yes | yes, blocked calls included | fixed rules, no model | not tried |
+
+The preview has the pipeline, supervisor and demo mode on, outside AI off. Its one case waits only for a running worker.
+Not automatic, by design or missing: no screen or upload gives a case a branch, so the branch rule exists but never applies;
+cases of an officer who is only "away" stay with them until the manager moves them; `finai.eval` results are not stored on
+the preview, so the page says "Not run".
+
+Preview speed: `/api/ready` answered 25 of 25 simultaneous requests, median 0.5 s, first request after a pause 2.5 s. This
+is one light request, not a load test.
+
+Results on `62f422a`, on GitHub:
+- Python 960 passed, 0 failed, 9 skipped (tools missing there; the OCR ones run on the laptop: 13 passed, 1 expected
+  failure, Gujarati by one route). Browser 22 of 22. Production build, ruff and the worker image pass.
+- **The whole workflow in a browser on scanned papers, read by the worker image within 4 GB: 7 of 7** (`worker-image.yml`).
+  Upload, reading, assignment, masked copy, copilot, request for one file, its replacement, decision, manager override.
+  The agents ran in sample mode: no model was asked. The same has not yet been shown on the deployed preview.
