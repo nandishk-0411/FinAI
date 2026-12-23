@@ -51,7 +51,7 @@ loses no work. The reading models do need to be on the disk or in the image.
 ### Decision, 23 December 2026
 
 The owner chose **Azure for Students**: the laptop cannot free the 3 GB the reader needs (7.8 GB in total).
-The owner has completed the student signup. **No machine has been created yet**; that waits for approval of the cost.
+The owner approved the cost, and the machine was **created on 23 December 2026** in Indonesia Central. Daily use: `EXPO_WORKER_GUIDE.md`.
 
 The worker's Docker image is built and tested on GitHub's free runners by `.github/workflows/worker-image.yml` and is
 not stored anywhere, so the machine builds the same `worker/Dockerfile` from the same commit.
@@ -65,12 +65,13 @@ Central (Hyderabad), Indonesia Central and East Asia. The credit shows $100 of $
 |---|---|
 | Machine `Standard_B2als_v2`, 2 processors, 4 GB, Linux; offered to this account | $31.24 |
 | Fixed internet address (needed to reach Supabase) | $3.65 |
-| 32 GB standard SSD disk, highest price of the regions checked | $2.64 |
+| 32 GB standard SSD disk ($2.40 here; the highest price of the regions checked is used) | $2.64 |
+| Data in, and the first 100 GB out each month; Cloud Shell without a storage account | $0 |
 | **Total** | **$37.53**, about $1.23 a day, about 2.6 months on $100 |
 
 Hyderabad lists no low-cost 4 GB size; its cheapest is about $65 a month, about 1.5 months on $100.
 The database is in Mumbai, so documents would be read in Indonesia: made-up documents only.
-On 23 December Azure itself reported the subscription as `AzureForStudents`, enabled, with the spending limit **on**. The free processor count is not confirmed yet; the script checks it, and the spending limit again, before it creates anything.
+On 23 December Azure itself reported the subscription as `AzureForStudents`, enabled, with the spending limit **on**. The account may use 6 processors in each allowed region and this machine uses 2. A new account shows 0 until `Microsoft.Compute` is registered, which is free.
 
 Taxes, if any, are extra. Switched off, the disk and address still cost about $6.29 a month.
 
@@ -100,7 +101,7 @@ database project `kycbot-expo-preview`. The live site is not touched.
 
 ### Status, 23 December 2026
 
-This is a **functional testing preview**, not the final expo website: the frontend is still being redesigned.
+This is a **testing preview** with the redesigned frontend. It is not the public site.
 
 | Step | State |
 |---|---|
@@ -110,7 +111,7 @@ This is a **functional testing preview**, not the final expo website: the fronte
 | Production settings | unchanged; production secrets are limited to production, so this branch cannot read them |
 | Three secrets | entered by the owner, for this branch only |
 | Build | live since 23 December, `/api/health` and `/api/ready` answer 200 |
-| Checked | owner sign-in, refresh, upload, private storage, access rules; officer and manager not yet |
+| Checked | officer and manager portals on the redesign; owner sign-in, upload and private storage **before** the redesign. Reading files: waits for the two keys on the Azure machine |
 
 ### Step 1. Three secrets (owner)
 

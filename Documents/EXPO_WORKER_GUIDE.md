@@ -21,6 +21,7 @@ Cloud Shell forgets everything when it closes, so step 2 is needed each time. It
 | Switch it on again | `python3 worker/azure/azure_worker.py start` | about $1.23 a day |
 | Give it the two preview keys again | `python3 worker/azure/azure_worker.py connect` | |
 | Install a newer version of the reader | `python3 worker/azure/azure_worker.py update` | |
+| Open a safe line to the machine itself, for repairs only | `python3 worker/azure/azure_worker.py open-ssh`, then `close-ssh` | |
 | Remove it for good, after the expo | `python3 worker/azure/azure_worker.py delete` | nothing |
 
 - `stop` **deallocates** the machine. Shutting it down in any other way can keep the full price running.
