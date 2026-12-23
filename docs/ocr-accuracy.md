@@ -34,3 +34,12 @@ Runtime about 16 s per file on CPU (627 s for 40, includes first model load).
   symlinks (harmless). Worker host needs several GB RAM and tens of seconds per page on CPU.
 - The measurement script is not committed; rerun with `make_synthetic_scans(tmp)` plus
   `DoclingOcrBackend().read(path)`.
+
+## 23 December 2026: page size for OCR
+
+Docling enlarges each page three times before OCR. A six-page 300 dpi scan then crashed the 4 GB reader once and took 11
+minutes. `FINAI_OCR_SCALE` is now 2, and a PDF page is drawn at no more than 9 million pixels.
+
+Same files, Docling with Tesseract, 3 against 2: field accuracy equal or better on all 16 readable files (11 English from
+`ocr_bench --quick`, 5 scanned Hindi and Gujarati). The Hindi GST certificate rose from 0.75 to 1.00; English scans took
+about 18% less time. Photos at an angle and a page skewed by 3 degrees still score 0 in this test at either size.

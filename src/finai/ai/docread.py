@@ -250,7 +250,12 @@ def _ocr_page(engine: OcrEngine, img, langs: list[str], limits: Limits):
     return best[1], best[2], skew
 
 
-def _render_pdf_page(data: bytes, idx: int, dpi: int, max_pixels: int = 50_000_000):
+# An A4 page at 300 dpi. Some scanners write one point per pixel, which makes the page look four times
+# too large; drawing that at 150 dpi took 37 million pixels a page and exhausted the reader's memory.
+PAGE_PIXELS = 9_000_000
+
+
+def _render_pdf_page(data: bytes, idx: int, dpi: int, max_pixels: int = PAGE_PIXELS):
     try:
         import pypdfium2 as pdfium
     except ImportError as e:
@@ -415,7 +420,7 @@ def _read_pdf(doc, data, engine, limits, langs) -> ReadDocument | None:
             continue
         if engine is None:
             raise OcrUnavailable("scanned page and no OCR engine")
-        img = _render_pdf_page(data, i, limits.render_dpi, limits.max_pixels)
+        img = _render_pdf_page(data, i, limits.render_dpi)
         _add_ocr_page(doc, img, i + 1, engine, limits, langs)
         lineno += 1
     return None

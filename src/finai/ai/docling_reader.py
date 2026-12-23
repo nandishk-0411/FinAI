@@ -72,6 +72,11 @@ def available_engines() -> set[str]:
     return out
 
 
+# Docling draws the page again at this size for OCR. Its default (3) made 58 million pixels of a page we
+# already scaled to 3000: too much for a 4 GB reader, and no more accurate (docs/ocr-accuracy.md).
+OCR_SCALE = float(os.environ.get("FINAI_OCR_SCALE", "2"))
+
+
 # ------------------------------------------------------------------ converters (cached: cold start is slow)
 def _converter(kind: str, engine: str | None, langs: tuple[str, ...], scale: float):
     key = (kind, engine, langs, round(scale, 2))
@@ -96,6 +101,7 @@ def _converter(kind: str, engine: str | None, langs: tuple[str, ...], scale: flo
                 lang=[LANG_TESSERACT[lg] for lg in langs if lg in LANG_TESSERACT] or ["eng"],
                 tesseract_cmd=find_tesseract() or "tesseract",
                 path=td,
+                scale=OCR_SCALE,
                 mode=OcrMode.FULL_PAGE,
             )
         else:
@@ -518,7 +524,7 @@ def _read_pdf(doc, data, limits, opts, state, langs):
         else:
             for pg in range(a, b + 1):  # rasterise at opts.dpi, then the same route as an image
                 dpi = native_dpi(reader.pages[pg - 1]) if opts.dpi == dr.ReadOptions().dpi else None
-                img = dr._render_pdf_page(data, pg - 1, dpi or opts.dpi, limits.max_pixels)
+                img = dr._render_pdf_page(data, pg - 1, dpi or opts.dpi)
                 engine_used = _ocr_pil(doc, img, pg, opts, state, langs)
     doc.engine = engine_used
     return None

@@ -274,3 +274,39 @@ def test_an_upright_page_beats_noisy_upside_down_reading():
     upright = score(["The monthly rent for the shop is agreed", "from this month"], 0.9)
     upside_down = score(["LWANNDOG ONIASSL", "NAMIDIAdS", "puno sep", "juoweesby", "umo pue"], 0.4)
     assert upright > upside_down
+
+
+def test_a_badly_read_table_is_not_called_a_wrong_total():
+    lines = [
+        "Profit and Loss Account",
+        "4,250,000.00  3,810,000.00",
+        "Other Income  32,000.00",
+        "Purchases  2,980,000.00  2,705,000.00",
+        "Total Expenses  3,700,000.00  3,383,000.00",
+    ]
+    r = by_kind(run_checks([got(lines)[:2]]), "table_total")
+    assert [x.status for x in r] == [Verification.NOT_VERIFIED]
+
+
+def test_an_empty_form_gives_no_names():
+    f = got(
+        ["Legal Name", "Total Number of Additional Places", "Trade Name, if any  Sr. No. Address"]
+    )
+    assert not {"legal_name", "trade_name"} & set(f[2])
+
+
+def test_a_page_with_a_huge_declared_size_is_drawn_no_larger_than_a4_at_300_dpi():
+    import io
+
+    from PIL import Image
+
+    from finai.ai.docread import PAGE_PIXELS, _render_pdf_page
+    from finai.ai.redact_derivative import _render_pages
+
+    b = io.BytesIO()
+    Image.new("RGB", (2481, 3508), "white").save(b, "PDF", resolution=72)
+    for im in (
+        _render_pdf_page(b.getvalue(), 0, 300),
+        next(_render_pages("a.pdf", b.getvalue()))[1],
+    ):
+        assert im.width * im.height <= PAGE_PIXELS * 1.01

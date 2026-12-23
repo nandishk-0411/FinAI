@@ -149,6 +149,10 @@ _AMOUNTS = {"total_assets", "total_liabilities", "net_profit"}
 _DATES = {"date_of_registration", "invoice_date", "date_of_birth"}
 
 
+# the next heading of an empty form is not somebody's name
+_FORM_WORDS = re.compile(r"(?i)\b(number|total|address|designation|signature|sr|s\.?no|date)\b")
+
+
 def _cells(text: str) -> list[str]:
     # a ruled line beside the text is often read as a bar
     cells = [c for x in re.split(r"\s{2,}|\t", text) if (c := x.strip(" |"))]
@@ -169,7 +173,7 @@ def _fits(name: str, value: str) -> bool:
     if not value or len(value) > 200 or _printed(value) or ":" in value:
         return False
     if name in _NAMES:
-        return not re.search(r"\d", value) and len(value) <= 80
+        return not (re.search(r"\d", value) or len(value) > 80 or _FORM_WORDS.search(value))
     if name in _AMOUNTS:
         return _num(value) is not None
     if name in _DATES or name.endswith("date"):

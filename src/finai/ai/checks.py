@@ -273,6 +273,7 @@ def run_checks(
     # 9. financial arithmetic: running totals and balance sheet
     for d, _ in docs:
         run: list[Decimal] = []
+        shapes: set[int] = set()  # how many amounts each row had; 0 = its label could not be read
         for r in d.table_rows:
             amt = _dec(r.amounts[-1]) if r.amounts else None
             if amt is None:
@@ -287,22 +288,30 @@ def run_checks(
                         f"Rows add up to {sum(run)}, but the subtotal states {amt}.",
                         [f"{d.document_id}:v{d.version}:p{r.page}:l{r.line}"],
                     )
-                run = [amt]  # taxes below are added to the subtotal, not to the rows again
+                run, shapes = [amt], set()  # taxes below are added to the subtotal, not to the rows
             elif re.match(r"(?i)\s*(grand\s+)?total", r.cells[0]):
                 if run:
                     s = sum(run)
                     ok = abs(s - amt) <= Decimal("0.01")
+                    # a row without a label, or rows of different widths outside an invoice, mean the
+                    # table was read with gaps: that is no proof of an error in the document
+                    gaps = 0 in shapes or (
+                        d.doc_type != "tax_invoice" and len(shapes | {len(r.amounts)}) > 1
+                    )
                     add(
                         "table_total",
-                        V.MATCHED if ok else V.DISCREPANCY,
+                        V.MATCHED if ok else V.NOT_VERIFIED if gaps else V.DISCREPANCY,
                         "Rows add up to the stated total."
                         if ok
+                        else "The total could not be checked: part of the table was not read clearly."
+                        if gaps
                         else f"Rows add up to {s}, but the document states {amt}.",
                         [f"{d.document_id}:v{d.version}:p{r.page}:l{r.line}"],
                     )
-                run = []
+                run, shapes = [], set()
             else:
                 run.append(amt)
+                shapes.add(0 if r.cells[0] in r.amounts else len(r.amounts))
     assets = _vals(allf, "total_assets")
     liab = _vals(allf, "total_liabilities", "total_liabilities_and_equity")
     if assets and liab:

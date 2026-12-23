@@ -20,7 +20,8 @@ from finai.ai.ocr import OcrLine, OcrUnavailable, RapidOcrEngine, TesseractEngin
 from finai.pii import sensitive_spans
 from finai.redaction import allowed_words
 
-MAX_PIXELS = 40_000_000
+MAX_PIXELS = 40_000_000  # an uploaded picture larger than this is refused
+PAGE_PIXELS = 9_000_000  # a PDF page is drawn no larger than A4 at 300 dpi
 DPI = 200
 PAD = 3  # pixels added around each box
 MIN_CONF = 0.6  # a word read with less confidence than this is never copied
@@ -192,7 +193,7 @@ def _render_pages(name: str, data: bytes):
         try:
             for i in range(len(pdf)):
                 w, h = pdf[i].get_size()
-                scale = min(DPI / 72, (MAX_PIXELS / max(w * h, 1)) ** 0.5)
+                scale = min(DPI / 72, (PAGE_PIXELS / max(w * h, 1)) ** 0.5)
                 yield i, pdf[i].render(scale=scale).to_pil().convert("RGB")
         finally:
             pdf.close()
