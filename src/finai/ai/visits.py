@@ -104,7 +104,7 @@ def prepare_partner(svc, app_id: str) -> bool:
                 "required": False,
             }
         )
-    decider = svc.decider
+    decider = svc.decider_for(app_id)
     state = json.dumps([supported, decider.name], sort_keys=True)
     key = hashlib.sha256(state.encode()).hexdigest()[:24]
     before = (svc.run_row(app_id) or {}).get("case_partner") or {}

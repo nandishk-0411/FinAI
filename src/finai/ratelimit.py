@@ -34,6 +34,7 @@ LIMITS: dict[str, tuple[int, int]] = {
         60,
     ),  # session refresh, per refresh cookie (fairness, not a bypass guard)
     "user_write": (30, 60),  # uploads, analysis, chat posts, per signed-in user
+    "user_ai": (10, 60),  # questions and reports a model may write, per signed-in user
     "user_originals": (60, 60),  # original-document views, per signed-in user
 }
 CLEANUP_CHANCE = 0.02

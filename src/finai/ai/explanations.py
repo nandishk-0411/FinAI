@@ -71,7 +71,7 @@ def prepare(svc, app_id: str, *, rules_only: bool = False) -> bool:
     if svc.row(app_id)["status"] == "decided" or (now := _current(svc, app_id)) is None:
         return False
     found, blocked = now
-    decider = SampleDecisionClient() if rules_only or blocked else svc.decider
+    decider = SampleDecisionClient() if rules_only or blocked else svc.decider_for(app_id)
     facts = {
         "checks": [
             {

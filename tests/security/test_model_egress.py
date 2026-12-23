@@ -118,9 +118,10 @@ def _app(tmp_path, monkeypatch, *, external: bool, env: dict | None = None, **ov
     return c
 
 
-def _drive_every_agent(c) -> dict[str, int]:
+def _drive_every_agent(c, started=lambda aid: None) -> dict[str, int]:
     """Run each agent once; returns how many HTTP answers were not server errors."""
     aid = new_case(c)
+    started(aid)
     upload(c, aid, "gst.pdf", synth.digital_pdf([synth.GST_LINES]))
     upload(c, aid, "pan.pdf", synth.digital_pdf([synth.PAN_LINES]))
     wrong = ["TAX INVOICE", "Invoice No: INV-77", "Quantity: 10", "Rate: 150", "Total: 1600"]
@@ -211,3 +212,19 @@ def test_every_agent_uses_the_single_gemini_setting_and_obeys_the_switch(
             "copilot",
         ):
             assert marker in bodies, marker
+
+
+def test_nothing_about_a_blocked_case_reaches_a_model(tmp_path, monkeypatch, wire):  # noqa: F811
+    """Its files are not read; its chat, copilot and report must not reach Gemini either."""
+    c = _app(
+        tmp_path,
+        monkeypatch,
+        external=True,
+        env={"FINAI_LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "test-key"},
+        decision_backend="",
+        anthropic_key="",
+    )
+    codes = _drive_every_agent(c, lambda aid: monkeypatch.setenv("FINAI_HOLD_CASES", aid))
+    assert all(v < 500 for v in codes.values()), codes
+    assert [str(r.url) for r in wire] == []
+    assert c.svc.db.run("SELECT count(*) n FROM document_extractions")[0]["n"] == 0

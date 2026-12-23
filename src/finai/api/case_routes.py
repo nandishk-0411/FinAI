@@ -23,6 +23,7 @@ from finai.ai import case_views as views
 from finai.ai import copilot as cp
 from finai.ai import decision_gate, hooks, masked_view, report, report_page
 from finai.ai.case_status import officer_display_name
+from finai.ai.jobs import held_cases
 from finai.ai.llm import transport_from_env
 from finai.ai.views_schema import ensure_schema
 from finai.applications import AppError
@@ -153,13 +154,16 @@ def replace_document(
     return new
 
 
-def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
+def register_cases(app: FastAPI, *, who, role, svc, audit, queue, user_limit) -> None:
+    ai_cap = [Depends(user_limit("user_ai"))]  # one person cannot use up the model for everybody
     ensure_schema(svc.db)
     owner_only = Depends(role("owner"))
     officer_only = Depends(role("officer"))
     app.state.case_transport = "env"  # tests may set a Transport or None
 
-    def transport():
+    def transport(app_id: str):
+        if app_id in held_cases():
+            return None  # blocked by the owner: no model hears about it
         t = app.state.case_transport
         return transport_from_env() if t == "env" else t
 
@@ -234,7 +238,7 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
         mine(u, app_id)
         return safe(svc.messages(app_id, u))
 
-    @app.post("/api/owner/applications/{app_id}/chat")
+    @app.post("/api/owner/applications/{app_id}/chat", dependencies=ai_cap)
     def owner_chat(app_id: str, b: ChatIn, u=owner_only):
         mine(u, app_id)
         return safe(svc.chat(u, app_id, b.message, False))
@@ -418,11 +422,11 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
             }
         )
 
-    @app.post("/api/officer/cases/{app_id}/copilot")
+    @app.post("/api/officer/cases/{app_id}/copilot", dependencies=ai_cap)
     def copilot(app_id: str, b: CopilotIn, u=officer_only):
         assigned(u, app_id)
         try:
-            out = cp.ask(svc, queue, app_id, u, b.message, transport(), svc.cfg.ai_external)
+            out = cp.ask(svc, queue, app_id, u, b.message, transport(app_id), svc.cfg.ai_external)
         except cp.CopilotError as e:
             raise HTTPException(e.status, e.message) from None
         return safe(out)
@@ -443,9 +447,9 @@ def register_cases(app: FastAPI, *, who, role, svc, audit, queue) -> None:
         rep = safe(report.ensure(svc, queue, app_id)["officer"])
         return as_file(app_id, report_page.officer(rep), u)
 
-    @app.post("/api/officer/cases/{app_id}/report/refresh")
+    @app.post("/api/officer/cases/{app_id}/report/refresh", dependencies=ai_cap)
     def officer_report_refresh(app_id: str, u=officer_only):
         assigned(u, app_id)
-        rep = report.ensure(svc, queue, app_id, transport(), svc.cfg.ai_external, force=True)
+        rep = report.ensure(svc, queue, app_id, transport(app_id), svc.cfg.ai_external, force=True)
         audit.append(u.id, u.role, "report.refresh", app_id, {"version": rep["version"]})
         return safe(rep["officer"])
