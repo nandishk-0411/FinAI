@@ -36,6 +36,7 @@ HOURS, IP_HOUR, DISK_MONTH = (
 )  # address and 32 GB disk, the highest of the regions checked 23 Dec 2026
 REF = "duupnlwjavjvofjsjqki"  # kycbot-expo-preview
 LIVE = "xzkbwcqskmdhwsskehnp"  # the live site; only connect-production uses it
+BLOCKED = ("APP-de79d165", "APP-faa6a2db")  # the same two as in start_on_vm.sh
 HOLE = re.compile(r"\[YOUR-(?:DATABASE-)?PASSWORD\]", re.I)  # Supabase has used both
 
 
@@ -386,10 +387,11 @@ def connect_production():
     cases = input("Old cases it may read, with commas (Enter for none):\n> ").replace(" ", "")
     if cases and not re.fullmatch(r"APP-[0-9a-f]{8}(,APP-[0-9a-f]{8})*", cases):
         raise Stop("That is not a list of case numbers. Nothing was changed.")
-    if "APP-de79d165" in cases:
-        phrase = "the photos in APP-de79d165 are made up"
-        if input(f"That case is blocked. To release it type:  {phrase}\n> ").strip() != phrase:
-            raise Stop("Not confirmed. Nothing was changed.")
+    for case in BLOCKED:
+        if case in cases:
+            phrase = f"the photos in {case} are made up"
+            if input(f"{case} is blocked. To release it type:  {phrase}\n> ").strip() != phrase:
+                raise Stop("Not confirmed. Nothing was changed.")
     connect("production", LIVE, cases)
 
 

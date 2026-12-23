@@ -205,10 +205,11 @@ def test_the_live_site_needs_a_typed_confirmation_and_its_own_keys(azure, monkey
         with pytest.raises(aw.Stop):
             aw.connect_production()
     assert not asked
-    typed = ["move the reader to production", "APP-de79d165", "yes"]  # blocked until confirmed
-    monkeypatch.setattr("builtins.input", lambda _: typed.pop(0))
-    with pytest.raises(aw.Stop):
-        aw.connect_production()
+    for case in aw.BLOCKED:  # until confirmed
+        typed = ["move the reader to production", f"APP-0a1b2c3d,{case}", "yes"]
+        monkeypatch.setattr("builtins.input", lambda _: typed.pop(0))  # noqa: B023
+        with pytest.raises(aw.Stop):
+            aw.connect_production()
     assert not asked
     typed = ["move the reader to production", "APP-0a1b2c3d, APP-11112222"]
     monkeypatch.setattr("builtins.input", lambda _: typed.pop(0))

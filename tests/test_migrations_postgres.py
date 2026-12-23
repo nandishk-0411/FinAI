@@ -304,6 +304,9 @@ def test_a_case_from_before_the_reader_can_be_carried_on_after_the_release(
     ws = new.get(f"/api/officer/cases/{aid}/workspace", headers=officer)
     assert ws.status_code == 200, ws.text
     assert not ws.json()["approval"]["can_approve"]  # unread files are never approvable
+    db.run("update documents set stage='finished'")  # as the check before the reader left it
+    said = new.get(f"/api/officer/cases/{aid}/workspace", headers=officer).json()["documents"]
+    assert [d["check_outcome"]["label"] for d in said] == ["Not read by the document reader yet"]
     assert new.get(f"/api/owner/applications/{aid}/overview", headers=owner).is_success
 
     worker = make_worker(new)
