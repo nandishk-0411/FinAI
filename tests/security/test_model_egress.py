@@ -123,6 +123,8 @@ def _drive_every_agent(c) -> dict[str, int]:
     aid = new_case(c)
     upload(c, aid, "gst.pdf", synth.digital_pdf([synth.GST_LINES]))
     upload(c, aid, "pan.pdf", synth.digital_pdf([synth.PAN_LINES]))
+    wrong = ["TAX INVOICE", "Invoice No: INV-77", "Quantity: 10", "Rate: 150", "Total: 1600"]
+    upload(c, aid, "invoice.pdf", synth.digital_pdf([wrong]))  # gives the explanations a finding
     upload(c, aid, "bank.pdf", b"%PDF-1.4 damaged")  # makes the supervisor and comms agent act
     make_worker(c, sample_mode=False, transport=transport_from_env()).drain()
     oid = c.svc.db.run("SELECT id FROM users WHERE email='off@example.com'")[0]["id"]

@@ -226,7 +226,8 @@ def sample_report(payload: dict) -> InvestigationReport:
         else "officer_review"
     )
     return InvestigationReport(
-        summary=f"{len(findings)} findings and {len(discs)} discrepancies from rule-based checks. A reviewer must decide.",
+        summary=f"{len(findings)} finding{'s' * (len(findings) != 1)} from rule-based checks, "
+        f"{len(discs)} of them {'a discrepancy' if len(discs) == 1 else 'discrepancies'}. A reviewer must decide.",
         findings=findings[:20],
         discrepancies=discs[:20],
         missing_information=missing,

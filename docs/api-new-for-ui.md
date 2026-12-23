@@ -60,3 +60,15 @@ work: fetch it, turn the response into a blob and save that, as the original-fil
 
 The copilot can now answer "Was this business here before?" (new tool `list_earlier_visits`). `record_sources` then
 contains `case_memory_chunks`; suggested label: "Earlier visits". No other change.
+
+## Added after the redesign
+
+- **Fair explanations** are now prepared by the worker for every case, from its current checks. They stay in
+  `investigator.issues` of `GET /api/applications/{id}`. `citations` now hold evidence ids (`doc-...:v1:p1:l6`), which open like
+  every other evidence link; a finding about a whole file cites its check id instead. `decider` starts with `rules only` when
+  no model wrote them. They are empty while a replaced file is being read. Missing papers are not explained: they are
+  in `missing_evidence`.
+- **Corrections** in the workspace carry `document_id`.
+- **Chat messages** (`GET /api/applications/{id}/chat`) carry `automatic: true` for a case update and `false` for an answer.
+- **Wording:** "KYC Officer" everywhere; officers read "the other documents" instead of "your other documents".
+- **Decision form:** nothing is selected at first, and "Record decision" needs a choice.

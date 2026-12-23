@@ -502,6 +502,46 @@ EXPLAIN = {
         ["Ink smudge or a fold made the entry unreadable.", "The photo was taken in poor light."],
         "A clear rescan, or the officer confirming the value in person.",
     ),
+    "totals": (
+        "The figures may have been changed after the statement was prepared.",
+        [
+            "A digit was read wrongly from the scan.",
+            "A line, an adjustment or a rounding entry is not shown on this page.",
+        ],
+        "The original statement, or a copy from the bank or accountant that issued it.",
+    ),
+    "name": (
+        "The papers may belong to two different businesses.",
+        [
+            "One paper uses the trade name and the other the registered name.",
+            "The name was shortened or spelled differently.",
+        ],
+        "A registration paper that shows both the registered and the trade name.",
+    ),
+    "address": (
+        "The business may not operate from the address it declared.",
+        [
+            "The business moved and one paper is older.",
+            "One paper shows the registered address and the other the shop.",
+        ],
+        "A recent utility bill or rent agreement for the current address.",
+    ),
+    "duplicate": (
+        "One paper may have been sent twice in place of a different one.",
+        [
+            "The same file was chosen twice by accident.",
+            "A second upload was made because the first seemed to fail.",
+        ],
+        "The paper that the second upload was meant to be.",
+    ),
+    "future_date": (
+        "The paper may have been prepared for a date that has not come yet.",
+        [
+            "The day and the month were swapped.",
+            "A digit of the date was read wrongly from the scan.",
+        ],
+        "A clear copy that shows the date, or the issuer's confirmation of it.",
+    ),
     "clause": (
         "A banking document signed by one partner alone may not bind the firm.",
         [

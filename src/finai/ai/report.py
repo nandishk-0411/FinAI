@@ -20,7 +20,7 @@ from finai.agent3.gate import APPROVAL, client_safe
 from finai.agents.reply_assistant import PROMISE
 from finai.ai import PIPELINE_VERSION
 from finai.ai import case_facts as cf
-from finai.ai.case_status import VERIFICATION_NOTE
+from finai.ai.case_status import VERIFICATION_NOTE, for_staff
 from finai.ai.llm import LlmError, Transport, structured_call
 from finai.ai.privacy import PrivacyBlocked, PrivacyGate
 from finai.ai.wording import label
@@ -162,7 +162,7 @@ def owner_progress_summary(
     if reqs:
         parts.append(f"{len(reqs)} item(s) need your attention.")
     if stage.stage != "Completed":
-        parts.append("A bank officer makes the final decision.")
+        parts.append("A KYC Officer makes the final decision.")
     template = " ".join(parts)
     payload = {
         "stage": stage.stage,
@@ -341,7 +341,7 @@ def _officer_template(facts: dict) -> str:
         f"{n} document(s) received for {facts['app']['business_name']}: {ok} readable and "
         f"consistent, {bad} needing a clearer copy. {disc} discrepancy check(s) open and {miss} "
         "required document type(s) missing. Nothing here has been verified against an official "
-        "source. This report records findings only; a bank officer makes the decision."
+        "source. This report records findings only; a KYC Officer makes the decision."
     )
 
 
@@ -410,7 +410,7 @@ def build_report(
                 "version": e["version"],
                 "uploaded_at": e["doc"]["created_at"],
                 "sha256": e["doc"]["sha256"],
-                "check_outcome": {k: e["outcome"][k] for k in ("code", "label", "detail")},
+                "check_outcome": for_staff(e["outcome"]),
                 "verification": VERIFICATION_NOTE,
                 "previous_versions": [
                     {

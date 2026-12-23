@@ -117,6 +117,9 @@ def replace_document(
                 "UPDATE ai_case_results SET status='stale_replaced', updated_at=? WHERE application_id=?",
                 (now, app_id),
             )
+            svc.db.run(  # explanations of the replaced file's findings are no longer current
+                "UPDATE agent_runs SET investigator_json=NULL WHERE application_id=?", (app_id,)
+            )
             svc._stage(app_id, old_doc_id, "superseded", "Replaced by a newer version.")
             svc._stage(app_id, new_id, "saved", "Replacement stored privately and recorded.")
             svc._touch(app_id, "draft")

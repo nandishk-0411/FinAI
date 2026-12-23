@@ -256,7 +256,7 @@ def test_masked_values_are_never_reported_as_the_same_person():
 def test_an_officer_name_does_not_repeat_the_role():
     assert officer_display_name("Demo Officer") == "Officer Demo"
     assert officer_display_name("Demo Credit Officer") == "Officer Demo"
-    assert officer_display_name("Officer") == "Your bank officer"
+    assert officer_display_name("Officer") == "Your KYC Officer"
     assert officer_display_name("Anita Sharma") == "Officer A. Sharma"
 
 

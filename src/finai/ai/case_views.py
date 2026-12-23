@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from finai.ai import PIPELINE_VERSION, visits
 from finai.ai import case_facts as cf
-from finai.ai.case_status import VERIFICATION_NOTE, progress
+from finai.ai.case_status import VERIFICATION_NOTE, for_staff, progress
 from finai.ai.report import final_summary, owner_progress_summary, requirements
 from finai.ai.wording import label, sentence
 from finai.ai.worker import TRANSIENT_MODEL_ERRORS
@@ -37,7 +37,7 @@ def _doc_owner(e: dict, locked: bool) -> dict:
         "size_bytes": d["size_bytes"],
         "status": {"code": o["code"], "label": o["label"], "detail": o["detail"]},
         "verification": VERIFICATION_NOTE,
-        "final_decision": "Not part of document checks. Only a bank officer decides.",
+        "final_decision": "Not part of document checks. Only a KYC Officer decides.",
         "needs_replacement": o["needs_replacement"],
         "can_replace": not locked,
         "failure_reason": o["detail"] if o["needs_replacement"] else None,
@@ -227,7 +227,7 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
                 "uploaded_at": d["created_at"],
                 "sha256": d["sha256"],
                 "stage": d["stage"],
-                "check_outcome": {k: e["outcome"][k] for k in ("code", "label", "detail")},
+                "check_outcome": for_staff(e["outcome"]),
                 "verification": VERIFICATION_NOTE,
                 "reading": {
                     "status": ex.get("status"),
@@ -322,7 +322,10 @@ def workspace(facts: dict, svc, app_id: str) -> dict:
         },
         "case_partner": visits.view(svc, app_id),
         "corrections": [
-            {k: c[k] for k in ("field_name", "corrected_value", "reason", "created_at")}
+            {
+                **{k: c[k] for k in ("field_name", "corrected_value", "reason", "created_at")},
+                "document_id": c["document_id"],
+            }
             for c in facts["corrections"]
         ],
         "jobs": facts["jobs"],

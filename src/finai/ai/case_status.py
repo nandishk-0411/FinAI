@@ -60,7 +60,7 @@ STAGE_TEXT = {
     "Checking": "We are checking what was read for completeness and consistency.",
     "Investigation": "Your file is being looked at in more detail before it goes to a person.",
     "Additional Documents Required": "We need one or more documents from you to go further.",
-    "Officer Review": "A bank officer is reviewing your application.",
+    "Officer Review": "A KYC Officer is reviewing your application.",
     "Completed": "The bank has recorded a decision on your application.",
 }
 
@@ -187,7 +187,7 @@ def document_outcome(
         return base | {
             "code": "replacement_requested",
             "label": "Replacement requested",
-            "detail": f"Your bank officer asked for a replacement: {requested_reason}",
+            "detail": f"Your KYC Officer asked for a replacement: {requested_reason}",
             "needs_replacement": True,
         }
     if (
@@ -245,6 +245,20 @@ def document_outcome(
     }
 
 
+def for_staff(outcome: dict) -> dict:
+    """The same outcome as an officer reads it: these sentences are written to the owner."""
+
+    def say(t: str) -> str:
+        t = t.replace("Your KYC Officer asked", "A KYC Officer asked")
+        return t.replace("your other documents", "the other documents")
+
+    return {
+        "code": outcome["code"],
+        "label": say(outcome["label"]),
+        "detail": say(outcome["detail"]),
+    }
+
+
 def progress(stage: str) -> int:
     """Rough 0..100 position for a progress bar; Additional Documents Required holds its place."""
     return {
@@ -265,7 +279,7 @@ def officer_display_name(full_name: str | None) -> str:
     # "Demo Officer" is a name plus the role: the role is said once, in front
     parts = [p for p in parts if p.lower() not in ("officer", "kyc", "credit")]
     if not parts:
-        return "Your bank officer"
+        return "Your KYC Officer"
     if len(parts) == 1:
         return f"Officer {parts[0].title()}"
     return f"Officer {parts[0][0].upper()}. {parts[-1].title()}"

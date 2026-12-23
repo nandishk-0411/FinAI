@@ -53,17 +53,16 @@ opened. Each case now starts from an empty screen (`Officer.tsx`, `Owner.tsx`), 
 `scan.png` in the browser tests needs an OCR engine (`pip install -e .[ocr]`). Without one, the owner upload test fails on
 any branch.
 
-## Needs the backend session
+## Backend questions, answered
 
-1. **Copilot sample answers** hide ordinary words ("No partner [HIDDEN] document"), which makes them hard to read.
-2. **Wording from the API:** "1 discrepancies"; "bank officer" where the product says KYC Officer; the officer's file note
-   says "your other documents", which is written for the owner.
-3. **Trends:** no history is stored, so the manager console shows current totals only.
-4. **Owner messages:** automatic updates and Reply Assistant answers have the same sender, so the page labels both "KYCBOT".
-5. **Fair explanations** (one worrying reading beside the everyday ones) come only from `POST /api/applications/{id}/analyze`,
-   which the worker does not run. No screen starts it, so new cases show "has not run". Could the worker prepare it too?
-6. `corrections[]` in the workspace names the field but not the document, so the list cannot say which file was corrected.
-7. The Decision form opens with Approve selected, as before. Starting with nothing selected would be safer.
+1. **Copilot sample answers hide ordinary words:** kept on purpose. The text is quoted from a document, where every word that
+   is not known to be safe is hidden, because names have no reliable label.
+2. **Wording from the API:** fixed.
+3. **Trends:** still open. No history is stored, so the manager console shows current totals only.
+4. **Owner messages:** fixed. Automatic updates and Reply Assistant answers are labelled apart.
+5. **Fair explanations:** fixed. The worker prepares them for every case from its current checks.
+6. **Corrections:** fixed. The list names the file.
+7. **Decision form:** fixed. It opens with nothing selected.
 
 ## Screenshots
 

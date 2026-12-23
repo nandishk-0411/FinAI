@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from finai.agent1.redact import PAN
 from finai.agent1.shield import ShieldError, mask
-from finai.ai import PIPELINE_VERSION
+from finai.ai import PIPELINE_VERSION, explanations
 from finai.ai import corrections as fixes
 from finai.ai.jobs import JobQueue, requeue_application
 from finai.ai.llm import transport_from_env
@@ -233,6 +233,7 @@ def register_ai(app: FastAPI, *, who, role, svc, audit, queue: JobQueue, writer)
             ),
         )
         fixes.refresh_checks(svc, app_id)
+        explanations.prepare(svc, app_id, rules_only=True)  # the findings may have changed
         audit.append(
             u.id,
             u.role,

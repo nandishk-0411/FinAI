@@ -142,5 +142,5 @@ def test_document_outcome_never_claims_official_verification():
 def test_officer_display_name():
     assert officer_display_name("Anita Sharma") == "Officer A. Sharma"
     assert officer_display_name("anita") == "Officer Anita"
-    assert officer_display_name("") == "Your bank officer"
+    assert officer_display_name("") == "Your KYC Officer"
     assert "@" not in officer_display_name("x@y.com Rao")

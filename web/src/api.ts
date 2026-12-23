@@ -119,7 +119,7 @@ export type App = {
   id: string; business_name: string; journey_type: string; assigned_branch: string | null; assigned_officer_id: string | null;
   status: string; created_at: string; updated_at: string; documents: number;
 };
-export type Msg = { id: string; audience: string; sender_role: string; body: string; is_draft: boolean; escalated_to_officer: boolean; citations: unknown[]; created_at: string };
+export type Msg = { id: string; audience: string; sender_role: string; /** A case update, not an answer to a question. */ automatic?: boolean; body: string; is_draft: boolean; escalated_to_officer: boolean; citations: unknown[]; created_at: string };
 export type ChatOut = { message: Msg; reply: Msg | null; draft?: Msg; escalated?: boolean };
 export type Invite = { code: string; branch: string | null; staff_level: string; expires_at: string | null; state: string; created_at: string };
 export type AuditRow = { id: number; actor_role: string | null; action: string; target_id: string | null; details: Record<string, unknown>; entry_hash: string; created_at: string };
@@ -190,7 +190,7 @@ export type Workspace = {
   replacement_history: { old_document_id: string; new_document_id: string; old_filename: string; replaced_at: string }[];
   customer_communication: CaseMsg[]; customer_drafts: CaseMsg[];
   decision: { outcome: string; at: string; by: string | null } | null;
-  corrections: { field_name: string; corrected_value: string; reason: string; created_at: string }[]; jobs: { id: string; document_id: string; stage: string; status: string; attempts: number; max_attempts: number; failure_code: string | null }[];
+  corrections: { document_id: string; field_name: string; corrected_value: string; reason: string; created_at: string }[]; jobs: { id: string; document_id: string; stage: string; status: string; attempts: number; max_attempts: number; failure_code: string | null }[];
   pipeline_version: string; human_review_required: boolean; original_access?: string;
 };
 export type Citation = { evidence_id: string; document_id: string; type: string | null; page: number; field: string | null; text: string };

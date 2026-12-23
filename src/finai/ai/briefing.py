@@ -84,5 +84,5 @@ def build_briefing(
         },
         "pipeline_version": PIPELINE_VERSION,
         "human_review_required": True,
-        "note": "This briefing does not approve or reject anyone. A bank officer decides.",
+        "note": "This briefing does not approve or reject anyone. A KYC Officer decides.",
     }

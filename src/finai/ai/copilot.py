@@ -537,7 +537,7 @@ def _finish(
     answer = plain(tools.name_documents((answer or "").strip()))
     if APPROVAL.search(answer) or OUTCOME_LANGUAGE.search(answer):
         tools.flags.add("decision_language_removed")
-        answer, valid, insufficient = "I can't give a decision. A bank officer decides.", [], False
+        answer, valid, insufficient = "I can't give a decision. A KYC Officer decides.", [], False
     try:
         answer = mask(answer, strict=False).text
     except ShieldError:

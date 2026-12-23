@@ -144,7 +144,7 @@ function Evidence({ d, onOpen }: { d: Workspace; onOpen: (e: EvidenceRef) => voi
           })}</tbody></table></div>
       )}
       {d.corrections.length > 0 && <><h3>Corrections by an officer</h3><p className="muted">The readings above are kept as they were.</p>
-        <ul className="check-list" aria-label="Corrections">{d.corrections.map((c, i) => <li key={i} className="check-row"><div className="check-h"><b>{titleCase(c.field_name)}: <span className="mono">{c.corrected_value}</span></b><small className="muted">{fmtTime(c.created_at)}</small></div><p>{c.reason}</p></li>)}</ul></>}
+        <ul className="check-list" aria-label="Corrections">{d.corrections.map((c, i) => <li key={i} className="check-row"><div className="check-h"><b>{titleCase(c.field_name)}: <span className="mono">{c.corrected_value}</span></b><small className="muted">{d.documents.find((x) => x.document_id === c.document_id)?.filename ?? "an earlier file"} · {fmtTime(c.created_at)}</small></div><p>{c.reason}</p></li>)}</ul></>}
     </Card>
   );
 }
@@ -198,7 +198,7 @@ const CHOICES: { id: "APPROVE" | "REQUEST_RESCAN" | "ESCALATE_HARD_FAIL"; label:
   { id: "ESCALATE_HARD_FAIL", label: "Escalate", help: "Escalate this case instead of approving it." },
 ];
 function Decision({ d, s, id, offline, reload, go }: { d: Workspace; s: Session; id: string; offline: boolean; reload: () => void; go: (t: Tab) => void }) {
-  const [choice, setChoice] = useState<(typeof CHOICES)[number]["id"]>("APPROVE");
+  const [choice, setChoice] = useState<(typeof CHOICES)[number]["id"] | null>(null); // a person picks one; nothing is suggested
   const [reason, setReason] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -210,8 +210,9 @@ function Decision({ d, s, id, offline, reload, go }: { d: Workspace; s: Session;
   const acknowledged = ack.filter((c) => open_.some((b) => b.code === c));
   const blocked = choice === "APPROVE" && (hard.length > 0 || acknowledged.length < open_.length || (open_.length > 0 && reason.trim().length < 20));
   async function record() {
+    if (!choice) return;
     setBusy(true); setErr("");
-    try { await api.decide(s, id, choice, reason.trim(), { evidence_version: d.approval.evidence_version, acknowledged }); setAck([]); setOk("Decision recorded and written to the permanent history."); setConfirm(false); setReason(""); reload(); }
+    try { await api.decide(s, id, choice, reason.trim(), { evidence_version: d.approval.evidence_version, acknowledged }); setAck([]); setOk("Decision recorded and written to the permanent history."); setConfirm(false); setReason(""); setChoice(null); reload(); }
     catch (x) { setErr(errText(x)); setConfirm(false); if (x instanceof ApiError && x.status === 409) reload(); /* already saved, or the evidence moved: show what is true now */ } finally { setBusy(false); }
   }
   const dec = d.decision;
@@ -236,13 +237,13 @@ function Decision({ d, s, id, offline, reload, go }: { d: Workspace; s: Session;
         <label htmlFor="reason">Your reason</label>
         <textarea id="reason" className="field" rows={3} value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} placeholder="Explain your reasoning in at least 10 characters. It is stored with the decision." />
         <div className="err" role="alert">{err}</div>{ok && <div className="okmsg" role="status"><CheckCircle2 size={14} aria-hidden="true" /> {ok}</div>}
-        {choice === "APPROVE" && open && hard.length > 0 && <Callout tone="warn" title="This case cannot be approved yet"><ul className="plain-list">{hard.map((b) => <li key={b.code}><AlertTriangle size={14} aria-hidden="true" /> {b.text}</li>)}</ul></Callout>}
+        {(choice ?? "APPROVE") === "APPROVE" && open && hard.length > 0 && <Callout tone="warn" title="This case cannot be approved yet"><ul className="plain-list">{hard.map((b) => <li key={b.code}><AlertTriangle size={14} aria-hidden="true" /> {b.text}</li>)}</ul></Callout>}
         {choice === "APPROVE" && open && hard.length === 0 && open_.length > 0 && (
           <fieldset className="choices">
             <legend>Approving over open findings: tick each one you have reviewed and justify it (20+ characters)</legend>
             {open_.map((b) => <label key={b.code} className="choice"><input type="checkbox" checked={acknowledged.includes(b.code)} onChange={(e) => setAck(e.target.checked ? [...acknowledged, b.code] : acknowledged.filter((x) => x !== b.code))} /><span>{b.text}</span></label>)}
           </fieldset>)}
-        <button className="btn primary" disabled={offline || busy || !open || blocked || reason.trim().length < 10} onClick={() => setConfirm(true)}>Record decision</button>
+        <button className="btn primary" disabled={offline || busy || !open || !choice || blocked || reason.trim().length < 10} onClick={() => setConfirm(true)}>Record decision</button>
       </Card>
       <section className="sec"><h2>Decision history</h2>
         {rep.error ? <ErrorState message={rep.error} onRetry={() => void rep.reload()} /> : !rep.data ? <Skeleton lines={2} label="Loading decision history" /> : rep.data.decision_history.length === 0 ? <p className="muted">No decision has been recorded on this case.</p>

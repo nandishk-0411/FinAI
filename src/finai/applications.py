@@ -647,16 +647,16 @@ class ApplicationService:
 
     def _agents(self, app_id: str, caller: str) -> None:
         """Agents 2 and 3. Their inputs come through the MCP gateway; the run is traced there."""
+        if self.cfg.ai_pipeline:  # both work from the worker's current checks, not the old reader
+            from finai.ai import explanations, visits
+
+            explanations.prepare(self, app_id)
+            visits.prepare_partner(self, app_id)
+            return
         ctx = self.gateway.call(
             "get_application_context", {"application_id": app_id, "audience": "officer"}, caller
         )
         inv = inv_mod.investigate(ctx["facts"], self.decider)
-        if self.cfg.ai_pipeline:
-            from finai.ai import visits
-
-            self._save_run(app_id, investigator=inv)
-            visits.prepare_partner(self, app_id)
-            return
         mem = self.gateway.call(
             "search_case_memory",
             {"application_id": app_id, "query": "explanation reason difference visit", "k": 12},
@@ -975,7 +975,7 @@ class ApplicationService:
                 decision = {
                     **decision,
                     "outcome": "RESCAN_ANSWERED",
-                    "message": "You sent new papers. A bank officer will take another look.",
+                    "message": "You sent new papers. A KYC Officer will take another look.",
                 }
         events = [
             {
@@ -1128,12 +1128,18 @@ class ApplicationService:
         rows = self.db.run(
             "SELECT * FROM chat_messages WHERE application_id=? ORDER BY created_at, id", (app_id,)
         )
+        sent = self.db.run(
+            "SELECT message_id FROM communication_log WHERE application_id=?", (app_id,)
+        )
+        automatic = {
+            r["message_id"] for r in sent
+        }  # written by the case, not a reply to a question
         out = []
         for r in rows:
             r = dict(r)
             if viewer.role == "owner" and (r["audience"] != "owner" or r["is_draft"]):
                 continue  # owners never see officer-side notes or unsent drafts
-            out.append(self._pub_msg(r))
+            out.append(self._pub_msg(r) | {"automatic": r["id"] in automatic})
         return out
 
     def chat(self, user: User, app_id: str, text: str, escalate: bool = False) -> dict:

@@ -170,6 +170,7 @@ test.describe.serial("agentic KYC scenario", () => {
     await expect(page.getByRole("heading", { name: "Safety and activity" })).toBeVisible();
     await page.getByRole("tab", { name: /^Decision/ }).click();
     await expect(page.getByText("This case cannot be approved yet")).toBeVisible();
+    await page.getByRole("radio", { name: /^Approve/ }).check();
     await expect(page.getByRole("button", { name: "Record decision" })).toBeDisabled();
     // copilot: a case question, cited evidence chips that jump to the document and page
     const q = page.getByLabel("Ask about this case");
@@ -257,6 +258,10 @@ test.describe.serial("agentic KYC scenario", () => {
     await expect(inv.getByText("Previous versions (1)")).toBeVisible();
     await o.page.getByRole("tab", { name: "Decision" }).click();
     await o.page.getByLabel("Your reason").fill("All documents read clearly and agree after the replacement.");
+    // nothing is selected for the officer: a reason alone records nothing
+    for (const r of await o.page.getByRole("radio").all()) await expect(r).not.toBeChecked();
+    await expect(o.page.getByRole("button", { name: "Record decision" })).toBeDisabled();
+    await o.page.getByRole("radio", { name: /^Approve/ }).check();
     // required papers are missing: approval stays locked until the officer has acknowledged that
     await expect(o.page.getByRole("button", { name: "Record decision" })).toBeDisabled();
     await o.page.getByRole("checkbox", { name: /^Missing: / }).check();

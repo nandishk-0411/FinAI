@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 
 from finai.agent1.reader import CANNOT_READ
 from finai.agent1.shield import ShieldError, mask
-from finai.ai import PIPELINE_VERSION, masked_view, visits
+from finai.ai import PIPELINE_VERSION, explanations, masked_view, visits
 from finai.ai import corrections as fixes
 from finai.ai.briefing import build_briefing
 from finai.ai.checks import CheckResult, overall
@@ -553,6 +553,11 @@ class PipelineWorker:
                 "provider": outcome.provider,
             },
         )
+        if self.q.heartbeat(job["id"], self.worker_id):
+            try:  # helpful for the officer, never a reason to fail the case
+                explanations.prepare(svc, app_id)
+            except Exception:  # noqa: BLE001
+                log.warning("explanations could not be prepared for %s", app_id)
         if blocked:
             return self._fail(
                 job,

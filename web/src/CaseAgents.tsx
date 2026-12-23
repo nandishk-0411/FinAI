@@ -3,7 +3,7 @@ import { Calculator, History, Search, SearchCheck } from "lucide-react";
 import { api, errText, type CaseCheck, type MemoryChunk, type Session, type Specialists, type Workspace } from "./api";
 import { fmtTime, titleCase, type Tone } from "./plain";
 import { Callout, Card, Chip, EmptyState, ErrorState, ModeBadge, Skeleton, SplitBar, Timeline, useLoad } from "./ds";
-import { CheckRow, EvLinks, LineLinks } from "./caseParts";
+import { CheckRow, EVID, EvLinks, LineLinks } from "./caseParts";
 
 type Common = { d: Workspace; onEvidence: (id: string) => void; go: (t: "documents" | "comms" | "decision") => void };
 const MISSING = new Set(["document_completeness", "required_field", "signature"]);
@@ -74,6 +74,7 @@ export function Investigator({ d, s, onEvidence, onLine }: Common & { s: Session
               </div>
               <p className="settle"><b>What would settle it</b> {x.settlement_document}</p>
               <LineLinks cites={x.citations} docs={d.documents} onLine={onLine} />
+              <EvLinks ids={x.citations.filter((c) => EVID.test(c))} onOpen={onEvidence} docs={d.documents} />
             </article>))}
       </section>
       <div className="grid-2">
