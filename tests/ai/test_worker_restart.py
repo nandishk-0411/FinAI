@@ -138,3 +138,17 @@ def test_a_stuck_reader_does_not_get_its_attempt_back(world):  # noqa: F811
     assert w.stopping() == 0
     w._alive()
     assert w.stopping() == 1
+
+
+def test_a_reader_that_has_grown_ends_between_papers_but_never_for_ever(tmp_path):
+    from finai.ai import worker
+
+    f = tmp_path / "status"
+    f.write_text("Name:\tpython\nVmRSS:\t 2097152 kB\nVmSwap:\t 1048576 kB\n")
+    assert worker.memory_mb(str(f)) == 3072
+    assert worker.memory_mb(str(tmp_path / "missing")) == 0
+    assert worker.worn_out(3, 3072, 2900)
+    assert not worker.worn_out(2, 3072, 2900)  # some work first
+    assert not worker.worn_out(9, 2000, 2900)
+    assert not worker.worn_out(9, 9999, 0)  # off unless the machine sets a limit
+    worker.tidy_memory()

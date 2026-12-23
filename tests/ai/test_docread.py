@@ -209,3 +209,24 @@ def test_missing_ocr_engine_is_a_clear_error(monkeypatch):
     monkeypatch.setattr("finai.ai.ocr.find_tesseract", lambda: None)
     with pytest.raises(OcrUnavailable):
         make_engine("tesseract")
+
+
+def test_pdf_pages_are_drawn_safely_by_many_threads():
+    """PDFium is not made for threads: without the lock this stops the whole program."""
+    pytest.importorskip("pypdfium2")
+    from concurrent.futures import ThreadPoolExecutor
+
+    from tests.ai import synth
+
+    from finai.ai.docread import _render_pdf_page, pdf_page_count
+
+    data = synth.digital_pdf([synth.GST_LINES, synth.PAN_LINES])
+    want = [_render_pdf_page(data, i, 60).tobytes() for i in range(2)]
+
+    def draw(n: int) -> bool:
+        return (
+            pdf_page_count(data) == 2 and _render_pdf_page(data, n % 2, 60).tobytes() == want[n % 2]
+        )
+
+    with ThreadPoolExecutor(8) as pool:
+        assert all(pool.map(draw, range(200)))

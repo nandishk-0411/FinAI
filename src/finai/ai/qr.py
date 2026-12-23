@@ -56,17 +56,10 @@ _LOOKALIKE = str.maketrans("OQISBZG", "0015826")  # letters that a scan turns in
 
 
 def _images(name: str, data: bytes):
-    from finai.ai.docread import PAGE_PIXELS, _render_pdf_page
+    from finai.ai.docread import PAGE_PIXELS, _render_pdf_page, pdf_page_count
 
     if name.lower().endswith(".pdf"):
-        import pypdfium2 as pdfium
-
-        pdf = pdfium.PdfDocument(data)
-        try:
-            pages = len(pdf)
-        finally:
-            pdf.close()
-        for i in range(pages):
+        for i in range(pdf_page_count(data)):
             yield i + 1, _render_pdf_page(data, i, 200)
         return
     from PIL import Image, ImageOps

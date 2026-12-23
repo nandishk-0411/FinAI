@@ -704,6 +704,35 @@ def reset_case(svc, app_id: str) -> None:
     )
 
 
+def memory_mb(status: str = "/proc/self/status") -> int:
+    """What this process holds in memory and swap; 0 where the system does not say."""
+    try:
+        text = Path(status).read_text()
+    except OSError:
+        return 0
+    kb = [ln.split()[1] for ln in text.splitlines() if ln.startswith(("VmRSS:", "VmSwap:"))]
+    return sum(map(int, kb)) // 1024
+
+
+def tidy_memory() -> None:
+    """Give memory that is no longer used back to the machine; the C library keeps it otherwise."""
+    import ctypes
+    import gc
+
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
+def worn_out(rounds: int, used_mb: int, limit_mb: int) -> bool:
+    """Reading many papers makes the process grow until the machine kills it in the middle of one.
+    Above the limit it ends between two papers instead and is started again. `rounds` stops a limit
+    that is too low from restarting it for ever without any work done."""
+    return 0 < limit_mb < used_mb and rounds >= 3
+
+
 def main() -> None:  # pragma: no cover - process entry point
     import signal
     import threading
@@ -741,9 +770,19 @@ def main() -> None:  # pragma: no cover - process entry point
     threading.Thread(target=pulses, daemon=True).start()
     if can_wait:
         threading.Thread(target=wait_for_stop, daemon=True).start()
+    limit, papers = int(os.environ.get("FINAI_RECYCLE_MB", "0")), 0
     while True:
-        if w.run_once() in ("idle", "pipeline_disabled", "real_kyc_not_allowed"):
+        did = w.run_once()
+        if did in ("idle", "pipeline_disabled", "real_kyc_not_allowed"):
             time.sleep(3)
+        elif did not in ("supervised", "resumed"):  # a paper was read or a masked copy made
+            papers += 1
+            tidy_memory()
+            used = memory_mb()
+            print(f"memory after {papers}: {used} MB", flush=True)
+            if worn_out(papers, used, limit):
+                print("starting afresh to free memory; no paper is being read", flush=True)
+                os._exit(0)
 
 
 if __name__ == "__main__":
