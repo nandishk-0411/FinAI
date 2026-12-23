@@ -20,16 +20,19 @@ refused masked copy is not requested again on its own; the owner never sees inte
       (`EXPO_TEST_REPORT.md`).
 - [x] The branch passes CI and "Worker image" (`f691b10`; release branch `65e2ee3`).
 - [ ] The owner has tried the preview in all three roles.
-- [ ] The preview opens and signs in quickly on another network; see the open fault in `EXPO_TEST_REPORT.md`, section 7.
+- [x] The preview opens quickly: 20 new browsers, slowest 2.0 s (`EXPO_TEST_REPORT.md`, section 7).
 - [x] The document reader has read the test invoice on the preview (`/api/ready` says `document_reader: running`).
 
-**B. Backup (owner)**. The Supabase plan is the free one, so do not count on a ready backup to restore from.
-- [ ] Note the time and the row counts of `users`, `applications`, `documents`, `decisions`. On 23 December production held 8 users,
-      5 cases, 8 files and 1 decision (13 MB).
-- [ ] Take a full copy with `pg_dump --format=custom` **version 17 or newer** (the server is 17.12), from the Session pooler
-      address. Keep it off this public repository. Copy the 8 files of the private storage bucket too: a database copy holds no files.
-- [ ] Prove it: restore into an empty local or spare database with `pg_restore`, and compare the row counts. A backup that was
-      never restored does not count.
+**B. Backup (owner)**. The Supabase plan is the free one, so do not count on a ready backup to restore from. `pg_dump` on the project
+laptop is version 16 and refuses this server (17.12), and a database dump holds none of the uploaded files. `scripts/backup.py` copies
+every table at one moment, read-only, and every stored file.
+- [ ] `python scripts/backup.py take C:\Users\<you>\KYCBOT-backup`. It asks for the **Session pooler** string (port 5432) with the
+      password in it, and the service_role key; both stay hidden. It refuses a folder inside a Git project. The copy holds personal data.
+- [ ] `python scripts/backup.py prove <the same folder>`. It restores into an empty local database built from our migrations and compares
+      every table byte for byte. **No "PROVED", no release.** Tested on production's structure with made-up data
+      (`tests/test_migrations_postgres.py`), not yet on production.
+- [ ] On 23 December production held 9 users, 5 cases, 8 files and 1 decision.
+- To go back to it: an empty Supabase project with the same four migrations, then `backup.py restore`, then upload the files folder.
 
 **C. Database (owner)**
 - [ ] Apply to production in this order: `20261221130000_ai_pipeline`, `20261222000001_agentic_supervisor`,
@@ -37,6 +40,7 @@ refused masked copy is not requested again on its own; the owner never sees inte
       `20261222000400_revoke_browser_grants`. They only add things, or take browser rights away, so the version now live keeps
       working. Compared on 23 December by reading production's table and column names: it has exactly the four older steps, and nothing
       clashes. Tested on a copy of that structure (`tests/test_migrations_postgres.py`), not on production itself.
+- [ ] One step at a time through Supabase's own migration tool, the way the preview was done; stop at the first error.
 - [ ] Row counts are unchanged; the Supabase security adviser shows nothing new; the live site still works.
 
 **D. Settings (owner)**, Vercel, Production only
@@ -55,17 +59,27 @@ refused masked copy is not requested again on its own; the owner never sees inte
 
 - The session secret and the storage key of production were entered again on 23 December, after the version now live was built. This
   release is the first to use them: everyone signs in again, and uploads must be tried first after the release.
-- **The old cases:** production has 3 cases in review whose files the reader has never seen. It will read them by itself when idle. If any holds a real
-  person's papers, decide about it **before** the reader is connected.
+- `FINAI_LLM_PROVIDER` and `GEMINI_API_KEY` stay unset on production until the preview check with Gemini has passed and the owner approves it.
+- Settings act only on the next build, so enter them **before** the merge. The version now live keeps its own.
 
-**E. Document reader (owner)**
-- [ ] One worker with 4 GB on the production database. The Azure script accepts **only the preview project**, on purpose: the project
-      name is fixed in `azure_worker.py`, `preview_check.py` and `start_on_vm.sh`. Moving it needs a reviewed change to those three, then
-      `connect` with the two production keys, typed by the owner. One machine can serve one database.
-- [ ] Order: database steps first, then settings and release, then the reader. Until the reader runs, uploads are kept and wait.
-- [ ] Choose: (1) move the preview machine to production for the expo, at no extra cost, but then the preview has no reader; or
-      (2) a second machine, about $37.53 a month more. The account's limit allows it, but the $100 then lasts about 5 weeks.
-- [ ] The machine must run the same version as the site: `azure_worker.py update` from the released commit.
+**The three old cases.** The reader has never seen their files, and it reads an old case only when the owner has named it
+(`FINAI_ADOPT_CASES`, asked for by `connect-production`; empty means none).
+
+| Case | Files | Proposal |
+|---|---|---|
+| APP-cf4b0936 | 3 text files, 479 bytes together: a test | may be named |
+| APP-1e441a66 | 1 text file, 62 bytes: a test | may be named |
+| APP-de79d165 | **4 JPEG photos**, 0.6 MB: may be a real person's papers. Not opened | not named. The owner looks first; real papers are removed |
+
+A case that is not named stays as it is and cannot be approved. If its owner adds a file, the whole case is read: so look at
+APP-de79d165 before the reader is connected. It has no officer, so nobody sees its photos now.
+
+**E. Document reader (owner)**: the existing machine moves; no second one, no extra cost. The preview then has no reader.
+- [ ] Database steps first, then settings and release, then the reader. Until it runs, uploads are kept and wait.
+- [ ] In Cloud Shell: `python3 worker/azure/azure_worker.py update` from the released commit, then `connect-production`. It asks for a typed
+      confirmation, the cases above and the two production keys, encrypts them for the machine, and starts only if both open production
+      and the database steps are there. If anything is refused, the machine keeps serving the preview.
+- [ ] Back to the preview: `python3 worker/azure/azure_worker.py go-back`. The preview's keys stay on the machine for this.
 - [ ] Credit: read what is left on the day. If the credit runs out the machine stops and files wait unread.
 
 **F. Release (owner)**
@@ -76,7 +90,8 @@ refused masked copy is not requested again on its own; the owner never sees inte
 
 ## 3. After the release
 
-- [ ] **First: sign in with Google** in each role. It was not tested on the preview, which has passwords only.
+- [ ] **First: sign in with Google** in each role. The sign-in code is the same as on the version now live, all 9 accounts are linked to Google, and
+      the new sign-in page was checked in Google-only mode for each role; the real round trip through Google can only be tried here.
 - [ ] Sign in as each role; upload one made-up invoice with a wrong total; ask for a new file; replace it; decide.
 - [ ] Reload and sign in again: everything is still there. Download both reports.
 - [ ] Manager page: worker alive, figures right, audit history unbroken.
@@ -87,7 +102,7 @@ refused masked copy is not requested again on its own; the owner never sees inte
 1. Vercel → Deployments → the previous production deployment (`2416791`, `dpl_2HQBJG6u4reAwJ7km168hpaxn9Dj`) → Promote (or Instant Rollback).
    It keeps the settings it was built with. The older code ignores the
    added tables, which the migration tests check.
-2. Set `FINAI_AI_PIPELINE=0` to stop new reading jobs, and stop the worker.
+2. `python3 worker/azure/azure_worker.py go-back`: the reader leaves production at once.
 3. Leave the added tables in place. Restore the backup only if data itself is wrong.
 4. On the expo day keep the local demo ready as the last resort.
 
