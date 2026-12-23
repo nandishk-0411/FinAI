@@ -24,6 +24,7 @@ from finai.agents.investigator import investigate
 EXPLAINED = {
     "invoice_math": "invoice_math",
     "table_total": "totals",
+    "planted_instructions": "text written to steer a computer",
     "balance_sheet": "totals",
     "gstin_checksum": "gstin",
     "gstin_pan_match": "pan",

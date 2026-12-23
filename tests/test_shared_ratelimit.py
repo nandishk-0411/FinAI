@@ -86,7 +86,8 @@ def test_denial_reports_retry_after_within_the_window(url):
     assert not v.allowed and 1 <= v.retry_after <= 30
 
 
-def test_counter_expires_and_old_rows_are_cleaned(url):
+def test_counter_expires_and_old_rows_are_cleaned(url, monkeypatch):
+    monkeypatch.setattr("finai.ratelimit.CLEANUP_CHANCE", 0)  # else a hit sometimes cleans first
     a, b = two_instances(url)
     for _ in range(2):
         a.hit("signin", "5.5.5.5", 2, 1)

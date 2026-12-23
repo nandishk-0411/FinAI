@@ -122,6 +122,15 @@ def run_checks(
             p.quality != "ok" for p in d.pages
         ):
             add("readability", V.UNREADABLE, f"{what}: one or more pages are hard to read.")
+        planted = [f for f in fs if f.suspected_injection]
+        if planted:  # ignored by every agent, but the officer must know that somebody tried
+            add(
+                "planted_instructions",
+                V.DISCREPANCY,
+                f"{what}: contains text written to steer a computer or its reader, not business "
+                "information. It was ignored. Treat this document with care.",
+                [f.evidence.evidence_id for f in planted],
+            )
         # 8. required fields and signature
         for spec in REQUIRED_FIELDS.get(d.doc_type, ()):
             if not _vals(fs, spec):
