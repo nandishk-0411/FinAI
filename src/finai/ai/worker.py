@@ -99,6 +99,7 @@ class PipelineWorker:
         self.limits = limits or Limits(max_pages=cfg.max_pages, max_bytes=cfg.signed_upload_max)
         self.done = 0
         self.progress = time.monotonic()
+        self._renewed: set[str] = set()  # masked copies this run already tried to renew
         self._caps: str | None = None
         self._engine_injected = engine is not None  # tests/demos pin the engine: stay on legacy
 
@@ -179,7 +180,9 @@ class PipelineWorker:
         if job is None:
             if self._resume_ai():
                 return "resumed"
-            return "supervised" if self._supervise() else "idle"
+            if self._supervise():
+                return "supervised"
+            return "renewed" if self._renew_masked_copy() else "idle"
         try:
             res = self._process(job)
         except Exception:  # noqa: BLE001 - never let one job kill the worker; record a sanitised failure
@@ -260,7 +263,7 @@ class PipelineWorker:
             r = self.run_once()
             if r in ("idle", "pipeline_disabled", "real_kyc_not_allowed"):
                 break
-            if r != "supervised":
+            if r not in ("supervised", "renewed"):
                 out.append(r)
         return out
 
@@ -457,6 +460,30 @@ class PipelineWorker:
             )
         except Exception:  # noqa: BLE001 - no copy is shown; reading the case must not fail
             log.warning("masked copy could not be prepared for %s", doc["id"])
+
+    def _renew_masked_copy(self) -> bool:
+        """With nothing to read: copies made by older masking rules are never shown, so make the
+        newest such file a new one. Each file is tried once per run."""
+        if os.environ.get("FINAI_PREPARE_MASKED") != "1":
+            return False
+        rows = self.svc.db.run(
+            "SELECT d.id, d.application_id, e.result_json FROM documents d "
+            "JOIN document_extractions e ON e.document_id=d.id AND e.superseded_at IS NULL "
+            "WHERE d.superseded_at IS NULL AND NOT EXISTS (SELECT 1 FROM derivative_cache c "
+            "WHERE c.document_id=d.id AND c.generator=?) ORDER BY d.created_at DESC",
+            (masked_view.GENERATOR,),
+        )
+        row = next((r for r in rows if r["id"] not in self._renewed), None)
+        if row is None:
+            return False
+        self._renewed.add(row["id"])
+        try:
+            facts = json.loads(row["result_json"] or "{}")
+            doc = self.svc.doc_row(row["id"])
+            masked_view.cached_derivative(self.svc, row["application_id"], doc, facts)
+        except Exception:  # noqa: BLE001 - no copy is shown; the reader must go on
+            log.warning("masked copy could not be renewed for %s", row["id"])
+        return True
 
     def _fail(self, job: dict, code: str, detail: str, retryable: bool) -> str:
         res = (

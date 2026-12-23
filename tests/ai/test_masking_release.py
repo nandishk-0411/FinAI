@@ -183,6 +183,21 @@ def test_worker_prepares_the_copy_for_hosts_without_ocr(world, monkeypatch):
     assert [bytes(r["data"]) for r in rows] == [b"MASKED"]
     assert rows[0]["generator"] == masked_view.GENERATOR
 
+    # new masking rules: the old copy is never shown again, and an idle reader makes the new one
+    monkeypatch.setattr(masked_view, "GENERATOR", "next-rules")
+    w = make_worker(world)
+    assert w.drain() == []
+    rows = world.svc.db.run("SELECT generator FROM derivative_cache")
+    assert sorted(r["generator"] for r in rows)[-1] == "next-rules" and len(rows) == 2
+
+    # a file whose copy cannot be made is tried once, not for ever
+    monkeypatch.setattr(masked_view, "GENERATOR", "rules-that-fail")
+    calls = []
+    monkeypatch.setattr(masked_view, "make_derivative", lambda *a, **k: calls.append(1) or 1 / 0)
+    assert w._renewed and w.drain() == []
+    w._renewed.clear()
+    assert w.drain() == [] and len(calls) == 1
+
 
 def test_extracted_names_are_not_returned_to_the_officer(world):
     from tests.ai.test_worker import make_worker, new_case, upload

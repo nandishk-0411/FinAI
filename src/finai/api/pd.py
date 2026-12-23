@@ -341,14 +341,14 @@ def register(
             raise HTTPException(409, why)
         from finai.ai import visits
         from finai.ai.communication import notify
-        from finai.ai.report import refresh_after_change
+        from finai.ai.report import asked_for, refresh_after_change
 
         notify(
             svc.db,
             svc.row(app_id)["owner_user_id"],
             app_id,
             "decision",
-            "Your KYC officer asked for clearer or additional documents."
+            asked_for(b.reason)
             if b.decision == "REQUEST_RESCAN"
             else "A KYC officer recorded a decision on your application."
             if b.decision == "APPROVE"

@@ -102,3 +102,17 @@ def test_an_escalated_case_does_not_stop_other_cases(world):
     assert decide(world, aid, "ESCALATE_HARD_FAIL", WHY).status_code == 200
     second = second_visit(world, INV_GOOD)
     assert world.svc.row(second)["assigned_officer_id"]
+
+
+def test_the_owner_reads_what_the_officer_asked_for(world):
+    aid, _ = case_with_invoice(world, INV_GOOD)
+    want = "Please send the last three months of bank statements."
+    assert decide(world, aid, "REQUEST_RESCAN", want).status_code == 200
+    assert want in str(overview(world, aid)["outstanding"]) and want in bell(world, world.owner)
+    # words an owner must not be sent are held back, and the request still arrives
+    assert (
+        decide(world, aid, "REQUEST_RESCAN", "Call 9876543210, risk score low.").status_code == 200
+    )
+    said = str(overview(world, aid)["outstanding"]) + bell(world, world.owner)
+    assert "9876543210" not in said and "risk score" not in said
+    assert "clearer or additional documents" in said

@@ -96,6 +96,17 @@ OFFICER_SYSTEM = (
 _cache: dict[str, tuple[str, dict]] = {}
 
 
+def asked_for(reason: str) -> str:
+    """What the owner is told when an officer asks for more documents: the officer's own words, or
+    the general sentence when those words hold something an owner must not be sent."""
+    from finai.ai.communication import gates
+
+    words = " ".join((reason or "").split())
+    if not words or gates(words):
+        return "Your KYC officer asked for clearer or additional documents."
+    return f"Your KYC officer asked for more documents: {words}"
+
+
 def requirements(facts: dict) -> list[dict]:
     """What the owner still has to do, in owner-safe words, from stored facts."""
     out: list[dict] = []
@@ -120,7 +131,9 @@ def requirements(facts: dict) -> list[dict]:
             {
                 "kind": "rescan_requested",
                 "document_id": None,
-                "message": "Your reviewer asked for clearer or additional documents.",
+                "message": asked_for(
+                    facts["decisions"][-1]["reason"] if facts["decisions"] else ""
+                ),
                 "blocking": True,
             }
         )
