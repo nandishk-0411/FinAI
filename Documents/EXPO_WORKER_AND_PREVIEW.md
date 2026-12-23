@@ -111,7 +111,7 @@ This is a **testing preview** with the redesigned frontend. It is not the public
 | Production settings | unchanged; production secrets are limited to production, so this branch cannot read them |
 | Three secrets | entered by the owner, for this branch only |
 | Build | live since 23 December, `/api/health` and `/api/ready` answer 200 |
-| Checked | officer and manager portals on the redesign; owner sign-in, upload and private storage **before** the redesign. Reading files: waits for the two keys on the Azure machine |
+| Checked | officer and manager portals on the redesign; owner portal, uploads, private storage and reading files on Azure: `EXPO_TEST_REPORT.md` |
 
 ### Step 1. Three secrets (owner)
 

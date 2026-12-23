@@ -10,8 +10,8 @@ Record private incidents and credentials outside this public repo.
 | Python, browser, lint, build | See the last entry | GitHub runs them on every push to the branch. |
 | Privacy and roles | Tested by script | `tests/security/`, `tests/agentic/`; an independent check is still open. |
 | Specialists, MCP, search | Tested | Real mode of each one is in the last entry. |
-| Preview website, database, storage | Running | Officer and manager portals open and reload there; the owner portal was checked there before the redesign only. No case can move until the reader has its two keys. |
-| Cloud document reader | Built, not connected | On Azure since 23 December; reads made-up papers there. Waits for the owner to enter the two preview keys. |
+| Preview website, database, storage | Tested end to end | All three portals, 10 owners and 4 officers at once: `EXPO_TEST_REPORT.md`. |
+| Cloud document reader | Running for the preview | On Azure since 23 December. One paper at a time, so a crowd uploading together waits. |
 | Expo UX | Joined | Owner's review, real phones, Safari and Firefox are open. |
 | Architecture infographic | Not started | |
 | Production release | Not approved | Checklist in `EXPO_RELEASE_AND_INTEGRATION.md`. |
@@ -304,3 +304,10 @@ Results on `62f422a`, on GitHub:
   hangs is now restarted, not only one that crashes; a new account's missing processors are explained.
 - Not done: nothing has been read on the preview yet, so the preview workflow, several cases and officers there, and the
   redesigned owner portal there are all still open.
+
+## 23 December 2026: the whole workflow on the preview, with the Azure reader
+- The owner entered the two preview keys. Upload, reading, checks, assignment, copilot, replacement, decision, repeat application
+  and manager figures ran on the preview with several people at once. Results, faults and fixes: `EXPO_TEST_REPORT.md`.
+- External AI stayed off, so the agents ran in sample mode or by fixed rules. No AI model was asked.
+- Open: the site sometimes answers late just after it is opened, cause not found (`EXPO_TEST_REPORT.md`, section 7).
+- Not done: rejection as a decision; real phones, Safari, Firefox and a screen reader; a rehearsed rollback; anything on production.

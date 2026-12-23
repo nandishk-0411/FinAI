@@ -151,7 +151,7 @@ Everything below in one payload; every number is computed from stored records.
   "assignments": {"by_kind": {"auto": 9, "override": 1, "pending": 1}, "auto_by_mode": {"sample": 9},
                   "recent": [{"application_id": "…", "kind": "auto", "previous_officer_id": null, "new_officer_id": "…",
                               "mode": "sample", "reason": null, "actor_role": "system", "at": "…"}]},
-  "exceptions": [{"type": "job_needs_human|job_failed|supervisor_escalated|supervisor_failed|supervisor_stuck_lease|pending_assignment",
+  "exceptions": [{"type": "job_needs_human|job_failed|supervisor_escalated|supervisor_failed|supervisor_stuck_lease|pending_assignment|case_escalated",
                   "application_id": "…", "code": "corrupt", "stage": "reading", "at": "…"}],
   "workers": {"workers": [{"worker_id","alive","last_seen","ocr_engine","ai_mode","jobs_done"}], "alive": 1,
               "ocr_engines": ["rapidocr"], "ai_modes": ["sample"], "pipeline_version": "ai-1.0.0"},

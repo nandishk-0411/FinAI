@@ -43,3 +43,11 @@ minutes. `FINAI_OCR_SCALE` is now 2, and a PDF page is drawn at no more than 9 m
 Same files, Docling with Tesseract, 3 against 2: field accuracy equal or better on all 16 readable files (11 English from
 `ocr_bench --quick`, 5 scanned Hindi and Gujarati). The Hindi GST certificate rose from 0.75 to 1.00; English scans took
 about 18% less time. Photos at an angle and a page skewed by 3 degrees still score 0 in this test at either size.
+
+## 23 December 2026: tilt, language and the gap for scanned PDFs
+
+- The tilt correction turned pages the wrong way, doubling every tilt. Fixed; a straight page is now left alone.
+- A page that is plainly English is read in English alone, by RapidOCR. With Hindi and Gujarati switched on, Tesseract read
+  `SYNTF0001R` as `SYNTFO0001R`.
+- The 5 to 10 points lost by scanned PDFs (above) came from redrawing the page at another size. Both readers now draw it at the
+  scan's own size. RapidOCR on `make_synthetic_scans`, exact values: pdf clean 0.967, pdf skew 0.938, png clean and skew 1.000.

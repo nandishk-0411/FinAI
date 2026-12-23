@@ -15,10 +15,13 @@ refused masked copy is not requested again on its own; the owner never sees inte
 
 **A. Ready to start.** The release waits until every box here is ticked.
 - [x] The document reader is built on Azure and reads a sample page there.
-- [ ] The two preview keys are entered (**owner**).
-- [ ] The whole scanned workflow has passed on the preview, in all three portals, with several cases and officers.
-- [ ] The branch passes CI and "Worker image", and the owner has tried the preview in all three roles.
-- [ ] The document reader has read the test invoice on the preview (`/api/ready` says `document_reader: running`).
+- [x] The two preview keys are entered (**owner**).
+- [x] The whole scanned workflow has passed on the preview, in all three portals, with several cases and officers
+      (`EXPO_TEST_REPORT.md`).
+- [x] The branch passes CI and "Worker image" (`59a4f35`).
+- [ ] The owner has tried the preview in all three roles.
+- [ ] The preview opens and signs in quickly on another network; see the open fault in `EXPO_TEST_REPORT.md`, section 7.
+- [x] The document reader has read the test invoice on the preview (`/api/ready` says `document_reader: running`).
 
 **B. Backup (owner)**. Check on Supabase whether the plan has backups to restore from; do not assume it.
 - [ ] Note the time, the current production deployment and the row counts of `users`, `applications`, `documents`, `decisions`.

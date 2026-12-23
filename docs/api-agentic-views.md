@@ -94,7 +94,14 @@ job, masked_view_url, previous_versions[{version,document_id,filename,sha256,typ
 **`decision`** is `null` until an officer decides, then exactly
 `{"outcome": "APPROVE|REQUEST_RESCAN|ESCALATE_HARD_FAIL", "at": "<iso>", "by": "<officer name>", "reason": "<text>"}`
 for the latest decision. `reason` is the officer's recorded wording (identifier-masked) and is
-**officer-visible only**: no owner endpoint (`overview`, `summary`, `report`, chat) returns it.
+**officer-visible only** for `APPROVE` and `ESCALATE_HARD_FAIL`: no owner endpoint (`overview`, `summary`,
+`report`, chat) returns it. **Changed 23 December 2026:** for `REQUEST_RESCAN` it is the request itself, so the owner
+gets it word for word as an `outstanding` item and a notification. Wording that fails the owner-safety gates
+(identifiers, promises, internal terms) is replaced by "Your KYC officer asked for clearer or additional documents."
+
+An escalated case is **not** closed (also changed 23 December 2026): `decided` stays false, `escalated` is true, the stage is
+"Officer Review" and the officer gets 409 on a new decision until a manager gives the case back with a note
+(`POST /api/manager/ops/applications/{id}/reassign`; the same officer is allowed then).
 
 **`documents[].reading`** is `{status, state, pages, reasons, warnings}`. `status` is the extraction
 status (`readable`, `needs_review`, `unreadable`, ...) and stays `null` for a document that has not
