@@ -5,8 +5,9 @@ import { reduced } from "./anim";
 
 gsap.registerPlugin(ScrollTrigger);
 
-/** Scenes fall back to a plain readable page for reduced motion and very short windows. */
-export const isStill = () => reduced() || window.innerHeight < 600;
+/** Scenes fall back to a plain readable page for reduced motion and for a phone held sideways. A laptop at
+ * 150% scaling leaves a browser page only 550 to 590 pixels tall, so the limit must stay well below that. */
+export const isStill = () => reduced() || window.innerHeight < 450;
 export const small = () => window.innerWidth < 900;
 
 /** Runs a scene's scroll choreography inside one gsap context, so leaving the page cleans it all up. */

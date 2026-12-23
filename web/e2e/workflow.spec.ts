@@ -313,3 +313,20 @@ test.describe.serial("persistent KYCBOT workflow", () => {
     });
   }
 });
+
+// Windows at 150% scaling leaves a laptop page about 585 pixels tall: once taken for a phone held sideways, which stopped every scene.
+for (const [label, height, reducedMotion, moving] of [["a laptop window", 585, "no-preference", true], ["a small laptop window", 486, "no-preference", true], ["reduced motion", 900, "reduce", false]] as const) {
+  test(`landing scenes ${moving ? "move" : "stay still"} for ${label}`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height }, reducedMotion }), page = await ctx.newPage();
+    await page.goto("/");
+    await expect(page.locator(".front")).toHaveClass(moving ? /moving/ : /still/);
+    const ring = async (f: number) => {
+      await page.evaluate((f) => { const e = document.querySelector<HTMLElement>("#desk")!; window.scrollTo({ top: e.getBoundingClientRect().top + scrollY + (e.offsetHeight - innerHeight) * f, behavior: "instant" }); }, f);
+      await page.waitForTimeout(1300);
+      return page.locator(".k-ring").evaluate((e) => getComputedStyle(e).transform);
+    };
+    const before = await ring(0.1), after = await ring(0.6);
+    if (moving) expect(after).not.toBe(before); else expect(after).toBe(before);
+    await ctx.close();
+  });
+}
