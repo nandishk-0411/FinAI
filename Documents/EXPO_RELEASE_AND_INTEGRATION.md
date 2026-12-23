@@ -1,6 +1,7 @@
 # Releasing and rolling back
 
-Updated 23 December 2026 on `integration/expo-redesign`. **Nothing in sections 2 to 4 has been carried out.**
+Updated 24 December 2026. **Released on 23 December**: database, settings, website and document reader are on production (section 2). Later repairs wait
+in PR 74. Gemini is off; see `EXPO_GEMINI_ACTIVATION.md`.
 Every step marked **owner** needs the owner's approval at that moment.
 
 ## 1. Joining the UI redesign: done
@@ -52,7 +53,7 @@ every table at one moment, read-only, and every stored file.
       and nobody signs in with a password). The live site answers and writes. Its signed-in pages were tried in all three roles after the
       first step, not again after the last.
 
-**D. Settings (owner)**, Vercel, Production only
+**D. Settings (owner)**, Vercel, Production only. **Entered on 23 December**; "Now" is what was there before.
 
 | Setting | Now | Release | Why |
 |---|---|---|---|
@@ -64,7 +65,7 @@ every table at one moment, read-only, and every stored file.
 | `FINAI_SEED_DEMO`, `..._CASES`, `FINAI_SEED_SYNTHETIC` | `0` | `0` | no demo accounts or cases on the live site |
 | `FINAI_GOOGLE_ONLY` | `1` | `1` | Google sign-in stays the only way in |
 | `FINAI_REAL_KYC_ALLOWED` | not set | not set | real documents are not allowed |
-| `FINAI_HOLD_CASES` | not set | `APP-de79d165` | that case is never processed until the owner confirms its photos are made up |
+| `FINAI_HOLD_CASES` | not set | `APP-de79d165,APP-faa6a2db` | never processed until the owner confirms that their photos are made up. The second was added after the release and acts from the next build |
 | `FINAI_REQUIRE_PERSISTENCE` | `1` | `1` | stops rather than losing data |
 
 - The session secret and the storage key of production were entered again on 23 December, after the version now live was built. This
@@ -85,13 +86,16 @@ every table at one moment, read-only, and every stored file.
 | APP-cf4b0936 | 3 text files, 479 bytes together: a test | may be named |
 | APP-1e441a66 | 1 text file, 62 bytes: a test | may be named |
 | APP-de79d165 | **4 JPEG photos**, 0.6 MB: may be a real person's papers. Not opened | **blocked** (`FINAI_HOLD_CASES`), whatever is uploaded or clicked. The owner looks first; real papers are removed |
+| APP-faa6a2db | 3 JPEG photos, uploaded after the release. Not opened | **blocked** in the same way |
 
 A case that is not named stays as it is and cannot be approved; if its owner adds a file, the whole case is read. The blocked case is not
 read even then. It has no officer, so no officer sees its photos now.
 
 **E. Document reader (owner)**: the existing machine moves; no second one, no extra cost. The preview then has no reader.
-- [ ] Database steps first, then settings and release, then the reader. Until it runs, uploads are kept and wait.
-- [ ] In Cloud Shell: `python3 worker/azure/azure_worker.py update` from the released commit, then `connect-production`. It asks for a typed
+- [x] Database steps first, then settings and release, then the reader. Until it runs, uploads are kept and wait.
+- [x] **Moved on 23 December, 18:06 UTC**, version `1beb70e`, both old test cases named. Both were read at the first try, checked and passed to their officer;
+      nothing in the two blocked cases was read or acted on.
+- [x] In Cloud Shell: `python3 worker/azure/azure_worker.py update` from the released commit, then `connect-production`. It asks for a typed
       confirmation, the cases above and the two production keys, encrypts them for the machine, and starts only if both open production
       and the database steps are there. If anything is refused, the machine keeps serving the preview.
 - [ ] Back to the preview: `python3 worker/azure/azure_worker.py go-back`. The preview's keys stay on the machine for this.
@@ -100,12 +104,12 @@ read even then. It has no officer, so no officer sees its photos now.
 **F. Release (owner)**
 - [x] Release branch from `integration/expo-redesign`; in it, remove both mentions of `integration/expo-redesign` from
       `vercel.json` and keep the rules that switch builds off for `fix/**` and `integration/**`.
-- [ ] (draft open: PR 73) Pull request into `main` with test results and these rollback steps. Merge only when the owner says so.
-- [ ] `main` needs the checks `test`, `web` and `e2e` and one approval from another person.
+- [x] PR 73, merged 23 December 17:14 UTC as `772d9b0`; live since 17:16 as `dpl_4BLnrrgCJYV8fBBhuGZfHN93cu3d`. Pull request into `main` with test results and these rollback steps. Merge only when the owner says so.
+- [x] `main` needs the checks `test`, `web` and `e2e` and one approval from another person.
 
 ## 3. After the release
 
-- [ ] **First: sign in with Google** in each role. The sign-in code is the same as on the version now live, all 8 accounts are linked to Google, and
+- [x] **First: sign in with Google** in each role. The sign-in code is the same as on the version now live, all 8 accounts are linked to Google, and
       the new sign-in page was checked in Google-only mode for each role; the real round trip through Google can only be tried here.
 - [ ] Sign in as each role; upload one made-up invoice with a wrong total; ask for a new file; replace it; decide.
 - [ ] Reload and sign in again: everything is still there. Download both reports.
