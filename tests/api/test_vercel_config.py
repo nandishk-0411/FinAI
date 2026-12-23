@@ -13,7 +13,13 @@ def test_frontend_and_api_share_origin(tmp_path):
     (frontend / "assets" / "app.js").write_text("console.log('KYCBOT')", encoding="utf-8")
     client = TestClient(create_app(frontend_dir=frontend))
     assert "KYCBOT" in client.get("/").text
-    assert client.get("/assets/app.js").status_code == 200
+    built = client.get("/assets/app.js")  # its name carries a fingerprint, so it is kept for good
+    assert built.status_code == 200 and "immutable" in built.headers["cache-control"]
+    missing = client.get("/assets/gone.js")
+    assert missing.status_code == 404 and "immutable" not in missing.headers.get(
+        "cache-control", ""
+    )
+    assert client.get("/").headers["cache-control"] == "no-store"
     assert client.get("/api/health").json()["ok"] is True
     assert client.get("/api/profile").status_code == 401
 

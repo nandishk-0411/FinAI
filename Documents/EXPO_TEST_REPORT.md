@@ -127,6 +127,8 @@ encrypted codes on real PAN cards cannot be compared. An Aadhaar code is never r
 | The new QR step could crash the reader when two papers were drawn at the same moment in one program. Found by GitHub; every PDF page is now drawn by one thread at a time | `e60373d` |
 | The reader ran out of memory after 18 papers in a row and was killed (14:39 UTC). It restarted by itself and read the paper again; nothing was lost, one try was used | `e20371f`, retested: 19 papers in a row, steady at 1.78 GB, no restart |
 | An automatic second reading always replaced the first, even when worse: on the sideways GST scan it wiped out the GSTIN, the name and the "QR differs" warning | `51bdc89`, retested on the preview: read twice, values and warning kept |
+| Every page file went through the Python server: slow first openings | `bc93cf0`, section 7 |
+| The reader would have read old live cases by itself, among them four photos nobody has checked | `bc93cf0`: only cases the owner names |
 
 ### Why GitHub showed failures
 No test was changed, skipped or switched off to hide one.
@@ -139,19 +141,13 @@ No test was changed, skipped or switched off to hide one.
 | `2c524b7` (reader image) | a replaced invoice was not judged readable in time; not seen since the language fix | `d5606cb` |
 
 ## 7. Still open
-**Open fault, cause not found: the site sometimes answers late just after it is opened**
-- Seen on the test laptop with newly opened Edge and Chromium windows. Pages, or the answer to "Sign In", took between 2 and about 20 seconds.
-  In the last comparison this hit 4 of 5 openings of the front page and 1 of 4 openings of the sign-in page. Two attempts to sign in
-  by an automatic test failed because of it. Sign-in shows "One moment..." meanwhile and has no time limit of its own.
-- Known: the browser sends the request at once. In one recorded case Vercel received it about 16 seconds later; in another the files
-  arrived in small pieces with a silence of about 2 seconds.
-- The live site was tried once in the same way: 0 of 5 openings late, against 2 of 5 on the preview (2.5 s and 1.1 s). Small numbers, and the
-  preview alone sits behind Vercel's login check, so this hints at the preview only but does not prove it.
-- One request for a masked copy also hung for over 25 seconds; repeated twice, it took 0.7 and 0.2 s.
-- Not the cause: the database, or the processor being busy. Plain downloads of the same file were fine (34 of 34, slowest 0.56 s), and
-  so was a window that had been open for a while (125 of 125 requests, slowest 0.26 s).
-- Not known: whether it is this network, Vercel, or the ten files the front page loads at once. **Next step:** open the
-  preview on another connection, such as a phone's mobile data, before the expo.
+**Slow opening: main cause found and fixed**
+- Before: in newly opened browsers, pages or the answer to "Sign In" sometimes took 2 to 20 seconds; 4 of 5 openings of the front page.
+- Cause: every script, font and picture of the page went through the Python server and was never kept. A first visitor asked for about twelve
+  at once. They are now kept by Vercel's network and by the browser (`bc93cf0`).
+- After: 20 new browsers. Sign-in form: usually 0.5 s, slowest 2.0 s. Front page: usually 0.8 s, slowest 1.7 s.
+- Still seen: 3 of 20 openings waited about 1 s for the page itself. The server had answered in 45 ms, so that is the connection.
+- Not measured: another network, and a server that has slept for hours. Open the site a few minutes before presenting.
 
 **Missing features**
 - **Rejection.** An officer can approve, ask for more, or escalate; nobody can record "rejected". It needs a decision value, the owner's
@@ -185,7 +181,7 @@ Tested on the deployed preview on 23 December unless "local" is named. "Script" 
 
 | Feature and expected result | What happened | Result | How |
 |---|---|---|---|
-| Sign in, wrong password, session kept after refresh, second tab | right result, but sometimes very late in a newly opened browser | **Pass with an open fault** (section 7) | screen |
+| Sign in, wrong password, session kept after refresh, second tab | right result; the late answers are fixed (section 7) | Pass | screen |
 | Expired session returns to the front page | as expected | Pass | local browser tests |
 | Several applications, entity type, double click on Start | one application made | Pass | screen |
 | Upload, view, replace | as expected; old version kept | Pass | screen, script |
@@ -221,6 +217,6 @@ Tested on the deployed preview on 23 December unless "local" is named. "Script" 
 | Browser tests of the three portals, version `59a4f35` | 22 of 22 | Pass | local |
 | Manager screens at phone size | as expected | Pass | local browser tests |
 
-**Conclusion.** The workflow passes from upload to decision with made-up papers. It is not declared ready for the expo: the late answers in section 7
-need a check on another network, the owner has to try all three roles, and production steps are not approved. Nothing here shows the
+**Conclusion.** The workflow passes from upload to decision with made-up papers. It is not declared ready for the expo: the owner has to try all three roles,
+and the production steps are not approved. Nothing here shows the
 site is free of faults.

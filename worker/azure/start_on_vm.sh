@@ -1,15 +1,24 @@
 #!/bin/sh
 # Runs on the machine as root. $1 and $2 are the two keys, encrypted for this machine's own private key.
-# Refuses unless both open kycbot-expo-preview; a refused key is not kept.
+# $3 is preview (default) or production, $4 the old cases it may read. Refuses unless both keys open that
+# project; a refused key is not kept. The settings used before stay in previous.env for `go-back`.
 set -eu
 umask 077
 HOME_DIR="${KYCBOT_HOME:-/opt/kycbot}"
 cd "$HOME_DIR"
 open_box() { printf %s "$1" | base64 -d | openssl pkeyutl -decrypt -inkey key.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256; }
-db=$(open_box "$1"); key=$(open_box "$2")
+db=$(open_box "$1"); key=$(open_box "$2"); project="${3:-preview}"; cases="${4:-}"
+case "$project" in
+  preview) ref=duupnlwjavjvofjsjqki;;
+  production) ref=xzkbwcqskmdhwsskehnp;;
+  *) echo "REFUSED: unknown project."; exit 1;;
+esac
+case "$cases" in *[!A-Za-z0-9,-]*) echo "REFUSED: that is not a list of case numbers."; exit 1;; esac
 trap 'rm -f new.env' EXIT
 cat > new.env <<EOF
-SUPABASE_URL=https://duupnlwjavjvofjsjqki.supabase.co
+KYCBOT_PROJECT=$project
+FINAI_ADOPT_CASES=$cases
+SUPABASE_URL=https://$ref.supabase.co
 SUPABASE_DB_URL=$db
 SUPABASE_SERVICE_ROLE_KEY=$key
 STORAGE_BACKEND=supabase
@@ -30,5 +39,6 @@ HF_HUB_OFFLINE=1
 OMP_NUM_THREADS=2
 EOF
 docker run --rm --env-file new.env -v "$HOME_DIR/src/worker/azure:/check:ro" kycbot-doc-worker python /check/preview_check.py
+if [ -f worker.env ]; then cp worker.env previous.env; fi
 mv new.env worker.env
 sh "$HOME_DIR/src/worker/azure/run_reader.sh"
