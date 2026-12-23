@@ -15,6 +15,8 @@ from finai.gates import GateError, business_pans_of, check_packet_id, output_gat
 from finai.mcp_client import McpBlocked
 from finai.redaction import safe_field, safe_text
 
+WITH_MANAGER = "This case is with a manager. You can decide again when it is given back to you."
+
 
 class AppIn(BaseModel):
     business_name: str
@@ -252,7 +254,15 @@ def register(
             )
         except GateError as e:
             audit.append(u.id, u.role, "decision.blocked", app_id, {"why": str(e)})
-            raise HTTPException(409 if "HARD_FAIL" in str(e) else 422, str(e)) from None
+            if "HARD_FAIL" not in str(e):
+                raise HTTPException(422, str(e)) from None
+            why = (
+                WITH_MANAGER
+                if escalation(svc.db, app_id)
+                else "A case with a failed check cannot be approved. Ask for a corrected document, "
+                "or escalate the case to a manager."
+            )
+            raise HTTPException(409, why) from None
         # one critical section with uploads and replacements: the evidence checked is the evidence
         # decided on
         with svc.db.tx(f"decision:{app_id}"), svc.db.tx(f"docs:{app_id}"):
@@ -274,10 +284,7 @@ def register(
                 if not newer:
                     return {"recorded": b.decision, "duplicate": True}
             if escalation(svc.db, app_id):
-                raise HTTPException(
-                    409,
-                    "This case is with a manager. You can decide again when it is given back to you.",
-                )
+                raise HTTPException(409, WITH_MANAGER)
             exceptions: list[str] = []
             corrected: list[dict] = []
             why = None
