@@ -323,7 +323,7 @@ def read_document(
         return _fail(
             base, ReadStatus.CORRUPT, "This file appears damaged. Please upload a fresh copy."
         )
-    return _finish(doc, langs)
+    return _finish(doc)
 
 
 def _read_plain(doc: ReadDocument, ext: str, data: bytes) -> None:
@@ -494,16 +494,12 @@ def table_rows(doc: ReadDocument) -> list[TableRow]:
     return rows
 
 
-def _finish(doc: ReadDocument, langs: list[str]) -> ReadDocument:
+def _finish(doc: ReadDocument) -> ReadDocument:
     text = doc.text()
     kind, conf, _ = classify(text)
     doc.doc_type, doc.doc_type_confidence = kind, conf
     doc.restricted = kind in RESTRICTED
     doc.table_rows = table_rows(doc)
-    seen = {s for p in doc.pages for s in p.languages} | set(detect_scripts(text))
-    for lg in langs:
-        if lg != "en" and lg not in seen:
-            doc.warnings.append(f"language_{lg}_not_confirmed")
     bad = [p for p in doc.pages if p.quality != "ok" or p.method == "none"]
     if not doc.lines:
         doc.status, doc.reasons = (

@@ -442,7 +442,7 @@ def read_with_docling(
     except Exception:  # noqa: BLE001 - Docling/model failure: let the legacy reader try
         return None
     _finalise(doc, state, langs, doc.engine)
-    doc = dr._finish(doc, langs)
+    doc = dr._finish(doc)
     confs = [p.mean_confidence for p in doc.pages if p.mean_confidence is not None]
     doc.reading_uncertainty = None if not confs else round(1 - sum(confs) / len(confs), 3)
     sc = dr_scores(doc)

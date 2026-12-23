@@ -120,6 +120,7 @@ def test_a_clean_english_scan_gives_its_values_whatever_languages_are_on(langs):
         r = read(name, (files / name).read_bytes(), options=ReadOptions(langs=langs))
         got = {f.name: f.observed for f in extract_fields(r)}
         assert {k: got.get(k) for k in values} == values
+        assert not r.warnings  # a language that is merely switched on is nothing to report
 
 
 @needs_browser
