@@ -38,8 +38,8 @@ Tests: `tests/security/test_model_egress.py`, `test_gemini.py`, `test_ai_unavail
 1. PR 74 is live, and the reader has been updated to the same version. The switch and the protection of blocked cases are in it.
 2. **Owner:** in Google AI Studio create a key in a project **without billing**, and note its limits. The account holder must be 18 or older.
 3. **Owner approves** sending masked text of made-up documents to Google.
-4. Vercel, Production only: `FINAI_LLM_PROVIDER=gemini`, `FINAI_LLM_MODEL=gemini-3.5-flash-lite`, `FINAI_LLM_TIMEOUT=10`, `FINAI_AI_EXTERNAL=1`;
-   the **owner** enters `GEMINI_API_KEY` as a secret. A page may take 60 seconds at most on Vercel, so three tries must fit in it.
+4. Vercel, Production only: `FINAI_LLM_PROVIDER=gemini`, `FINAI_LLM_MODEL=gemini-3.5-flash-lite`, `FINAI_LLM_TIMEOUT=8`, `FINAI_AI_EXTERNAL=1`;
+   the **owner** enters `GEMINI_API_KEY` as a secret. A page may take 60 seconds at most on Vercel, so three tries must fit in it. If Google hangs for all of them, "Analyse" can still run out of time; press it again.
 5. Build the live version again and promote it. Settings act only on a new build.
 6. Cloud Shell: `python3 worker/azure/azure_worker.py gemini-on`. The **owner** types the key, hidden. Google is asked only whether key and model
    exist; if it says no, nothing changes.
