@@ -20,7 +20,8 @@ refused masked copy is not requested again on its own; the owner never sees inte
       (`EXPO_TEST_REPORT.md`).
 - [x] The branch passes CI and "Worker image" (`f691b10`; release branch `65e2ee3`).
 - [ ] The owner has tried the preview in all three roles.
-- [x] The preview opens quickly: 20 new browsers, slowest 2.0 s (`EXPO_TEST_REPORT.md`, section 7).
+- [ ] The site opens quickly on the network used at the expo. Our part is fixed; on the project laptop connections to Vercel sometimes die
+      (`EXPO_TEST_REPORT.md`, section 7).
 - [x] The document reader has read the test invoice on the preview (`/api/ready` says `document_reader: running`).
 
 **B. Backup (owner)**. The Supabase plan is the free one, so do not count on a ready backup to restore from. `pg_dump` on the project

@@ -141,13 +141,16 @@ No test was changed, skipped or switched off to hide one.
 | `2c524b7` (reader image) | a replaced invoice was not judged readable in time; not seen since the language fix | `d5606cb` |
 
 ## 7. Still open
-**Slow opening: main cause found and fixed**
-- Before: in newly opened browsers, pages or the answer to "Sign In" sometimes took 2 to 20 seconds; 4 of 5 openings of the front page.
-- Cause: every script, font and picture of the page went through the Python server and was never kept. A first visitor asked for about twelve
-  at once. They are now kept by Vercel's network and by the browser (`bc93cf0`).
-- After: 20 new browsers. Sign-in form: usually 0.5 s, slowest 2.0 s. Front page: usually 0.8 s, slowest 1.7 s.
-- Still seen: 3 of 20 openings waited about 1 s for the page itself. The server had answered in 45 ms, so that is the connection.
-- Not measured: another network, and a server that has slept for hours. Open the site a few minutes before presenting.
+**Slow opening: two causes, one fixed, one outside the site**
+- **Fixed (`bc93cf0`):** every script, font and picture went through the Python server and was never kept. They now come from Vercel's
+  network and stay in the browser. 20 new browsers: sign-in form usually 0.5 s, front page usually 0.8 s, slowest 2.0 s.
+- **Not ours: connections that die silently.** Later the same day waits of 5 to 25 s came back, and were caught with the browser's own network log:
+  the request goes out on a connection that is already open but dead; after about 19 s Windows reports "connection reset", the browser connects
+  again and has its answer in under 0.1 s. The same wait hit the version now live (1 of 3 openings) and nextjs.org (2 of 2), which is not our site but
+  is hosted by Vercel too; github.com once took 2 s, Wikipedia was fine in its only try. Small numbers. So it is the laptop's network or its route to
+  Vercel, not known which. Nothing in the site can prevent it. **At the expo: try another network, such as a phone hotspot, before presenting;
+  if a page hangs, wait or reload.**
+- A sleeping server copy needs about 2 s to start (now written in the server log). Open the site a few minutes before presenting.
 
 **Missing features**
 - **Rejection.** An officer can approve, ask for more, or escalate; nobody can record "rejected". It needs a decision value, the owner's
@@ -181,7 +184,7 @@ Tested on the deployed preview on 23 December unless "local" is named. "Script" 
 
 | Feature and expected result | What happened | Result | How |
 |---|---|---|---|
-| Sign in, wrong password, session kept after refresh, second tab | right result; the late answers are fixed (section 7) | Pass | screen |
+| Sign in, wrong password, session kept after refresh, second tab | right result; can wait on a bad network (section 7) | Pass | screen |
 | Expired session returns to the front page | as expected | Pass | local browser tests |
 | Several applications, entity type, double click on Start | one application made | Pass | screen |
 | Upload, view, replace | as expected; old version kept | Pass | screen, script |
