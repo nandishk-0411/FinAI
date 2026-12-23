@@ -165,7 +165,9 @@ class ClaudeDecisionClient:
     INVESTIGATE_SYSTEM = _RULES + (
         "Task: for each issue in `issues`, write ONE short sentence on why it is worrying and TWO "
         "short everyday (innocent) explanations, plus the one document that would settle it. Each "
-        "explanation must cite at least one id from `refs`. Also list issue ids from most to "
+        "explanation must cite at least one id from `refs`, in `citations` only: never write an id "
+        "in a text. Describe what the paper may show; never accuse a person or business of fraud or "
+        "intent. Also list issue ids from most to "
         'least important in `priority`. Shape: {"issues": [{"issue_id": string, "worrying": '
         '{"text": string, "citations": string[]}, "everyday": [{"text": string, "citations": '
         'string[]}, {"text": string, "citations": string[]}], "settlement_document": string}], '

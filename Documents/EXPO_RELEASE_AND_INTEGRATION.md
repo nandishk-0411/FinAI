@@ -1,46 +1,56 @@
-# Joining the redesign, releasing and rolling back
+# Releasing and rolling back
 
-Prepared 23 December 2026 on `integration/expo-redesign`. Nothing here has been carried out.
+Updated 23 December 2026 on `integration/expo-redesign`. **Nothing in sections 2 to 4 has been carried out.**
+Every step marked **owner** needs the owner's approval at that moment.
 
-## 1. Joining the UI team's redesign
+## 1. Joining the UI redesign: done
 
-Tried without changing any branch (`git merge-tree`), against each branch as it was on 23 December:
-
-| Branch | Files that conflict |
-|---|---|
-| `claude/magical-planck-5o3ltc` (newest landing page) | `web/src/FrontDoor.tsx` (9 places), `web/src/door.css` (1 place) |
-| `ui/claude/warm-redesign` (older) | nine files under `web/`, among them `Hero3D.tsx`, which it deletes |
-| `team/ui-baseline` | none |
-
-The newest one touches only the landing page. If the portals are redesigned too, conflicts will be in the files the portals
-use: `Officer.tsx`, `CaseWorkspace.tsx`, `Owner*.tsx`, `Manager*.tsx`, `Layout.tsx`, `ds.css`, `plain.ts`, `api.ts`.
-
-When joining:
-1. Landing page: take the UI team's version. Then read its claims against section 4 of `EXPO_EVIDENCE.md`.
-2. Portals: take their look, keep our data calls and conditions. These behaviours have browser tests and must survive:
-   approval needs each open finding ticked and a reason; a refused masked copy is not requested again on its own; the owner
-   never sees internal findings; a file being replaced says so; every table scrolls inside its own box on a phone.
-3. Keep the block in `vercel.json` that switches builds off for `fix/**` and `integration/**`.
-4. New things to place on screens: `docs/api-new-for-ui.md`. `web/src/api.ts` has no functions for them yet.
-5. The role is called **KYC Officer**.
-6. Run: `npm ci`, the build, all browser tests, then look at every tab at 390 px and 1280 px.
+PR 72 (`ui/expo-final-design`) was merged into `integration/expo-redesign` on 23 December without conflicts. Its behaviours
+that must survive any later UI change have browser tests: approval needs a choice, a reason and a tick for each open finding; a
+refused masked copy is not requested again on its own; the owner never sees internal findings; tables scroll inside their box.
 
 ## 2. Before a merge into `main`
 
 `main` deploys to the live site. **Merging needs the owner's approval, and the database must be ready first.**
 
-- [ ] The joined branch passes CI, and the owner has tried the preview.
-- [ ] Remove any mention of `integration/expo-redesign` from `vercel.json`.
-- [ ] Back up the production database.
-- [ ] Apply the six newer migrations to production, in order: `20261221130000_ai_pipeline`, `20261222000001_agentic_supervisor`,
+**A. Ready to start**
+- [ ] The branch passes CI and "Worker image", and the owner has tried the preview in all three roles.
+- [ ] The document reader has read the test invoice on the preview (`/api/ready` says `document_reader: running`).
+
+**B. Backup (owner)**. Check on Supabase whether the plan has backups to restore from; do not assume it.
+- [ ] Note the time, the current production deployment and the row counts of `users`, `applications`, `documents`, `decisions`.
+- [ ] Take a full copy with `pg_dump --format=custom` **version 17 or newer** (the server is 17), from the Session pooler
+      address. Keep it off this public repository. Copy the private storage bucket too: a database copy holds no files.
+- [ ] Prove it: restore into an empty local or spare database with `pg_restore`, and compare the row counts. A backup that was
+      never restored does not count.
+
+**C. Database (owner)**
+- [ ] Apply to production in this order: `20261221130000_ai_pipeline`, `20261222000001_agentic_supervisor`,
       `20261222000100_agentic_views`, `20261222000200_document_replacement_requests`, `20261222000300_entity_type`,
-      `20261222000400_revoke_browser_grants`. They only add things, or take browser rights away. The upgrade is tested on a copy
-      of the old schema (`tests/test_migrations_postgres.py`), not on production itself.
-- [ ] Decide production settings: `FINAI_AI_PIPELINE`, `FINAI_AGENTIC`, `FINAI_AI_EXTERNAL`, `FINAI_DEMO_MODE`. Without
-      demo mode or `FINAI_REAL_KYC_ALLOWED=1` the reader does not process files. Keep the second one off: only made-up
-      documents are allowed.
-- [ ] A worker with 4 GB of memory is running against the same database.
-- [ ] `/api/ready` says `ready: true` and `document_reader: running`.
+      `20261222000400_revoke_browser_grants`. They only add things, or take browser rights away, so the version now live keeps
+      working. Tested on a copy of the old schema (`tests/test_migrations_postgres.py`), not on production.
+- [ ] Row counts are unchanged; the Supabase security adviser shows nothing new; the live site still works.
+
+**D. Settings (owner)**
+
+| Setting, production | Recommended | Why |
+|---|---|---|
+| `FINAI_AI_PIPELINE` | `1` | the document reader and its checks |
+| `FINAI_AGENTIC` | `1` | supervisor, assignment and owner updates |
+| `FINAI_DEMO_MODE` | `1` | needed to process files; the site then says "made-up documents only" |
+| `FINAI_AI_EXTERNAL` | `0` at first | fixed rules answer. Switch to `1` only as a separate decision, see `EXPO_EVIDENCE.md` |
+| `FINAI_REAL_KYC_ALLOWED` | not set | real documents are not allowed |
+| `FINAI_REQUIRE_PERSISTENCE` | `1` | stops rather than losing data |
+
+**E. Document reader (owner)**
+- [ ] One worker with 4 GB on the production database. The Azure script accepts **only the preview project**, on purpose;
+      moving it needs a reviewed change. One machine can serve one database.
+
+**F. Release (owner)**
+- [ ] Release branch from `integration/expo-redesign`; in it, remove both mentions of `integration/expo-redesign` from
+      `vercel.json` and keep the rules that switch builds off for `fix/**` and `integration/**`.
+- [ ] Pull request into `main` with test results and these rollback steps. Merge only when the owner says so.
+- [ ] Everyone signs in again if `FINAI_JWT_SECRET` changed since the last release.
 
 ## 3. After the release
 
@@ -57,7 +67,8 @@ When joining:
 3. Leave the added tables in place. Restore the backup only if data itself is wrong.
 4. On the expo day keep the local demo ready as the last resort.
 
-This rollback has not been rehearsed.
+This rollback has not been rehearsed. When to use it: people cannot sign in, `/api/ready` is not `true`, uploads or decisions are lost,
+or anything private is visible. A slow page or a reader that is behind is not a reason; the queue keeps the files.
 
 ## 5. Known faults in the version now on `main`
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime
 
 from finai.agents.decision import SampleDecisionClient
@@ -36,6 +37,15 @@ EXPLAINED = {
     "required_field": "unreadable",
     "date_readable": "unreadable",
 }
+# "Worrying" is about the paper. An accusation of a person or business is never shown.
+ACCUSES = re.compile(
+    r"\b(?:fraud\w*|crim\w*|launder\w*|forg(?:ed|ery|ing)|fak(?:e|ed|ing)|scam\w*|cheat\w*|"
+    r"deliberate\w*|intentional\w*|dishonest\w*|illegal\w*)\b",
+    re.I,
+)
+_CHECK_ID = re.compile(
+    r"\s*(?:\b(?:based on|in|for|from|see|per)\s+)?(?:the\s+)?(?:check\s+)?\bC-\d+\b", re.I
+)
 _STATUS = {"discrepancy_found": "HARD_FAIL", "unable_to_read": "SOFT_FLAG"}
 
 
@@ -81,6 +91,10 @@ def prepare(svc, app_id: str, *, rules_only: bool = False) -> bool:
     if before.get("input_key") == key and "fallback" not in str(before.get("decider")):
         return False
     out = investigate(facts, decider)
+    prose = [t for i in out["issues"] for t in (i["worrying"], *i["everyday"])]
+    if any(ACCUSES.search(t["text"]) for t in prose):
+        out = investigate(facts, SampleDecisionClient())
+        out["decider"] = "rules only, not AI-written (the model's wording accused someone)"
     if _current(svc, app_id) != now:
         return False  # the evidence changed while this was written; its own job writes again
     evidence = {c["id"]: c["evidence_ids"] or [c["id"]] for c in found}
@@ -91,6 +105,8 @@ def prepare(svc, app_id: str, *, rules_only: bool = False) -> bool:
     for i in out["issues"]:
         for part in (i, i["worrying"], *i["everyday"]):
             part["citations"] = real(part["citations"])
+            if "text" in part:  # our own check ids mean nothing to a reader
+                part["text"] = _CHECK_ID.sub("", part["text"])
     svc._save_run(
         app_id,
         investigator={**out, "input_key": key, "prepared_at": datetime.now(UTC).isoformat()},

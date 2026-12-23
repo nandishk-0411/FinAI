@@ -33,6 +33,11 @@ def label(code: str) -> str:
     return TYPE_LABEL.get(code) or " ".join(_ACRONYMS.get(w, w) for w in code.split("_"))
 
 
+def count(n: int, thing: str) -> str:
+    """`1 file`, `2 files`."""
+    return f"{n} {thing}" + ("" if n == 1 else "s")
+
+
 def sentence(text: str) -> str:
     return text[:1].upper() + text[1:]
 

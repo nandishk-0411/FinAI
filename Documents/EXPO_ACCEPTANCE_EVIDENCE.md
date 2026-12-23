@@ -11,7 +11,7 @@ session's record, **not a release sign-off**: the owner ticks the boxes. The com
 |---|---|---|
 | **Automated baseline** | | |
 | Full Python suite, lint, format | Tested | totals and reasons for skips in `EXPO_PROGRESS.md` |
-| Browser suite and production build | Tested | 21 browser tests; to be updated with the UI team's redesign |
+| Browser suite and production build | Tested | 22 browser tests on the joined redesign |
 | CI on the exact commit | see progress log | `.github/workflows/ci.yml` runs on `integration/**` |
 | **Core scenario** | | |
 | Wrong invoice (35 x 250, total 9750) and a deed, start to finish | Tested | `tests/agentic/test_expo_scenario.py` |
@@ -20,8 +20,8 @@ session's record, **not a release sign-off**: the owner ticks the boxes. The com
 | Only the new version is read, others kept, history kept | Tested | `test_expo_scenario.py`, `test_replacement_and_comms.py` |
 | Copilot uses current evidence, labels history | Tested | `test_copilot.py`, `test_visits.py`, live run |
 | Human decision, policy, blocked attempts, saved once | Tested | `test_decision_gate.py`, `test_corrections.py`, `test_many_users.py` |
-| Four specialists with their real mode | Partly | Investigator, Case Partner, Reply Assistant and Copilot live on Gemini; Reader is OCR, not a model. No screen shows the Case Partner yet |
-| Private storage after reload and sign-in | Partly | local store and Postgres; not on Supabase storage through the app |
+| Four specialists with their real mode | Partly | Investigator, Case Partner, Reply Assistant and Copilot live on Gemini; Reader is OCR, not a model. All have screens now; the fair explanations are prepared for every case (`test_explanations.py`, live run) |
+| Private storage after reload and sign-in | Partly | on the preview: upload, reload and reopening the same file, as owner; not yet as officer or manager |
 | **Privacy and security** | | |
 | Made-up identifiers in PDF, scans, images, text; rotated and mixed language | Partly | `test_privacy_matrix.py`, `test_hidden_text.py`, `test_indian_languages.py`, `tests/ai/test_masking_release.py`, `test_docling_privacy.py`, `test_ocr_accuracy.py`. Gujarati through Docling is poor and marked as an expected failure |
 | Masked copies: pixels, hidden text, metadata | Tested | `test_masking_release.py` |
@@ -37,10 +37,10 @@ session's record, **not a release sign-off**: the owner ticks the boxes. The com
 | Search and memory limited to one business; MCP traces | Tested | `test_visits.py`, `test_mcp_tools.py` |
 | Evaluation with measured results | Tested | live results in `EXPO_PROGRESS.md` |
 | **Expo and deployment** | | |
-| Design approved, all portals on phone and desktop | Open | UI team's redesign |
+| Design approved, all portals on phone and desktop | Partly | joined and tested by script on phone and desktop sizes; the owner's approval and real phones are missing |
 | Blueprint and infographic | Open | not started by this session |
-| Preview opens on another device; Google works | Open | waits for the owner's secrets; previews also ask for a Vercel team login |
-| Database, storage and cloud worker connected | Open | database checked, image built; no host yet |
+| Preview opens on another device; Google works | Partly | the preview runs; it asks for a Vercel team login; Google is not set up for it |
+| Database, storage and cloud worker connected | Partly | database and storage work on the preview; the worker host waits for approval of its cost |
 | Facts for the presentation | Done | `EXPO_EVIDENCE.md` |
 | Measured speed and capacity with many people | Open | correctness tested with 8 people at once, speed not measured |
 | Rollback | Partly | steps in `EXPO_WORKER_AND_PREVIEW.md`; not rehearsed; release steps in `EXPO_RELEASE_AND_INTEGRATION.md` |

@@ -460,7 +460,7 @@ def _deterministic(question: str, tools: CopilotTools) -> tuple[str, list[str]]:
                 else "No required document type is missing. "
             )
             + (
-                f"{len(r['needs_clearer_copy'])} file(s) need a clearer copy."
+                f"Files that need a clearer copy: {len(r['needs_clearer_copy'])}."
                 if r["needs_clearer_copy"]
                 else ""
             )

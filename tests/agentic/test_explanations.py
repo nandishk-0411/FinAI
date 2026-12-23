@@ -165,3 +165,17 @@ def test_the_owner_can_tell_updates_from_answers(world):
         if m["sender_role"] == "assistant"
     ]
     assert {m["automatic"] for m in log} == {True, False} and log[-1]["automatic"] is False
+
+
+def test_the_model_never_accuses_anyone(world):
+    world.svc.live_decider = TransportDecisionClient(Model(text="This shows fraudulent billing."))
+    aid, _ = case_with_invoice(world, INV_BAD)
+    assert "accused" in stored(world, aid)["decider"]
+    assert "fraud" not in json.dumps(stored(world, aid)["issues"]).lower()
+
+
+def test_internal_check_ids_are_not_shown(world):
+    m = Model(text="The supplier made a typo in the total based on C-03.")
+    world.svc.live_decider = TransportDecisionClient(m)
+    aid, _ = case_with_invoice(world, INV_BAD)
+    assert math_issue(world, aid)["worrying"]["text"] == "The supplier made a typo in the total."

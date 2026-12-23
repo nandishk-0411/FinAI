@@ -70,7 +70,7 @@ Central (Hyderabad), Indonesia Central and East Asia. The credit shows $100 of $
 
 Hyderabad lists no low-cost 4 GB size; its cheapest is about $65 a month, about 1.5 months on $100.
 The database is in Mumbai, so documents would be read in Indonesia: made-up documents only.
-The spending limit and free processor count are checked by the script before it creates anything.
+On 23 December Azure itself reported the subscription as `AzureForStudents`, enabled, with the spending limit **on**. The free processor count is not confirmed yet; the script checks it, and the spending limit again, before it creates anything.
 
 Taxes, if any, are extra. Switched off, the disk and address still cost about $6.29 a month.
 
