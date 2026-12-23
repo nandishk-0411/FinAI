@@ -16,7 +16,7 @@ const DOCLING = process.env.E2E_PARSER === "docling";
 const INV = DOCLING ? "invoice_scan.png" : "invoice.txt";
 const CLEAR = DOCLING ? "invoice_clear_scan.png" : "invoice_clear.txt";
 const DEED = DOCLING ? "deed_scan.pdf" : "deed.txt";
-const READ = DOCLING ? 600_000 : 60_000; // background reading; a cold Docling start alone takes 30 s or more
+const READ = DOCLING ? 240_000 : 60_000; // background reading; a cold Docling start alone takes 30 s or more
 const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
 

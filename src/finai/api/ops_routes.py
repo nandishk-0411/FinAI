@@ -647,10 +647,8 @@ def register_agentic(app: FastAPI, *, who, role, svc, auth, audit) -> Supervisor
 
     @app.post("/api/manager/ops/supervisor/tick")
     def ops_tick(u=manager):
-        return {
-            "runs_with_actions": sup.tick_due(),
-            "pending_assignments_assigned": asg.retry_pending(),
-        }
+        assigned = asg.retry_pending()  # first: a tick retries them too, and would report none
+        return {"runs_with_actions": sup.tick_due(), "pending_assignments_assigned": assigned}
 
     @app.get("/api/manager/ops/officers")
     def ops_officers(u=manager):

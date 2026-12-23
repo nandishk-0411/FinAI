@@ -102,6 +102,26 @@ def test_hindi_and_gujarati_via_docling_tesseract(lang, owner):
     assert r.engine == "tesseract" and owner in r.text() and d.fields["pan"] in r.text()
 
 
+@needs_tess
+@pytest.mark.parametrize("langs", [["en"], ["en", "hi", "gu"]])
+def test_a_clean_english_scan_gives_its_values_whatever_languages_are_on(langs):
+    """The worker image runs with all three languages; English papers must still be read."""
+    from pathlib import Path
+
+    from finai.ai.extract import extract_fields
+
+    files = Path(__file__).resolve().parents[2] / "web" / "e2e" / "files"
+    want = {
+        "invoice_scan.png": {"invoice_no": "INV-113", "qty": "40", "rate": "1250", "total": "51000",
+                             "supplier": "Sample Steel Traders"},
+        "deed_scan.pdf": {"firm_name": "Lakeshore Sample Traders", "pan": "SYNTF0001R"},
+    }  # fmt: skip
+    for name, values in want.items():
+        r = read(name, (files / name).read_bytes(), options=ReadOptions(langs=langs))
+        got = {f.name: f.observed for f in extract_fields(r)}
+        assert {k: got.get(k) for k in values} == values
+
+
 @needs_browser
 def test_mixed_pdf_decides_per_page():
     from pypdf import PdfReader, PdfWriter
@@ -157,3 +177,13 @@ def test_hindi_and_gujarati_direct_tesseract_reader(lang, owner):
         lang == "hi"
     ):  # Gujarati model misreads Latin ids beside Gujarati text (measured): not asserted
         assert d.fields["pan"] in r.text()
+
+
+@needs_browser
+@needs_tess
+def test_words_are_joined_without_touching_table_rows(bank):
+    d, img = bank
+    r = read("bank.png", sd.to_png(img), options=ReadOptions(engine="tesseract", langs=["en"]))
+    assert r.tables and d.fields["closing_balance"] in r.text()
+    rows = {"  ".join(row) for row in r.tables[0].grid if any(row)}
+    assert rows <= {ln.text for ln in r.lines}

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
@@ -38,6 +39,8 @@ from finai.ai.modelcall import ask
 from finai.applications import AppError
 from finai.gates import pii_guard
 from finai.ids import opaque_id
+
+log = logging.getLogger(__name__)
 
 ACTIONS = (
     "read_documents",
@@ -404,18 +407,17 @@ class Supervisor:
             return "needs_replacement"
         if any(x["extraction"] is None for x in docs):
             return "waiting_for_owner"  # a file could not be read and the owner was asked to replace it
-        if s["ai"]["privacy_blocked"]:
-            return "needs_human"
-        if not s["ai"]["fresh"]:
+        blocked = s["ai"]["privacy_blocked"]  # no AI step, but a person must still get the case
+        if not blocked and not s["ai"]["fresh"]:
             return "ready_for_investigation"
-        if not s["ai"]["has_briefing"] or not s["report_prepared"]:
+        if not blocked and (not s["ai"]["has_briefing"] or not s["report_prepared"]):
             return "ready_for_report"
         if not s["assigned_officer_id"]:
             if s["assignment_state"] == "pending_assignment":
                 return "pending_assignment"
             return "ready_for_assignment"
         if not s["routed"]:
-            return "ready_for_review"
+            return "needs_human" if blocked else "ready_for_review"
         return "in_officer_review"
 
     # ---- planning ----------------------------------------------------------------------------
@@ -879,6 +881,9 @@ class Supervisor:
             try:
                 res = self.tick(r["application_id"])
             except AppError:
+                continue
+            except Exception:  # noqa: BLE001 - one broken case must not stop the others
+                log.warning("supervisor could not run %s", r["application_id"])
                 continue
             acted += 1 if res.get("executed") else 0
         return acted

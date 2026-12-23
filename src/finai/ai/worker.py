@@ -169,10 +169,12 @@ class PipelineWorker:
         self.done += 1
         ag = getattr(self.svc, "agentic", None)
         if ag is not None:
-            try:  # the supervisor picks the case up again now that a job finished
+            try:  # carry this case on now: others may still have many files waiting to be read
                 ag.wake(job["application_id"])
+                ag.assignments.retry_pending()
+                ag.tick(job["application_id"])
             except Exception:  # noqa: BLE001 - never let orchestration break the worker loop
-                pass
+                log.warning("supervisor could not continue %s", job["application_id"])
         return res
 
     def _resume_ai(self) -> bool:

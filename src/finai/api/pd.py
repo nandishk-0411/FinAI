@@ -471,6 +471,11 @@ def register(
     def staff_update(user_id: str, b: StaffIn, u: User = manager_only):
         out = auth.update_staff(u, user_id, b.staff_level, b.is_active)
         audit.append(u.id, u.role, "staff.update", user_id, b.model_dump(exclude_none=True))
+        if svc.agentic is not None:
+            if b.is_active is False:
+                svc.agentic.assignments.move_cases_from(u, user_id)
+            else:  # reactivated, or allowed other cases: this may be the capacity a case waits for
+                svc.agentic.assignments.retry_pending()
         return out.public()
 
     @app.post("/api/manager/applications/{app_id}/assign")

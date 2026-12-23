@@ -27,8 +27,10 @@ from finai.ai.engine_select import select_engine
 from finai.ai.fields import PageRead, ReadStatus
 from finai.ai.ocr import (
     LANG_TESSERACT,
+    OcrLine,
     OcrUnavailable,
     find_tesseract,
+    group_lines,
     prepare_image,
     tessdata_dir,
 )
@@ -249,8 +251,13 @@ def _ingest(
                     if method == "text_layer"
                     else (float(cf) if cf is not None else line_state["pages"][real]["conf"])
                 )
-                line_state["lines"].append((real, t, method, conf, nb))
                 got_cells.add(real)
+                if engine == "tesseract" and method == "ocr" and nb:  # single words, joined later
+                    words = line_state.setdefault("words", {}).setdefault(real, [])
+                    words.append(OcrLine(t, conf or 0.0, nb))
+                    line_state.setdefault("aspect", {})[real] = pg.size.height / pg.size.width
+                    continue
+                line_state["lines"].append((real, t, method, conf, nb))
     # 2) tables, headings, regions from the structured items
     for item in [it for it, _ in d.iterate_items()] + list(d.texts):
         ref = getattr(item, "self_ref", None)
@@ -331,6 +338,9 @@ def _ingest(
 
 def _finalise(doc: dr.ReadDocument, state: dict, langs: list[str], engine: str | None) -> None:
     per_page_no: dict[int, int] = {}
+    for real, words in state.get("words", {}).items():
+        for ln in group_lines(words, 1.5 * state["aspect"][real]):
+            state["lines"].append((real, ln.text, "ocr", ln.conf, ln.bbox))
 
     def pos(x):  # page, then top edge (rounded so one row is one band), then left edge
         b = x[4]

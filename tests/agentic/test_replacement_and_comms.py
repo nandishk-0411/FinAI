@@ -187,4 +187,7 @@ def test_phase_function_for_unreadable_without_extraction_and_privacy_block():
     assert Supervisor._phase({**base, "docs": [doc2]}) == "needs_replacement"
     ok = {"extraction": "ok", "job": "succeeded", "replacement_requested": False}
     blocked = {**base, "docs": [ok], "ai": {**base["ai"], "privacy_blocked": True}}
-    assert Supervisor._phase(blocked) == "needs_human"
+    # a blocked case never reaches the AI step; it gets an officer first, then that person's review
+    nobody = {**blocked, "assigned_officer_id": None, "assignment_state": None, "routed": False}
+    assert Supervisor._phase(nobody) == "ready_for_assignment"
+    assert Supervisor._phase({**nobody, "assigned_officer_id": "o1"}) == "needs_human"

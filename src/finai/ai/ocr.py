@@ -79,19 +79,23 @@ def _norm_box(pts, w: int, h: int) -> tuple[float, float, float, float]:
     return (clamp(min(xs) / w), clamp(min(ys) / h), clamp(max(xs) / w), clamp(max(ys) / h))
 
 
-def group_lines(items: list[OcrLine]) -> list[OcrLine]:
+def group_lines(items: list[OcrLine], word_gap: float = 0.0) -> list[OcrLine]:
     """Join boxes that sit on the same visual row (table cells) into one line, left to right.
 
     Cells are separated by two spaces so table rows survive. Confidence is the minimum of the
     cells: a row is only as certain as its least certain cell.
+
+    `word_gap` is for boxes that hold single words: neighbours closer than that many box heights
+    are joined by one space, and a low mark such as "-" still belongs to the row it sits in.
     """
+    reach = max if word_gap else min
     rows: list[list[OcrLine]] = []
     for it in sorted(items, key=lambda i: (i.bbox[1] + i.bbox[3]) / 2):
         mid, hgt = (it.bbox[1] + it.bbox[3]) / 2, max(it.bbox[3] - it.bbox[1], 1e-6)
         for row in rows:
             r = row[0]
             rm, rh = (r.bbox[1] + r.bbox[3]) / 2, max(r.bbox[3] - r.bbox[1], 1e-6)
-            if abs(mid - rm) <= 0.5 * min(hgt, rh):
+            if abs(mid - rm) <= 0.5 * reach(hgt, rh):
                 row.append(it)
                 break
         else:
@@ -105,7 +109,11 @@ def group_lines(items: list[OcrLine]) -> list[OcrLine]:
             max(i.bbox[2] for i in row),
             max(i.bbox[3] for i in row),
         )
-        out.append(OcrLine("  ".join(i.text for i in row), min(i.conf for i in row), box))
+        text = row[0].text
+        for a, b in zip(row, row[1:], strict=False):
+            near = b.bbox[0] - a.bbox[2] < word_gap * (box[3] - box[1])
+            text += (" " if near else "  ") + b.text
+        out.append(OcrLine(text, min(i.conf for i in row), box))
     return out
 
 

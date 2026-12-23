@@ -1,27 +1,25 @@
 # Expo progress log
-Version 0.2 | 22 December 2026
+Version 0.3 | 23 December 2026
 
-This is a planning snapshot, not an independent verification of the local fix worktree or a release sign-off. Record private incidents and credentials outside this public repo.
+The table is the state on 23 December 2026; the entries below say how each result was obtained. It is not a release sign-off.
+Record private incidents and credentials outside this public repo.
 
 | Workstream | Status | Evidence / next action |
 |---|---|---|
-| Existing UI development baseline | Public team baseline available | Read docs/ui-dev-setup.md; do not confuse sample mode with live AI. |
-| Functional correction branch | Baseline recorded | `fix/privacy-release` at `5af4506`; see the entry below. |
-| Python regression suite | Passing in parts on the final code | Both failures fixed at the cause. One uninterrupted full run on the release candidate is still due. |
-| Lint/format | Passed | On the final code. |
-| Browser regression / build | Passed | 21 of 21; production build succeeds. |
-| Privacy and RBAC acceptance | Pending independent acceptance | Use controlled synthetic test harness and private findings. |
-| Agent/MCP/RAG verification | Pending acceptance | Record actual execution mode, citations and traces by capability. |
-| Cloud worker + preview | Pending verification | Prove HTTPS, database/storage persistence, queue and live worker; no promotion yet. |
-| Expo UX | Teammates own design and implementation; in progress (owner reported) | Their own Claude sessions integrate UI/UX effects on isolated UI branches; review PRs and coordinate integration after baseline verification. |
-| Architecture infographic/docs | Planned | Whole workflow with correction loop, no invented metrics. |
-| Production release | Not approved | Owner reviews evidence and preview first. |
+| Functional branch with the UI redesign | Joined | `integration/expo-redesign`, PR 72 included. `main` is unchanged. |
+| Python, browser, lint, build | See the last entry | GitHub runs them on every push to the branch. |
+| Privacy and roles | Tested by script | `tests/security/`, `tests/agentic/`; an independent check is still open. |
+| Specialists, MCP, search | Tested | Real mode of each one is in the last entry. |
+| Preview website, database, storage | Running | Signed-out pages and the owner's upload checked; officer and manager not yet tried there. |
+| Cloud document reader | Not running | Prepared for Azure for Students; waits for the owner's approval of the cost. |
+| Expo UX | Joined | Owner's review, real phones, Safari and Firefox are open. |
+| Architecture infographic | Not started | |
+| Production release | Not approved | Checklist in `EXPO_RELEASE_AND_INTEGRATION.md`. |
 
 ## Open owner decisions
 - Expo date and expected number of visitors.
 - Professor's latest feedback; required vs proposed new features.
-- Final design direction, team PRs and integration order.
-- Approved worker/model infrastructure and spending limit.
+- The cloud document reader on Azure for Students: about $37.53 a month from the student credit.
 - Final release approval.
 
 ## Handover

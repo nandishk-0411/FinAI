@@ -18,6 +18,7 @@ availability change, officer activation).
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 
 from finai.ai.communication import notify
@@ -36,6 +37,7 @@ DEFAULT_POLICY = {
     "branch_rule": "match_if_case_has_branch",
     "assignable_levels": ["credit_officer", "junior_reviewer"],
 }
+log = logging.getLogger(__name__)
 AVAILABILITY = ("available", "busy", "away")
 
 
@@ -231,7 +233,7 @@ class AssignmentService:
         )
         self._event(app["id"], prev, chosen["id"], kind, note, actor, mode, {"complexity": cx})
 
-    def _pend(self, app: dict, cx: dict, mode: str) -> dict:
+    def _pend(self, app: dict, cx: dict, mode: str, *, prev=None, actor=None, note=None) -> dict:
         now = _now()
         first = not self.db.run(
             "SELECT 1 AS x FROM case_assignments WHERE application_id=? AND state='pending_assignment'",
@@ -242,7 +244,8 @@ class AssignmentService:
             "last_attempt_at,mode,updated_at) VALUES(?,?,?,?,?,?,?,?,?) "
             "ON CONFLICT(application_id) DO UPDATE SET state='pending_assignment', "
             "retry_count=case_assignments.retry_count+1, last_attempt_at=excluded.last_attempt_at, "
-            "complexity=excluded.complexity, updated_at=excluded.updated_at",
+            "pending_since=COALESCE(case_assignments.pending_since, excluded.pending_since), "
+            "officer_id=NULL, complexity=excluded.complexity, updated_at=excluded.updated_at",
             (
                 app["id"],
                 "pending_assignment",
@@ -257,7 +260,14 @@ class AssignmentService:
         )
         if first:
             self._event(
-                app["id"], None, None, "pending", "No eligible officer yet.", None, mode, None
+                app["id"],
+                prev,
+                None,
+                "pending",
+                note or "No eligible officer yet.",
+                actor,
+                mode,
+                None,
             )
         return {"state": "pending_assignment", "complexity": cx["level"], "mode": mode}
 
@@ -323,9 +333,52 @@ class AssignmentService:
         )
         n = 0
         for r in rows:
-            res = self.assign(r["application_id"])
+            try:
+                res = self.assign(r["application_id"])
+            except Exception:  # noqa: BLE001 - one broken case must not keep the others waiting
+                log.warning("assignment could not be retried for %s", r["application_id"])
+                continue
             n += res.get("state") == "assigned" and not res.get("already")
         return n
+
+    def move_cases_from(self, manager, officer_id: str) -> dict:
+        """A suspended officer cannot sign in, so their open cases go to the next eligible officer
+        by the usual rule, or wait visibly until there is one."""
+        note, moved, waiting = "The previous officer was suspended.", 0, 0
+        rows = self.db.run(
+            "SELECT id FROM applications WHERE assigned_officer_id=? AND status<>'decided' "
+            "ORDER BY created_at",
+            (officer_id,),
+        )
+        for r in rows:
+            app_id, chosen = r["id"], None
+            with self.db.tx("assignment"):
+                app = self.svc.row(app_id)
+                if app["assigned_officer_id"] != officer_id or app["status"] == "decided":
+                    continue
+                cx = self.complexity(app_id)
+                chosen = next((c for c in self.candidates(app, cx) if c["id"] != officer_id), None)
+                now = _now()
+                self.db.run(
+                    "UPDATE applications SET assigned_officer_id=?, updated_at=? WHERE id=?",
+                    (chosen["id"] if chosen else None, now, app_id),
+                )
+                how = {"prev": officer_id, "actor": manager}
+                if chosen:
+                    self._record_assigned(app, chosen, cx, "deterministic", note, now, **how)
+                else:
+                    self._pend(app, cx, "deterministic", note=note, **how)
+            new = chosen["id"] if chosen else None
+            self.svc.audit.append(
+                manager.id,
+                manager.role,
+                "assignment.moved",
+                app_id,
+                {"previous_officer_id": officer_id, "new_officer_id": new, "reason": note},
+            )
+            notify(self.db, new, app_id, "case_assigned", f"Case {app_id} was assigned to you.")
+            moved, waiting = moved + bool(new), waiting + (not new)
+        return {"moved": moved, "waiting": waiting}
 
     # ---- manager controls ------------------------------------------------------------------
     def set_availability(self, manager, officer_id: str, availability: str, max_open=None) -> dict:
