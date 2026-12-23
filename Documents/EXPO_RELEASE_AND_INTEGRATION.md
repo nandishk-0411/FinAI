@@ -40,13 +40,17 @@ every table at one moment, read-only, and every stored file.
 - To go back to it: an empty Supabase project with the same four migrations, then `backup.py restore`, then upload the files folder.
 
 **C. Database (owner)**
-- [ ] Apply to production in this order: `20261221130000_ai_pipeline`, `20261222000001_agentic_supervisor`,
+- [x] Apply to production in this order: `20261221130000_ai_pipeline`, `20261222000001_agentic_supervisor`,
       `20261222000100_agentic_views`, `20261222000200_document_replacement_requests`, `20261222000300_entity_type`,
       `20261222000400_revoke_browser_grants`. They only add things, or take browser rights away, so the version now live keeps
       working. Compared on 23 December by reading production's table and column names: it has exactly the four older steps, and nothing
-      clashes. Tested on a copy of that structure (`tests/test_migrations_postgres.py`), not on production itself.
-- [ ] One step at a time through Supabase's own migration tool, the way the preview was done; stop at the first error.
-- [ ] Row counts are unchanged; the Supabase security adviser shows nothing new; the live site still works.
+      clashes. Tested on a copy of that structure (`tests/test_migrations_postgres.py`) first.
+- [x] One step at a time through Supabase's own migration tool, the way the preview was done; stop at the first error.
+- [x] **Done on 23 December, 16:24 to 16:56 UTC.** Every existing record is identical by fingerprint, not only by count (accounts, cases,
+      documents, decision, 655 audit records, Google links, stored files). 38 tables, all with row security; the browser roles have no rights
+      left. The adviser shows nothing new of note (two old warnings: the `vector` extension sits in `public`; the leaked-password check is off,
+      and nobody signs in with a password). The live site answers and writes. Its signed-in pages were tried in all three roles after the
+      first step, not again after the last.
 
 **D. Settings (owner)**, Vercel, Production only
 
@@ -68,7 +72,8 @@ every table at one moment, read-only, and every stored file.
 - `FINAI_LLM_PROVIDER` and `GEMINI_API_KEY` stay unset on production until the preview check with Gemini has passed and the owner approves it.
 - **Changing the database password breaks the live site at once**, until `SUPABASE_DB_URL` is corrected and the site is built again. Symbols in
   the password must be percent-encoded in that line (`@` is `%40`).
-- The live address had been moved back by hand to PR 68 on 21 December, so PR 70 was on `main` but not live. After the merge, check which
+- Until 23 December the live address stayed on PR 68, although PR 70 had been merged and built after it: new builds did not take the
+  address by themselves. After the merge, check which
   deployment `finai-peach.vercel.app` points to, and promote the new one if it did not move.
 - Settings act only on the next build, so enter them **before** the merge. The version now live keeps its own.
 
