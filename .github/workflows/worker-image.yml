@@ -23,6 +23,8 @@ jobs:
         run: docker run --rm --network none kycbot-doc-worker python -m finai.ai.capabilities --check --smoke
       - name: Read made-up scans end to end, 4 GB and no network
         run: ./worker/test_image.sh 4g
+      - name: The Azure start script opens encrypted keys and refuses ones that are not accepted
+        run: ./worker/azure/test_start.sh
       - name: Refuses to start without its database settings
         run: |
           if timeout 180 docker run --rm --network none -e FINAI_AI_PIPELINE=1 -e FINAI_DEMO_MODE=1 kycbot-doc-worker; then exit 1; else code=$?; test "$code" -ne 124; fi

@@ -1,7 +1,7 @@
 # Document reader host and Vercel preview
 
-Prepared 22 December 2026, updated 23 December. **No worker host has been set up.** The preview is approved by the
-owner; its state is in section 2.
+Prepared 22 December 2026, updated 23 December. **No worker host has been set up yet.** The preview is live
+for testing; its state is in section 2.
 Prices and limits come from the linked official pages, read on that day; they can change.
 
 ## 1. Where the document reader can run
@@ -48,25 +48,43 @@ loses no work. The reading models do need to be on the disk or in the image.
 - **Vercel Daemons:** a beta that runs in production only, not in previews; the free allowance is about 9 days a
   month at 2 GB ([limits](https://vercel.com/docs/daemons/limits)).
 
-### Recommendation
+### Decision, 23 December 2026
 
-1. **For the expo: the project laptop**, connected to the preview database. It costs nothing and this setup is
-   the one that has been tested. Plug it in, keep the lid open and use reliable internet.
-2. **As a backup: Azure for Students**, if the college email qualifies. Try it at least a week before the expo.
+The owner chose **Azure for Students**: the laptop cannot free the 3 GB the reader needs (7.8 GB in total).
+The owner has completed the student signup. **No machine has been created yet**; that waits for approval of the cost.
 
-The worker's Docker image is built and tested on GitHub's free runners by `.github/workflows/worker-image.yml`. It has not
-run on any cloud host yet, and nothing is published.
+The worker's Docker image is built and tested on GitHub's free runners by `.github/workflows/worker-image.yml` and is
+not stored anywhere, so the machine builds the same `worker/Dockerfile` from the same commit.
 
-### Azure steps (owner first, nothing done yet)
+### Cost, Central India, Azure's public price list on 23 December 2026
 
-1. Sign up at the student page with the college email. Check that it shows $100 credit and asks for no card.
-2. Create one Linux machine: Ubuntu 24.04, size `Standard_B2als_v2` (4 GB), Central India, 64 GB standard disk, SSH key,
-   no open ports except SSH from your own address. **This spends credit**, about $18 a month plus the disk.
-3. On it: install Docker, clone the repository, check out this branch, and run
-   `docker build -f worker/Dockerfile -t kycbot-doc-worker .`
-4. Create `worker/worker.env` there from `worker/worker.env.example`, with the preview project's values only.
-5. `docker run -d --restart unless-stopped --memory 3500m --env-file worker/worker.env kycbot-doc-worker`
-6. The manager's page shows the worker as "Alive". Delete the machine and its disk after the expo.
+| Part | A month |
+|---|---|
+| Machine `Standard_B2als_v2`, 2 processors, 4 GB, Linux | $17.96 |
+| Fixed internet address (needed to reach Supabase) | $3.65 |
+| 32 GB standard SSD disk | $2.64 |
+| **Total** | **$24.25**, about $0.80 a day, about 4 months on $100 |
+
+Taxes, if any, are extra. Switched off, the disk and address still cost about $6.29 a month.
+
+Offer rules ([student page](https://azure.microsoft.com/en-us/free/students),
+[terms](https://azure.microsoft.com/en-us/pricing/offers/ms-azr-0170p/)): 18 or older, full-time student, school email, one
+subscription per person, $100 for 12 months, no card. When the credit runs out the subscription is switched off, not charged.
+It is for learning and demonstrations, not for providing a service to others.
+
+### Azure steps
+
+In [Cloud Shell](https://shell.azure.com) (Bash, "No storage account required"):
+
+1. `git clone -b integration/expo-redesign https://github.com/nandishk-0411/FinAI.git && cd FinAI`
+2. `python3 worker/azure/azure_worker.py check` looks at the subscription, spending limit, regions and price. Creates nothing.
+3. `... create` after approval. It stops unless this is a student subscription with the spending limit on.
+4. `... status` until it says "Image: ready", then `... connect` for the two preview keys.
+5. `... stop` and `... start` to save credit; `... delete` after the expo.
+
+Safety: no inbound port is open and password login is off. `open-ssh` admits key-based SSH from one address, and
+`close-ssh` closes it. The two keys are encrypted for the machine before they are sent and are kept there in a
+file only root can read. Production's keys are refused. The reader restarts by itself after a crash or reboot.
 
 ## 2. Vercel preview checklist
 
@@ -83,7 +101,9 @@ This is a **functional testing preview**, not the final expo website: the fronte
 | Login protection on previews | already on in Vercel: only members of the Vercel team can open it |
 | Outside AI | off (`FINAI_AI_EXTERNAL=0`), and no AI key is entered |
 | Production settings | unchanged; production secrets are limited to production, so this branch cannot read them |
-| **Three secrets** | **waiting for the owner**, step 1 |
+| Three secrets | entered by the owner, for this branch only |
+| Build | live since 23 December, `/api/health` and `/api/ready` answer 200 |
+| Checked | owner sign-in, refresh, upload, private storage, access rules; officer and manager not yet |
 
 ### Step 1. Three secrets (owner)
 
