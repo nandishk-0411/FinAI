@@ -146,7 +146,11 @@ def test_the_machine_downloads_this_project_and_no_other():
 
 def test_only_the_preview_database_is_accepted():
     assert aw.preview_db(GOOD_DB) == GOOD_DB
-    assert ":a%40b%2F@" in aw.preview_db(GOOD_DB.replace(":pw@", ":[YOUR-PASSWORD]@"), "a@b/")
+    for hole in ("[YOUR-PASSWORD]", "[YOUR-DATABASE-PASSWORD]", "[your-database-password]"):
+        text = GOOD_DB.replace(":pw@", f":{hole}@")
+        assert ":a%40b%2F@" in aw.preview_db(text, "a@b/")
+        with pytest.raises(aw.Stop, match="password is needed"):
+            aw.preview_db(text)
     for bad in (
         GOOD_DB.replace(aw.REF, "x" * 20),
         GOOD_DB.replace(".pooler.supabase.com", ".example.com"),

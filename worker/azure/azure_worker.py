@@ -33,7 +33,7 @@ HOURS, IP_HOUR, DISK_MONTH = (
     2.64,
 )  # address and 32 GB disk, the highest of the regions checked 23 Dec 2026
 REF = "duupnlwjavjvofjsjqki"
-HOLE = re.compile(r"\[YOUR-PASSWORD\]", re.I)
+HOLE = re.compile(r"\[YOUR-(?:DATABASE-)?PASSWORD\]", re.I)  # Supabase has used both
 DB = re.compile(
     rf"postgres(?:ql)?://postgres\.{REF}:(.+)@[a-z0-9.-]+\.pooler\.supabase\.com:(?:6543|5432)/postgres"
 )
