@@ -36,6 +36,7 @@ from finai.ai import PIPELINE_VERSION
 from finai.ai.assignment import AssignmentService
 from finai.ai.case_status import escalation
 from finai.ai.communication import REASONS, CommunicationAgent, notify
+from finai.ai.docread import only_type_unknown
 from finai.ai.jobs import held_cases
 from finai.ai.modelcall import ask
 from finai.applications import AppError
@@ -305,12 +306,15 @@ class Supervisor:
             e, j = ext.get(d["id"]), jobs.get(d["id"])
             if e is not None and e["document_sha256"] != d["sha256"]:
                 e = None
-            ev, inj = [], False
+            ev, inj, untyped = [], False, False
             if e is not None:
                 data = json.loads(e["result_json"])
                 ev = [f["evidence"]["evidence_id"] for f in data["fields"]]
                 inj = any(f.get("suspected_injection") for f in data["fields"])
                 evidence.update(ev)
+                untyped = only_type_unknown(
+                    data.get("read", {}).get("reasons", []), [f["observed"] for f in data["fields"]]
+                )
             out_docs.append(
                 {
                     "id": d["id"],
@@ -325,6 +329,7 @@ class Supervisor:
                     in requested,
                     "evidence_ids": ev,
                     "injection_suspected": inj,
+                    "type_unknown": untyped,
                 }
             )
         r = db.run("SELECT * FROM ai_case_results WHERE application_id=?", (app_id,))
@@ -392,7 +397,7 @@ class Supervisor:
     @staticmethod
     def _bad(x: dict) -> bool:
         if x["extraction"] is not None:
-            return x["extraction"] != "ok"
+            return x["extraction"] != "ok" and not x.get("type_unknown")
         return x["job"] in ("needs_human", "failed")
 
     @staticmethod

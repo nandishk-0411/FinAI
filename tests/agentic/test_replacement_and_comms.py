@@ -127,6 +127,32 @@ def test_replacement_request_is_auto_published_but_ambiguous_messages_are_drafts
     } == {"passed"}
 
 
+def test_a_clear_file_of_unknown_type_is_never_called_hard_to_read(world):
+    """Seen on the live site: a readable address proof, whose type the reader did not know, made the
+    Supervisor ask the owner for a clearer copy, and Smart Checker report hard to read pages."""
+    from tests.ai.conftest import upload
+
+    aid = new_case(world)
+    paper = b"SYNTHETIC TEST DOCUMENT\nBill (sample)\nAmount: 1,234.00\n"
+    upload(world, aid, "note.txt", paper, "text/plain")
+    make_worker(world).drain()
+    for _ in range(4):
+        world.sup.tick(aid)
+        make_worker(world).drain()
+    ext = world.svc.db.run("SELECT status, doc_type FROM document_extractions")
+    assert [(e["status"], e["doc_type"]) for e in ext] == [("needs_review", "unknown")]
+    done = {a["action"] for a in actions(world, aid)}
+    assert "route_to_officer_review" in done
+    assert not done & {"request_document_replacement", "request_alternative_extraction"}
+    told = world.svc.db.run("SELECT body FROM notifications") + world.svc.db.run(
+        "SELECT body FROM chat_messages WHERE application_id=?", (aid,)
+    )
+    assert told and not any("clearer" in t["body"] for t in told)
+    checks = world.svc.db.run("SELECT checks_json, briefing_json FROM ai_case_results")[0]
+    assert "hard to read" not in checks["checks_json"] + checks["briefing_json"]
+    assert "what kind of document" in checks["checks_json"]
+
+
 @pytest.mark.mocked_model
 def test_model_phrasing_is_accepted_only_if_it_passes_every_gate(world):
     from tests.ai.conftest import upload

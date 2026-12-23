@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 
-from finai.agent1.reader import CANNOT_READ
 from finai.agent1.redact import PAN
 from finai.agent1.shield import ShieldError, mask
 from finai.ai.case_status import (
@@ -16,7 +15,7 @@ from finai.ai.case_status import (
     officer_display_name,
 )
 from finai.ai.checks import REQUIRED_DOCS
-from finai.ai.docread import UNCLASSIFIED_REASON
+from finai.ai.docread import only_type_unknown
 from finai.redaction import safe_field
 
 
@@ -126,8 +125,9 @@ def load(svc, queue, app_id: str) -> dict:
             failure_code=(latest or {}).get("failure_code"),
             requested_reason=asked.get(d["id"]),
             unclassified=bool(ex)
-            and ex["read"].get("reasons") == [UNCLASSIFIED_REASON]
-            and not any(f["observed"] == CANNOT_READ for f in ex["fields"]),
+            and only_type_unknown(
+                ex["read"].get("reasons", []), [f["observed"] for f in ex["fields"]]
+            ),
             earlier_check=svc.cfg.ai_pipeline and not ex and not latest,
             # no pipeline jobs means the legacy check, which compares everything in one pass
             cross_checked=not jobs or bool(checks and ai["status"] != "stale_replaced"),
