@@ -56,14 +56,21 @@ The owner has completed the student signup. **No machine has been created yet**;
 The worker's Docker image is built and tested on GitHub's free runners by `.github/workflows/worker-image.yml` and is
 not stored anywhere, so the machine builds the same `worker/Dockerfile` from the same commit.
 
-### Cost, Central India, Azure's public price list on 23 December 2026
+### Cost, read in the owner's own subscription on 23 December 2026
 
-| Part | A month |
+**Central India is blocked** for this student account. Its region rule allows only Korea Central, Austria East, India South
+Central (Hyderabad), Indonesia Central and East Asia. The credit shows $100 of $100 until 23 December 2027.
+
+| Part, Indonesia Central (the cheapest allowed) | A month |
 |---|---|
-| Machine `Standard_B2als_v2`, 2 processors, 4 GB, Linux | $17.96 |
+| Machine `Standard_B2als_v2`, 2 processors, 4 GB, Linux; offered to this account | $31.24 |
 | Fixed internet address (needed to reach Supabase) | $3.65 |
-| 32 GB standard SSD disk | $2.64 |
-| **Total** | **$24.25**, about $0.80 a day, about 4 months on $100 |
+| 32 GB standard SSD disk, highest price of the regions checked | $2.64 |
+| **Total** | **$37.53**, about $1.23 a day, about 2.6 months on $100 |
+
+Hyderabad lists no low-cost 4 GB size; its cheapest is about $65 a month, about 1.5 months on $100.
+The database is in Mumbai, so documents would be read in Indonesia: made-up documents only.
+The spending limit and free processor count are checked by the script before it creates anything.
 
 Taxes, if any, are extra. Switched off, the disk and address still cost about $6.29 a month.
 
