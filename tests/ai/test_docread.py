@@ -91,6 +91,7 @@ def test_small_skew_is_estimated_and_corrected(engine):
 
 @pytest.mark.parametrize("turn", [-4, -2, 2, 4])
 def test_a_tilted_page_is_turned_back_not_further(turn):
+    assert prepare_image(synth.page_image(synth.GST_LINES, rotate=0))[1] == 0.0  # left as it is
     page = synth.page_image(synth.GST_LINES, rotate=0).convert("RGB")
     tilted = page.rotate(turn, expand=True, fillcolor=(255, 255, 255))
     out, skew = prepare_image(tilted)

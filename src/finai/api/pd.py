@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from finai.agent1.shield import leaks
+from finai.ai.case_status import ESCALATE, ESCALATED_TEXT, escalation
 from finai.applications import AppError, ApplicationService
 from finai.auth.repo import User
 from finai.gates import GateError, business_pans_of, check_packet_id, output_gate
@@ -272,6 +273,11 @@ def register(
                 )
                 if not newer:
                     return {"recorded": b.decision, "duplicate": True}
+            if escalation(svc.db, app_id):
+                raise HTTPException(
+                    409,
+                    "This case is with a manager. You can decide again when it is given back to you.",
+                )
             exceptions: list[str] = []
             corrected: list[dict] = []
             why = None
@@ -301,14 +307,17 @@ def register(
                 )
                 # A rescan request must leave the file open, or the owner cannot send what was asked.
                 rescan = b.decision == "REQUEST_RESCAN"
-                svc._touch(app_id, "draft" if rescan else "decided")
+                closed = b.decision == "APPROVE"
+                svc._touch(app_id, "draft" if rescan else "decided" if closed else "in_review")
                 svc._stage(
                     app_id,
                     None,
-                    "rescan_requested" if rescan else "decided",
+                    "rescan_requested" if rescan else "decided" if closed else "in_review",
                     "A reviewer asked for clearer or additional documents."
                     if rescan
-                    else "A reviewer recorded a decision.",
+                    else "A reviewer recorded a decision."
+                    if closed
+                    else ESCALATED_TEXT,
                 )
                 audit.append(u.id, u.role, "decision.recorded", app_id, {"decision": b.decision})
                 if exceptions:
@@ -334,8 +343,21 @@ def register(
             "decision",
             "Your KYC officer asked for clearer or additional documents."
             if b.decision == "REQUEST_RESCAN"
-            else "A KYC officer recorded a decision on your application.",
+            else "A KYC officer recorded a decision on your application."
+            if b.decision == "APPROVE"
+            else ESCALATED_TEXT,
         )
+        if b.decision == ESCALATE:
+            for m in svc.db.run(
+                "SELECT id FROM users WHERE role='manager' AND is_active=?", (True,)
+            ):
+                notify(
+                    svc.db,
+                    m["id"],
+                    app_id,
+                    "case_escalated",
+                    f"Case {app_id} was escalated. Give it to an officer with your instructions.",
+                )
         if b.decision != "REQUEST_RESCAN":
             visits.remember(svc, app_id, b.decision, b.reason, corrected)
         refresh_after_change(svc, app_id)  # persists the consolidated KYC report; never raises

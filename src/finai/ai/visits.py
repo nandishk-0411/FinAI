@@ -40,11 +40,11 @@ def remember(
 ) -> None:
     """Called once a person has decided. Never raises: a decision must not fail because of memory."""
     try:
-        if svc.db.run(
-            "SELECT 1 AS x FROM case_memory_chunks WHERE application_id=? AND source_type=?",
+        # an escalated case comes back and is decided again: the last outcome is the one to remember
+        svc.db.run(
+            "DELETE FROM case_memory_chunks WHERE application_id=? AND source_type=?",
             (app_id, SOURCE),
-        ):
-            return
+        )
         app = svc.row(app_id)
         body = {
             "outcome": OUTCOME.get(decision, label(decision.lower())),

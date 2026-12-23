@@ -114,7 +114,6 @@ def requirements(facts: dict) -> list[dict]:
                     in ("replace_required", "replacement_requested"),
                 }
             )
-    last = facts["decisions"][-1] if facts["decisions"] else None
     # the generic reminder only when no file-specific item already says what to send
     if facts["stage"].reason == "rescan_requested" and not out:
         out.append(
@@ -125,11 +124,7 @@ def requirements(facts: dict) -> list[dict]:
                 "blocking": True,
             }
         )
-    elif (
-        facts["ai"]
-        and facts["missing_types"]
-        and not (last and last["decision"] != "REQUEST_RESCAN")
-    ):
+    elif facts["ai"] and facts["missing_types"] and facts["app"]["status"] != "decided":
         for t in facts["missing_types"]:
             out.append(
                 {
@@ -197,7 +192,7 @@ def owner_progress_summary(
 def final_summary(facts: dict) -> dict:
     """Customer-facing case summary. Available only once the case is decided."""
     last = facts["decisions"][-1] if facts["decisions"] else None
-    if not last or last["decision"] == "REQUEST_RESCAN":
+    if not last or facts["app"]["status"] != "decided":
         return {"available": False, "message": "Your case has not been decided yet."}
     return {
         "available": True,
@@ -366,7 +361,7 @@ def build_report(
     facts = facts or cf.load(svc, queue, app_id)
     app, ai = facts["app"], facts["ai"]
     last = facts["decisions"][-1] if facts["decisions"] else None
-    final = last if last and last["decision"] != "REQUEST_RESCAN" else None
+    final = last if last and app["status"] == "decided" else None
     unresolved, resolved = _issues(facts)
     now = datetime.now(UTC).isoformat()
     # narrative: sanitised facts only

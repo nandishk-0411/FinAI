@@ -146,12 +146,14 @@ def test_eight_owners_two_app_copies_two_workers(empty_db, tmp_path):  # noqa: F
     login = fresh.post("/api/auth/login", json={"email": "o0@example.com", "password": PW})
     h = {"Authorization": f"Bearer {login.json()['token']}"}
     seen = fresh.get(f"/api/owner/applications/{cases[0]}/overview", headers=h).json()
-    assert len(seen["documents_detail"]) == FILES and seen["final_summary"]["available"] is True
+    assert len(seen["documents_detail"]) == FILES and seen["stage"] == "Officer Review"
     notes = fresh.get("/api/notifications", headers=h).json()
     assert sum("decision" in str(x.get("kind", "")) for x in notes["notifications"]) == 1
     login = fresh.post("/api/auth/login", json={"email": "manager@kycbot.test", "password": PW})
     m = {"Authorization": f"Bearer {login.json()['token']}"}
     ops = fresh.get("/api/manager/ops/overview", headers=m).json()
-    assert ops["cases"]["total"] == OWNERS and ops["cases"]["completed"] == 4
+    assert ops["cases"]["total"] == OWNERS and ops["cases"]["completed"] == 0
+    # escalated cases are not finished: each one is on the manager's list
+    assert sum(e["type"] == "case_escalated" for e in ops["exceptions"]) == 4
     assert ops["jobs"]["by_status"]["succeeded"] == OWNERS * FILES
     assert fresh.get("/api/manager/ops/audit", headers=m).json()["chain"]["ok"] is True

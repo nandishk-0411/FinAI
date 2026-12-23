@@ -197,6 +197,24 @@ def orient(img, langs: list[str]):
     return (img if not rot else img.rotate(-rot, expand=True, fillcolor=(255, 255, 255))), rot
 
 
+def page_langs(img, langs: list[str]) -> list[str]:
+    """English only for a page that is plainly English. With Hindi and Gujarati switched on as well,
+    Tesseract confuses O with 0 and I with 1 on English papers. Any doubt keeps every language."""
+    from finai.ai.ocr import TesseractEngine
+
+    if "en" not in langs or len(langs) < 2 or not find_tesseract():
+        return langs
+    small = img.copy()
+    small.thumbnail((1400, 1400))
+    try:
+        words = [w.text for w in TesseractEngine().read_words(small, langs) if w.conf >= 0.6]
+    except OcrUnavailable:
+        return langs
+    latin = sum(len(re.findall(r"[A-Za-z]", w)) >= 3 for w in words)
+    other = any(sum(ord(c) >= 0x0900 for c in w) >= 3 for w in words)
+    return langs if other or latin < 10 else ["en"]
+
+
 # ------------------------------------------------------------------ DoclingDocument -> ReadDocument
 def _norm_bbox(bbox, page_size):
     try:
@@ -425,12 +443,12 @@ def _finalise(doc: dr.ReadDocument, state: dict, langs: list[str], engine: str |
 
 
 # ------------------------------------------------------------------ main entry
-def _pick_engine(opts: dr.ReadOptions, quality: str) -> str:
+def _pick_engine(opts: dr.ReadOptions, quality: str, langs: list[str] | None = None) -> str:
     avail = available_engines()
     if opts.engine in avail:
         return opts.engine  # type: ignore[return-value]
     try:
-        return select_engine(opts.langs, quality, available=avail).engine
+        return select_engine(langs or opts.langs, quality, available=avail).engine
     except ValueError as e:
         raise OcrUnavailable(str(e)) from e
 
@@ -582,6 +600,9 @@ def _ocr_pil(doc, img, page_no: int, opts, state, langs) -> str:
     buf = io.BytesIO()
     img.save(buf, "PNG")
     engine = _pick_engine(opts, "fair")
+    if engine == "tesseract":
+        langs = page_langs(img, langs)
+        engine = _pick_engine(opts, "fair", langs)
     res = _converter("ocr", engine, tuple(langs), 1.0).convert(_stream("page.png", buf.getvalue()))
     _ingest(doc, res, {1: "ocr"}, {1: page_no}, engine, state)
     state["pages"][page_no].update(rot=rot, skew=skew)

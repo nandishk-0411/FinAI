@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from finai.ai import PIPELINE_VERSION
 from finai.ai.assignment import AssignmentService
+from finai.ai.case_status import escalation
 from finai.ai.communication import REASONS, CommunicationAgent, notify
 from finai.ai.modelcall import ask
 from finai.applications import AppError
@@ -330,7 +331,8 @@ class Supervisor:
         ca = db.run("SELECT * FROM case_assignments WHERE application_id=?", (app_id,))
         state = {
             "application_id": app_id,
-            "decided": app["status"] == "decided",
+            # a case a manager holds needs no automatic step either
+            "decided": app["status"] == "decided" or escalation(db, app_id) is not None,
             "status": app["status"],
             "docs": out_docs,
             "evidence_ids": sorted(evidence),

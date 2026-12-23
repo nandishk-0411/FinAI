@@ -324,14 +324,14 @@ def make_engine(preference: str = "auto", langs: list[str] | None = None) -> Ocr
 
 
 # --------------------------------------------------------------------------- image preparation
-def estimate_skew(gray, max_angle: float = 8.0, step: float = 0.5) -> float:
+def estimate_skew(gray, max_angle: float = 8.0, step: float = 0.25) -> float:
     """Projection-profile search: the angle whose row sums are most peaked is the text baseline.
     Returns how far the page is turned, counter-clockwise; `straighten` turns it back."""
     import numpy as np
     from PIL import Image
 
     small = gray.copy()
-    small.thumbnail((700, 700))
+    small.thumbnail((900, 900))
     arr = np.array(small, dtype=np.uint8)
     ink = arr < arr.mean() * 0.85
     if ink.sum() < 50:
@@ -340,12 +340,13 @@ def estimate_skew(gray, max_angle: float = 8.0, step: float = 0.5) -> float:
     best, best_score = 0.0, -1.0
     a = -max_angle
     while a <= max_angle + 1e-9:
-        rot = np.array(bw.rotate(a, resample=Image.BILINEAR, fillcolor=0)) > 0
+        # soft edges count as part ink: counting them as full ink favoured half a degree of turn
+        rot = np.asarray(bw.rotate(a, resample=Image.BILINEAR, fillcolor=0), dtype="float32")
         score = float(np.var(rot.sum(axis=1)))
         if score > best_score:
             best, best_score = a, score
         a += step
-    return -best if abs(best) >= step else 0.0
+    return -best if abs(best) >= 0.5 else 0.0
 
 
 def straighten(img, skew: float):

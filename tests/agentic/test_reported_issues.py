@@ -294,6 +294,14 @@ def test_required_documents_are_required_and_nothing_is_asked_after_a_decision(w
     url = f"/api/officer/cases/{aid}/documents/{inv['id']}/request-replacement"
     assert world.post(url, headers=h, json={"reason": "The total is wrong."}).status_code == 200
     assert decide(world, aid, "ESCALATE_HARD_FAIL").status_code == 200
+    rep = world.get(f"/api/owner/applications/{aid}/report", headers=world.owner).json()
+    assert rep["status"] == "interim"  # a manager has it: the case is not over
+
+    aid, inv = case_with_invoice(world, INV_GOOD)
+    url = f"/api/officer/cases/{aid}/documents/{inv['id']}/request-replacement"
+    h = officer_of(world, aid)
+    assert world.post(url, headers=h, json={"reason": "The total is wrong."}).status_code == 200
+    assert decide(world, aid).status_code == 200
     o = overview(world, aid)
     assert o["outstanding"] == []
     rep = world.get(f"/api/owner/applications/{aid}/report", headers=world.owner).json()

@@ -51,7 +51,9 @@ OWNER_ACTIONABLE_FAILURES = frozenset(
 UNREADABLE_STATUSES = frozenset(
     {"unreadable", "password_protected", "corrupt", "unsupported", "rejected"}
 )
-CLOSING_DECISIONS = frozenset({"APPROVE", "ESCALATE_HARD_FAIL"})
+CLOSING_DECISIONS = frozenset({"APPROVE"})
+ESCALATE = "ESCALATE_HARD_FAIL"  # stays open: a manager has to hand it back, see `escalation`
+ESCALATED_TEXT = "Your application was passed to a manager for further review."
 
 STAGE_TEXT = {
     "Received": "We have your application and files. Reading has not started yet.",
@@ -84,6 +86,24 @@ class StageResult:
         }
 
 
+def escalation(db, app_id: str) -> dict | None:
+    """The escalation that still waits for a manager, or None. A manager ends it by giving the case
+    to an officer, the same one or another, with a reason."""
+    rows = db.run(
+        "SELECT d.*, a.status AS app_status FROM decisions d JOIN applications a ON a.id=d.packet_id "
+        "WHERE d.packet_id=? ORDER BY d.seq DESC LIMIT 1",
+        (app_id,),
+    )
+    if not rows or rows[0]["decision"] != ESCALATE or rows[0]["app_status"] == "decided":
+        return None
+    handed_back = db.run(
+        "SELECT 1 AS x FROM assignment_events WHERE application_id=? AND kind='override' "
+        "AND new_officer_id IS NOT NULL AND reason<>'legacy manual assignment' AND created_at>?",
+        (app_id, rows[0]["recorded_at"]),
+    )
+    return None if handed_back else dict(rows[0])
+
+
 def _result(stage: str, reason: str, blocking: list[str] | None = None) -> StageResult:
     return StageResult(
         stage,
@@ -104,14 +124,19 @@ def derive_stage(
     jobs: list[dict],
     extraction_status: dict[str, str] | None = None,
     requested_docs: frozenset[str] | set[str] | None = None,
+    escalated: bool = False,
 ) -> StageResult:
     """docs: {id, stage, created_at}; jobs: {document_id, status, stage, attempts, failure_code};
     extraction_status: document id -> ReadStatus value of the current extraction;
     requested_docs: ids of current documents the assigned officer asked the owner to replace."""
     ext = extraction_status or {}
-    # 1. a recorded final decision closes the case. A rescan request does not.
+    # 1. a recorded final decision closes the case. A rescan request or an escalation does not.
     if decision in CLOSING_DECISIONS or (app_status == "decided" and decision != "REQUEST_RESCAN"):
         return _result("Completed", "decision")
+    if escalated:
+        r = _result("Officer Review", "escalated")
+        r.message = ESCALATED_TEXT
+        return r
     if decision == "REQUEST_RESCAN" and decision_at:
         answered = any((d.get("created_at") or "") > decision_at for d in docs)
         if not answered:

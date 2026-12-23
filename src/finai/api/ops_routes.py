@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from finai.ai import PIPELINE_VERSION, roles
 from finai.ai.assignment import AssignmentService
+from finai.ai.case_status import ESCALATE, escalation
 from finai.ai.replacement import versions
 from finai.ai.supervisor import Supervisor
 from finai.gates import GateError, business_pans_of, output_gate
@@ -262,6 +263,14 @@ def exception_metrics(svc, sup: Supervisor) -> list[dict]:
     ):
         out.append({"type": "job_" + r["status"], "application_id": r["application_id"], "stage": r["stage"],
                     "code": r["failure_code"], "attempts": r["attempts"], "at": r["updated_at"]})  # fmt: skip
+    for r in db.run(
+        "SELECT DISTINCT d.packet_id FROM decisions d JOIN applications a ON a.id=d.packet_id "
+        "WHERE d.decision=? AND a.status<>'decided'",
+        (ESCALATE,),
+    ):
+        if e := escalation(db, r["packet_id"]):
+            out.append({"type": "case_escalated", "application_id": r["packet_id"], "code": e["reason"],
+                        "by": e["officer"], "at": e["recorded_at"]})  # fmt: skip
     for r in db.run(
         "SELECT r.application_id,r.status,r.stop_reason,r.updated_at FROM supervisor_runs r "
         "JOIN applications a ON a.id=r.application_id WHERE r.status IN ('escalated','failed') "

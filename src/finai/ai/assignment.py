@@ -21,6 +21,7 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 
+from finai.ai.case_status import escalation
 from finai.ai.communication import notify
 from finai.ai.modelcall import ask
 from finai.applications import AppError
@@ -441,7 +442,8 @@ class AssignmentService:
             if app["status"] == "decided":
                 raise AppError(409, "This application has been decided.")
             prev = app["assigned_officer_id"]
-            if prev == officer_id:
+            back = escalation(self.db, app_id) is not None  # the same officer may get it back
+            if prev == officer_id and not back:
                 raise AppError(409, "That officer already holds this case.")
             now = _now()
             self.db.run(
@@ -478,9 +480,10 @@ class AssignmentService:
             officer_id,
             app_id,
             "case_assigned",
-            f"Case {app_id} was assigned to you by a manager.",
+            f"Case {app_id} was assigned to you by a manager."
+            + (f" Their note: {reason}" if back else ""),
         )
-        if prev:
+        if prev and prev != officer_id:
             notify(self.db, prev, app_id, "case_reassigned", f"Case {app_id} was reassigned.")
         return {"application_id": app_id, "previous_officer_id": prev, "new_officer_id": officer_id}
 

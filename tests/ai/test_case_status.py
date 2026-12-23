@@ -95,7 +95,10 @@ def test_officer_review_when_all_work_is_done():
 
 def test_completed_only_on_a_closing_decision():
     assert stage(decision="APPROVE", decision_at="x", app_status="decided") == "Completed"
-    assert stage(decision="ESCALATE_HARD_FAIL", decision_at="x") == "Completed"
+    # an escalated case stays open until a manager gives it back to an officer
+    e = dict(decision="ESCALATE_HARD_FAIL", decision_at="x")
+    assert stage(**e, escalated=True) == "Officer Review"
+    assert stage(**e, docs=[doc(stage="ready_for_officer")]) == "Officer Review"
 
 
 def test_jobs_of_replaced_documents_are_history():

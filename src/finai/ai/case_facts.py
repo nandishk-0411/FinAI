@@ -12,6 +12,7 @@ from finai.agent1.shield import ShieldError, mask
 from finai.ai.case_status import (
     derive_stage,
     document_outcome,
+    escalation,
     officer_display_name,
 )
 from finai.ai.checks import REQUIRED_DOCS
@@ -96,6 +97,7 @@ def load(svc, queue, app_id: str) -> dict:
         jobs=jobs,
         extraction_status={k: v["status"] for k, v in exts.items()},
         requested_docs=set(asked),
+        escalated=escalation(db, app_id) is not None,
     )
     by_new = {r["new_document_id"]: r for r in replacements}
     entries = []

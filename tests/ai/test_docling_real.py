@@ -188,3 +188,18 @@ def test_words_are_joined_without_touching_table_rows(bank):
     assert r.tables and d.fields["closing_balance"] in r.text()
     rows = {"  ".join(row) for row in r.tables[0].grid if any(row)}
     assert rows <= {ln.text for ln in r.lines}
+
+
+@needs_tess
+@needs_browser
+def test_only_a_plainly_english_page_is_read_in_english_alone():
+    from PIL import Image
+
+    from finai.ai.docling_reader import page_langs
+
+    every = ["en", "hi", "gu"]
+    english = sd.render_png(sd.make_doc("bank_statement", "en"))
+    assert page_langs(english, every) == ["en"]
+    assert page_langs(english, ["hi"]) == ["hi"]
+    assert page_langs(sd.render_png(sd.make_doc("pan_card", "hi")), every) == every
+    assert page_langs(Image.new("RGB", (900, 900), "white"), every) == every  # nothing to go by
