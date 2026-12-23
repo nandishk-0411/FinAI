@@ -18,7 +18,7 @@ refused masked copy is not requested again on its own; the owner never sees inte
 - [x] The two preview keys are entered (**owner**).
 - [x] The whole scanned workflow has passed on the preview, in all three portals, with several cases and officers
       (`EXPO_TEST_REPORT.md`).
-- [x] The branch passes CI and "Worker image" (`59a4f35`).
+- [x] The branch passes CI and "Worker image" (`f691b10`; release branch `65e2ee3`).
 - [ ] The owner has tried the preview in all three roles.
 - [ ] The preview opens and signs in quickly on another network; see the open fault in `EXPO_TEST_REPORT.md`, section 7.
 - [x] The document reader has read the test invoice on the preview (`/api/ready` says `document_reader: running`).
@@ -69,9 +69,9 @@ refused masked copy is not requested again on its own; the owner never sees inte
 - [ ] Credit: read what is left on the day. If the credit runs out the machine stops and files wait unread.
 
 **F. Release (owner)**
-- [ ] Release branch from `integration/expo-redesign`; in it, remove both mentions of `integration/expo-redesign` from
+- [x] Release branch from `integration/expo-redesign`; in it, remove both mentions of `integration/expo-redesign` from
       `vercel.json` and keep the rules that switch builds off for `fix/**` and `integration/**`.
-- [ ] Pull request into `main` with test results and these rollback steps. Merge only when the owner says so.
+- [ ] (draft open: PR 73) Pull request into `main` with test results and these rollback steps. Merge only when the owner says so.
 - [ ] `main` needs the checks `test`, `web` and `e2e` and one approval from another person.
 
 ## 3. After the release
