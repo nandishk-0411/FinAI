@@ -331,3 +331,7 @@ Results on `62f422a`, on GitHub:
 - Live workflow test, case `APP-a49166a1` (made-up papers): upload, reading, the flagged invoice and **automatic assignment** worked on
   production in under a minute. Still to do: the officer's review and request, the replacement, the decision.
 - Both blocked cases: nothing read, no agent action, before and after the release.
+- Masking of cards, on the laptop with the real reader: PAN, Aadhaar front and Aadhaar back in the real layout, made-up people, a full 12-digit number
+  with a wrong check digit, each as a scan and a phone photo. Nothing private was readable in the six officer copies (by eye and by reading them again),
+  the officer page or the report. **Known limit, before any real document:** the private database keeps the name, birth date, address and once
+  the first digits of the virtual ID from an Aadhaar card (never its full number); officers do not see them.
