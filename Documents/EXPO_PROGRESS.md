@@ -322,3 +322,12 @@ Results on `62f422a`, on GitHub:
   laptop, before the last Gemini safeguards were added.
 - Not shown on production: automatic assignment, resubmission, a person's decision. Gemini has never been asked by the live site.
   Rolling back the site and moving the reader back to the preview were not rehearsed.
+
+## 24 December 2026: PR 74 released
+- Merged 02:46 UTC as `61238c2` after a teammate's approval and the owner's release approval; live since 02:48 as
+  `dpl_QScjFvbjp8MpgvnpZcbmdH43LhCY`. Go back to: `dpl_4BLnrrgCJYV8fBBhuGZfHN93cu3d`. The Azure reader runs the same version. Gemini is off.
+- Landing page on the live site: moves in Chrome and Edge at 1280x585, 1093x486, 1366x640, 1920x950 and phone size (47 to 60 pictures a
+  second, two sizes 45 to 48); still, as intended, below 450 pixels of height.
+- Live workflow test, case `APP-a49166a1` (made-up papers): upload, reading, the flagged invoice and **automatic assignment** worked on
+  production in under a minute. Still to do: the officer's review and request, the replacement, the decision.
+- Both blocked cases: nothing read, no agent action, before and after the release.
