@@ -24,6 +24,8 @@ Earlier cases ran in Sample mode and are labelled so: 26 Supervisor steps marked
 
 ## Workflow proven on the live site
 
+These test cases were deleted on 24 December at the owner's request, after the checks.
+
 | Step | APP-a49166a1 (no model) | APP-596ef692 (Gemini) |
 |---|---|---|
 | Upload, reading, masking | yes | yes |
@@ -74,6 +76,5 @@ Checked on the live site with a new made-up case, `APP-fbacb544` (one invoice, t
 
 ## Still open
 
-- `APP-fbacb544` is an open test case with the second credit officer. Leave it, or record a decision.
-- `APP-cf4b0936` and `APP-1e441a66` are with an auditor who can only view. A manager must move them to a credit officer.
+- `APP-1e441a66` is with an auditor who can only view. A manager must move it to a credit officer.
 - The owner must say whether the photos in the two blocked cases are made up. Until then they stay blocked.

@@ -358,3 +358,7 @@ Results on `62f422a`, on GitHub:
 - `APP-faa6a2db` has three waiting reads with 0 attempts; nothing has been read on either blocked case.
 - Pull request 75 (Supervisor's notes follow the checklist): approved by `faiths-maker`, all checks passed, merged as `9411fd9`. Website live 05:37 UTC as
   `dpl_6yHX9uGQYRU3gwAzHdXiMRp22HWR`, reader updated 05:38, healthy. Proven on `APP-fbacb544`. Full summary: `EXPO_FINAL_REPORT.md`.
+- 06:50 UTC: at the owner's request, the 7 cases of one owner account were deleted from the live site with their 20 files, for a clean start at the Expo.
+  The test cases named above (`APP-a49166a1`, `APP-596ef692`, `APP-fbacb544`, `APP-cf4b0936`) no longer exist; their history entries do. Cases of other
+  accounts are unchanged; the two blocked cases stay blocked and unread. 30 made-up documents in 6 cases were made on the owner's laptop and read
+  correctly by the real reader there.
