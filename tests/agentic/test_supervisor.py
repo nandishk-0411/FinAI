@@ -306,3 +306,67 @@ def test_unreadable_files_get_one_alternative_read_then_an_auto_published_replac
     log = world.svc.db.run("SELECT * FROM communication_log WHERE kind='replacement_request'")
     assert log[0]["disposition"] == "published" and log[0]["created_by"] == "agent:communication"
     assert world.sup.run_row(aid)["status"] in ("waiting", "completed")
+
+
+# ---- what the supervisor may say about the papers ------------------------------------------
+def _spoken(world, text):
+    """Run a case whose GST certificate and PAN card were read, with a model that always says `text`."""
+    aid = _stalled_case(world)
+    world.svc.db.run("UPDATE applications SET entity_type='proprietorship' WHERE id=?", (aid,))
+    fake = FakeModel(lambda t, f: {"action": f["allowed_actions"][0], "explanation": text})
+    sup = Supervisor(world.svc, world.queue, decider=fake)
+    sup.on_upload(aid, "manual")
+    sup.tick(aid)
+    return actions(world, aid), [f for t, f in fake.calls if t == "supervisor_next_action"]
+
+
+@pytest.mark.mocked_model
+@pytest.mark.parametrize(
+    "claim",
+    [  # the first three are word for word what a live model wrote with three papers missing
+        "All required documents are successfully processed and the application is ready for reporting.",
+        "All documents have successfully completed extraction and the application is ready for officer review.",
+        "All required documents have successfully passed extraction and review. The application is ready to be completed.",
+        "Nothing is missing.",
+    ],
+)
+def test_a_false_claim_about_the_papers_is_replaced_by_the_checklist(world, claim):
+    acts, asked = _spoken(world, claim)
+    assert len(acts) >= 3 and {a["mode"] for a in acts} == {"model"}  # its choice of step stands
+    for a in acts:
+        assert claim not in a["explanation"]
+        assert "Required documents not yet read: bank statement." in a["explanation"]
+        assert "Written by rules" in a["explanation"]  # and is not passed off as the model's words
+    assert all(
+        f["required_documents"] == {"status": "incomplete", "missing": ["bank_statement"]}
+        for f in asked
+    )
+
+
+def test_an_unchecked_list_is_not_called_complete():
+    got = Supervisor._checklist({"entity_type": None}, None, [])
+    assert got == {"status": "not_checked", "missing": []}
+    said = Supervisor._grounded(
+        "All required documents are present.", "No officer holds this case.", {"checklist": got}
+    )
+    assert "has not been checked" in said and "are present" not in said
+
+
+@pytest.mark.mocked_model
+def test_a_true_statement_about_the_papers_is_kept(world, monkeypatch):
+    from finai.ai import supervisor
+
+    monkeypatch.setitem(supervisor.REQUIRED_DOCS, "proprietorship", ("pan_card", "gst_certificate"))
+    acts, asked = _spoken(world, "All required documents were read.")
+    assert {a["explanation"] for a in acts} == {"All required documents were read."}
+    assert asked[0]["required_documents"]["status"] == "complete"
+
+
+def test_an_unreadable_paper_does_not_count_as_read():
+    docs = [
+        {"type": "pan_card", "extraction": "ok"},
+        {"type": "gst_certificate", "extraction": "needs_review"},
+        {"type": "bank_statement", "extraction": None},
+    ]
+    got = Supervisor._checklist({"entity_type": "proprietorship"}, None, docs)
+    assert got == {"status": "incomplete", "missing": ["gst_certificate", "bank_statement"]}
