@@ -356,4 +356,5 @@ Results on `62f422a`, on GitHub:
 - The officer's choices are Approve, Request more documents and Escalate; there is no "Reject". Escalated on the live site at 05:19 UTC: recorded, shown to the
   manager as an exception, and the owner reads that it went to a manager.
 - `APP-faa6a2db` has three waiting reads with 0 attempts; nothing has been read on either blocked case.
-- Pull request 75 makes the Supervisor's notes follow the checklist; not live yet. Full summary: `EXPO_FINAL_REPORT.md`.
+- Pull request 75 (Supervisor's notes follow the checklist): approved by `faiths-maker`, all checks passed, merged as `9411fd9`. Website live 05:37 UTC as
+  `dpl_6yHX9uGQYRU3gwAzHdXiMRp22HWR`, reader updated 05:38, healthy. Proven on `APP-fbacb544`. Full summary: `EXPO_FINAL_REPORT.md`.
