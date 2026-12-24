@@ -335,3 +335,6 @@ Results on `62f422a`, on GitHub:
   with a wrong check digit, each as a scan and a phone photo. Nothing private was readable in the six officer copies (by eye and by reading them again),
   the officer page or the report. **Known limit, before any real document:** the private database keeps the name, birth date, address and once
   the first digits of the virtual ID from an Aadhaar card (never its full number); officers do not see them.
+- **The whole workflow has now been shown on production** with `APP-a49166a1` (made-up papers, no AI model): upload, reading, masking, automatic
+  assignment, the officer's request for one file, its replacement, the officer's decision (03:39 UTC) and what the owner sees. No errors on Vercel.
+  Not yet done there: rejection, and decisions on the two older test cases.
