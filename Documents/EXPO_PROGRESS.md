@@ -311,3 +311,14 @@ Results on `62f422a`, on GitHub:
 - External AI stayed off, so the agents ran in sample mode or by fixed rules. No AI model was asked.
 - Open: the site sometimes answers late just after it is opened, cause not found (`EXPO_TEST_REPORT.md`, section 7).
 - Not done: rejection as a decision; real phones, Safari, Firefox and a screen reader; a rehearsed rollback; anything on production.
+
+## 24 December 2026: production reader, first night
+- The Azure reader works for production since 23 December, 18:06 UTC. `APP-cf4b0936` and `APP-1e441a66`: four files read, checked and
+  passed to their officer. `APP-de79d165` and `APP-faa6a2db` are blocked: nothing read, no agent action.
+- Watched from 18:25 to 00:10 UTC, every 15 minutes: 24 of 24 checks fine (site, database, reader). No runtime errors on Vercel.
+  The audit history from before the release is unchanged (655 records, same fingerprint). Live version unchanged.
+- Pull request 74 (`702573b`), not merged and not deployed: laptop animations, honest document status, no false "hard to read" message,
+  safeguards before Gemini. GitHub: Python, web and browser checks pass. The whole workflow with the real reader passed 7 of 7 on the
+  laptop, before the last Gemini safeguards were added.
+- Not shown on production: automatic assignment, resubmission, a person's decision. Gemini has never been asked by the live site.
+  Rolling back the site and moving the reader back to the preview were not rehearsed.
