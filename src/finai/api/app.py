@@ -357,7 +357,9 @@ def create_app(
     )
     from finai.api.case_routes import register_cases
 
-    register_cases(app, who=who, role=role, svc=svc, audit=audit, queue=svc.ai_queue)
+    register_cases(
+        app, who=who, role=role, svc=svc, audit=audit, queue=svc.ai_queue, user_limit=user_limit
+    )
     app.state.svc, app.state.audit, app.state.auth = svc, audit, auth
     from finai.api.ops_routes import register_agentic
 

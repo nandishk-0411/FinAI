@@ -304,6 +304,9 @@ def test_a_case_from_before_the_reader_can_be_carried_on_after_the_release(
     ws = new.get(f"/api/officer/cases/{aid}/workspace", headers=officer)
     assert ws.status_code == 200, ws.text
     assert not ws.json()["approval"]["can_approve"]  # unread files are never approvable
+    db.run("update documents set stage='finished'")  # as the check before the reader left it
+    said = new.get(f"/api/officer/cases/{aid}/workspace", headers=officer).json()["documents"]
+    assert [d["check_outcome"]["label"] for d in said] == ["Not read by the document reader yet"]
     assert new.get(f"/api/owner/applications/{aid}/overview", headers=owner).is_success
 
     worker = make_worker(new)
@@ -322,6 +325,66 @@ def test_a_case_from_before_the_reader_can_be_carried_on_after_the_release(
     assert [g["status"] for g in got] == ["ok"]
     after = new.get(f"/api/officer/cases/{aid}/workspace", headers=officer).json()["approval"]
     assert not [b for b in after["blockers"] if b["code"].startswith("unprocessed")]
+
+
+def test_cases_assigned_before_the_release_show_only_to_their_own_officer(
+    empty, tmp_path, monkeypatch
+):
+    """Three officers, two cases given to the third by the manager, one case nobody has."""
+    apply(empty, PRODUCTION)
+    apply(empty, [n for n in every() if n not in PRODUCTION])
+    old = app_on(empty, tmp_path, "inbox", ai_pipeline=False, seed_demo=True, seed_password=PW)
+    owner = register(old, "client", "inbox-owner@example.com")
+    who = {
+        n: register(old, "officer", f"inbox-{n}@example.com", OFFICER_CODE)
+        for n in ("first", "second", "third")
+    }
+    cases = []
+    for name in ("Decided Before", "Plain", "Nobody Has It"):
+        aid = old.post(
+            "/api/applications",
+            headers=owner,
+            json={"business_name": f"{name} Co", "journey_type": "full_onboarding"},
+        ).json()["id"]
+        files = {"file": ("a.txt", b"SYNTHETIC TEST DOCUMENT", "text/plain")}
+        assert old.post(f"/api/applications/{aid}/documents", headers=owner, files=files).is_success
+        cases.append(aid)
+    given, loose = cases[:2], cases[2]
+    db = old.app.state.svc.db
+    db.run("update applications set status='in_review'")
+    db.run("update users set staff_level='auditor' where email='inbox-third@example.com'")
+    for aid in given:
+        db.run(
+            "update applications set assigned_branch='B', assigned_officer_id="
+            "(select id from users where email='inbox-third@example.com') where id=?",
+            (aid,),
+        )
+    db.run(
+        "insert into decisions(packet_id,seq,decision,reason,officer,recorded_at) "
+        "values(?,1,'REQUEST_RESCAN','clearer copy','x',now())",
+        (given[0],),
+    )
+    before = db.run("select id,status,assigned_officer_id from applications order by id")
+
+    monkeypatch.setenv("FINAI_HOLD_CASES", loose)
+    on = dict(ai_pipeline=True, demo_mode=True, agentic_supervisor=True, original_view=False)
+    new = app_on(empty, tmp_path, "inbox", seed_demo=False, **on)
+
+    def inbox(n):
+        r = new.get("/api/officer/inbox", headers=who[n])
+        assert r.status_code == 200, r.text
+        return {c["application_id"] for c in r.json()["cases"]}
+
+    assert inbox("third") == set(given)
+    assert inbox("first") == inbox("second") == set()
+    for n in who:
+        for aid in cases:
+            mine = n == "third" and aid in given
+            r = new.get(f"/api/officer/cases/{aid}/workspace", headers=who[n])
+            assert r.status_code == (200 if mine else 404), (n, aid)
+            r = new.get(f"/api/applications/{aid}", headers=who[n])
+            assert r.status_code == (200 if mine else 404), (n, aid)
+    assert db.run("select id,status,assigned_officer_id from applications order by id") == before
 
 
 def test_the_backup_restores_to_the_same_data_on_the_live_structure(empty, tmp_path):

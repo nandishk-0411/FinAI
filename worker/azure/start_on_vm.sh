@@ -14,9 +14,14 @@ case "$project" in
   *) echo "REFUSED: unknown project."; exit 1;;
 esac
 case "$cases" in *[!A-Za-z0-9,-]*) echo "REFUSED: that is not a list of case numbers."; exit 1;; esac
-# APP-de79d165 on the live site holds four photos that may be a real person's. It stays blocked until the
-# owner has confirmed that they are made up and names it.
-hold=""; [ "$project" = production ] && case ",$cases," in *,APP-de79d165,*) ;; *) hold=APP-de79d165;; esac
+# These two on the live site hold photos that may be a real person's. Each stays blocked until the owner has
+# confirmed that its photos are made up and names it.
+hold=""
+if [ "$project" = production ]; then
+  for c in APP-de79d165 APP-faa6a2db; do
+    case ",$cases," in *,"$c",*) ;; *) hold="$hold${hold:+,}$c";; esac
+  done
+fi
 trap 'rm -f new.env' EXIT
 cat > new.env <<EOF
 KYCBOT_PROJECT=$project

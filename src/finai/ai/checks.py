@@ -18,7 +18,7 @@ from difflib import SequenceMatcher
 from finai.agent1.reader import CANNOT_READ
 from finai.agent2.identifiers import PAN_RX, gstin_check_char, gstin_checksum_ok, gstin_format_ok
 from finai.agent2.registry import RegistryDataSource
-from finai.ai.docread import ReadDocument
+from finai.ai.docread import UNCLASSIFIED_REASON, ReadDocument, only_type_unknown
 from finai.ai.fields import ExtractedField, Verification
 from finai.ai.wording import label, listed, sentence
 from finai.smart_checker import _date, _num
@@ -121,7 +121,9 @@ def run_checks(
 
     for d, fs in docs:
         what = sentence(label(d.doc_type))
-        if d.status.value in ("unreadable", "needs_review") or any(
+        if only_type_unknown(d.reasons, [f.observed for f in fs]):
+            add("document_type", V.NOT_VERIFIED, f"{UNCLASSIFIED_REASON} A person will check it.")
+        elif d.status.value in ("unreadable", "needs_review") or any(
             p.quality != "ok" for p in d.pages
         ):
             add("readability", V.UNREADABLE, f"{what}: one or more pages are hard to read.")

@@ -280,6 +280,30 @@ def test_signed_in_users_have_their_own_budget_whatever_the_address(tmp_path, mo
     )  # anonymous: no bucket
 
 
+def test_one_person_cannot_use_up_the_model_for_everybody(tmp_path, monkeypatch):
+    from tests.api.apihelp import signup
+
+    monkeypatch.setitem(ratelimit.LIMITS, "user_ai", (3, 60))
+    c = TestClient(create_app(settings=make_settings(tmp_path), seed=False))
+    owner = signup(c, "client", "one@example.com")
+    officers = [signup(c, "officer", f"{n}@example.com") for n in ("a", "b", "c")]
+    for paths, who, other in (
+        (["/api/owner/applications/APP-0/chat"], owner, officers[2]),
+        (
+            ["/api/officer/cases/APP-0/copilot", "/api/officer/cases/APP-0/report/refresh"],
+            officers[0],
+            officers[1],
+        ),
+    ):
+        codes = [
+            c.post(paths[i % len(paths)], headers=who, json={"message": "What is missing?"})
+            for i in range(5)
+        ]
+        assert [r.status_code == 429 for r in codes] == [False] * 3 + [True] * 2
+        r = c.post(paths[0], headers=other, json={"message": "What is missing?"})
+        assert r.status_code != 429  # another person is unaffected
+
+
 def test_migration_is_idempotent_and_keeps_existing_counters(server, url):
     a, _ = two_instances(url)
     a.hit("signin", "4.4.4.4", 5, 60)

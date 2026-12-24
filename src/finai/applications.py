@@ -135,6 +135,12 @@ class ApplicationService:
         live = self.ai_mode() == "live" and self.live_decider.name != "sample"
         return self.live_decider if live else self.sample_decider
 
+    def decider_for(self, app_id: str):
+        """Nothing about a case the owner has blocked may reach a model, whoever asks about it."""
+        from finai.ai.jobs import held_cases
+
+        return self.sample_decider if app_id in held_cases() else self.decider
+
     def ai_mode(self) -> str:
         """Manager's choice; before they choose, Live is the default when a backend is configured."""
         return self.setting("ai_mode", "live" if self.live_decider.name != "sample" else "sample")
@@ -656,7 +662,7 @@ class ApplicationService:
         ctx = self.gateway.call(
             "get_application_context", {"application_id": app_id, "audience": "officer"}, caller
         )
-        inv = inv_mod.investigate(ctx["facts"], self.decider)
+        inv = inv_mod.investigate(ctx["facts"], self.decider_for(app_id))
         mem = self.gateway.call(
             "search_case_memory",
             {"application_id": app_id, "query": "explanation reason difference visit", "k": 12},
@@ -665,7 +671,7 @@ class ApplicationService:
         self._save_run(
             app_id,
             investigator=inv,
-            case_partner=partner(ctx["facts"], inv, mem["chunks"], self.decider),
+            case_partner=partner(ctx["facts"], inv, mem["chunks"], self.decider_for(app_id)),
         )
 
     def analyze(self, actor: User, app_id: str) -> dict:
@@ -1200,7 +1206,7 @@ class ApplicationService:
             facts, reqs = self._case_requirements(app_id)
             full["status_text"] = facts["stage"].message
             full["case_partner"] = {"owner_checklist": [r["text"] for r in reqs]}
-        out = reply(audience, text, full, self.decider)
+        out = reply(audience, text, full, self.decider_for(app_id))
         missing = [r for r in reqs if not mentions(out["text"], r, reqs)]
         if missing:  # never let an answer leave out, or deny, something the owner must do
             needed = "Still needed from you: " + " ".join(r["text"] for r in reqs)
@@ -1219,7 +1225,7 @@ class ApplicationService:
             owner_ctx["case_partner"] = {
                 "owner_checklist": (ctx.get("case_partner") or {}).get("owner_checklist", [])
             }
-            drafted = r2("owner", text, owner_ctx, self.decider)
+            drafted = r2("owner", text, owner_ctx, self.decider_for(app_id))
             out["owner_draft"] = (
                 "" if drafted["decider"].startswith("unavailable") else drafted["text"]
             )

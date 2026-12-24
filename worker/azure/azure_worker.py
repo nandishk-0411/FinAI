@@ -7,6 +7,8 @@ Run in Azure Cloud Shell (Bash):  python3 worker/azure/azure_worker.py check
   connect-production   the same with the live site's keys, after you type a confirmation. The preview then has no reader.
   go-back    use the keys from before the last connect again (after connect-production: the preview).
   status     is the machine on, is the image built, is the reader running?
+  gemini-on / gemini-off   let the reader use Google Gemini on made-up documents (asks for the key), or stop it
+             and remove the key. Connecting to a project again always starts with Gemini off.
   update     rebuild the reader from the commit checked out here, keeping its keys.
   stop/start switch the machine off or on (off: only the disk and address cost).
   open-ssh / close-ssh   allow SSH from this Cloud Shell only, with a key; closed again by close-ssh.
@@ -36,6 +38,8 @@ HOURS, IP_HOUR, DISK_MONTH = (
 )  # address and 32 GB disk, the highest of the regions checked 23 Dec 2026
 REF = "duupnlwjavjvofjsjqki"  # kycbot-expo-preview
 LIVE = "xzkbwcqskmdhwsskehnp"  # the live site; only connect-production uses it
+BLOCKED = ("APP-de79d165", "APP-faa6a2db")  # the same two as in start_on_vm.sh
+GEMINI = "/opt/kycbot/src/worker/azure/gemini_on_vm.sh"
 HOLE = re.compile(r"\[YOUR-(?:DATABASE-)?PASSWORD\]", re.I)  # Supabase has used both
 
 
@@ -359,7 +363,7 @@ def lock(secret, public_key):
         ).decode()
 
 
-def connect(project="preview", ref=REF, cases=""):
+def machine_key():
     subscription()
     seen = on_vm(
         "cd /opt/kycbot && [ -f image-ready ] && openssl rsa -in key.pem -pubout 2>/dev/null"
@@ -367,15 +371,23 @@ def connect(project="preview", ref=REF, cases=""):
     found = re.search(r"-----BEGIN PUBLIC KEY-----.+?-----END PUBLIC KEY-----", seen, re.S)
     if not found:
         raise Stop("The reader is not built yet. Run status, and try again when it says ready.")
+    return found.group(0) + "\n"
+
+
+def report(out):
+    lines = [x for x in out.splitlines() if x.startswith(("ACCEPTED", "REFUSED", "STARTED"))]
+    print("\n".join(lines) or "It did not start. Run status and tell Claude what it shows.")
+
+
+def connect(project="preview", ref=REF, cases=""):
+    pub = machine_key()
     text = ask(f"{project.capitalize()} connection string (Transaction pooler), then Enter:")
     db = good_db(text, ask("Database password, then Enter:") if HOLE.search(text) else "", ref)
     key = good_key(ask(f"{project.capitalize()} service_role key, then Enter:"), ref)
-    pub = found.group(0) + "\n"
     out = on_vm(
         f"sh /opt/kycbot/src/worker/azure/start_on_vm.sh '{lock(db, pub)}' '{lock(key, pub)}' {project} '{cases}' 2>&1"
     )
-    lines = [x for x in out.splitlines() if x.startswith(("ACCEPTED", "REFUSED", "STARTED"))]
-    print("\n".join(lines) or "It did not start. Run status and tell Claude what it shows.")
+    report(out)
 
 
 def connect_production():
@@ -386,11 +398,28 @@ def connect_production():
     cases = input("Old cases it may read, with commas (Enter for none):\n> ").replace(" ", "")
     if cases and not re.fullmatch(r"APP-[0-9a-f]{8}(,APP-[0-9a-f]{8})*", cases):
         raise Stop("That is not a list of case numbers. Nothing was changed.")
-    if "APP-de79d165" in cases:
-        phrase = "the photos in APP-de79d165 are made up"
-        if input(f"That case is blocked. To release it type:  {phrase}\n> ").strip() != phrase:
-            raise Stop("Not confirmed. Nothing was changed.")
+    for case in BLOCKED:
+        if case in cases:
+            phrase = f"the photos in {case} are made up"
+            if input(f"{case} is blocked. To release it type:  {phrase}\n> ").strip() != phrase:
+                raise Stop("Not confirmed. Nothing was changed.")
     connect("production", LIVE, cases)
+
+
+def gemini_on():
+    print("The reader's agents will send masked text of made-up documents to Google Gemini.")
+    phrase = "turn Gemini on"
+    if input(f"To go ahead type:  {phrase}\n> ").strip() != phrase:
+        raise Stop("Not confirmed. Nothing was changed.")
+    pub = machine_key()
+    key = ask("Gemini API key, then Enter:")
+    if not re.fullmatch(r"[A-Za-z0-9._-]{20,200}", key):
+        raise Stop("That does not look like a Gemini key. Nothing was sent.")
+    report(on_vm(f"sh {GEMINI} on '{lock(key, pub)}' 2>&1"))
+
+
+def gemini_off():
+    report(on_vm(f"sh {GEMINI} off 2>&1"))
 
 
 def go_back():
@@ -502,6 +531,7 @@ COMMANDS = {
     f.__name__.replace("_", "-"): f
     for f in (
         *(check, create, connect, connect_production, go_back, status, update),
+        *(gemini_on, gemini_off),
         *(stop, start, open_ssh, close_ssh, delete),
     )
 }
