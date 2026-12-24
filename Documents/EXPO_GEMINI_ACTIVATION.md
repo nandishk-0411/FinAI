@@ -35,19 +35,27 @@ Tests: `tests/security/test_model_egress.py`, `test_gemini.py`, `test_ai_unavail
 
 ## Steps (**owner** where marked)
 
+Do this after the live workflow test (`EXPO_LIVE_TEST.md`) has passed without Gemini.
+
 1. PR 74 is live, and the reader has been updated to the same version. The switch and the protection of blocked cases are in it.
-2. **Owner:** in Google AI Studio create a key in a project **without billing**, and note its limits. The account holder must be 18 or older.
+2. **Owner:** open https://aistudio.google.com/apikey, "Create API key", in a project **without billing**. Look at its limits under
+   "Rate limit". The account holder must be 18 or older. Keep the key to yourself: not in chat, not in a file in this repository.
 3. **Owner approves** sending masked text of made-up documents to Google.
-4. Vercel, Production only: `FINAI_LLM_PROVIDER=gemini`, `FINAI_LLM_MODEL=gemini-3.5-flash-lite`, `FINAI_LLM_TIMEOUT=8`, `FINAI_AI_EXTERNAL=1`;
-   the **owner** enters `GEMINI_API_KEY` as a secret. A page may take 60 seconds at most on Vercel, so three tries must fit in it. If Google hangs for all of them, "Analyse" can still run out of time; press it again.
+4. Vercel, project `finai`, Settings, Environment Variables, **Production only**:
+   - without secrets: `FINAI_LLM_PROVIDER` = `gemini`, `FINAI_LLM_MODEL` = `gemini-3.5-flash-lite`, `FINAI_LLM_TIMEOUT` = `8`, and
+     `FINAI_AI_EXTERNAL` changed from `0` to `1`;
+   - the **owner** adds `GEMINI_API_KEY`, marked Sensitive.
+   A page may take 60 seconds at most on Vercel, so three tries must fit in it. If Google hangs for all of them, "Analyse" can still run out
+   of time; press it again.
 5. Build the live version again and promote it. Settings act only on a new build.
-6. Cloud Shell: `python3 worker/azure/azure_worker.py gemini-on`. The **owner** types the key, hidden. Google is asked only whether key and model
-   exist; if it says no, nothing changes.
-7. **Manager:** AI mode, Live.
+6. Cloud Shell, in `~/FinAI`: `python3 worker/azure/azure_worker.py gemini-on`. Type `turn Gemini on`, then the **owner** pastes the key; only dots
+   are shown. Google is asked only whether key and model exist; if it says no, nothing changes. `ACCEPTED` means it is on.
+7. **Manager:** Governance, System, AI mode, **Live**.
 
 ## Proving that it is live
 
-One new case with made-up papers from `scripts/make_demo_documents.py`: an invoice with a wrong total. An agent counts as live only when its own
+One new case with the made-up papers in `C:\Users\Nandi\KYCBOT-demo-papers-gemini`, taken through steps 2 to 12 of `EXPO_LIVE_TEST.md`; ask the
+copilot "Why was the invoice flagged?" and, as the owner, "What do I still have to send?" on the way. An agent counts as live only when its own
 record says so:
 
 | Agent | Record |

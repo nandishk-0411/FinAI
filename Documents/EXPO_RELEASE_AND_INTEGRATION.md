@@ -118,7 +118,9 @@ read even then. It has no officer, so no officer sees its photos now.
 
 ## 4. Rolling back
 
-1. **Rollback target: `dpl_6nZx2H6u9tM4FXL2TTEjJQbB8cqK`** (code `82cd504`, PR 68). Vercel → Deployments → that one → Promote (or Instant Rollback).
+0. After PR 74: go back to `dpl_4BLnrrgCJYV8fBBhuGZfHN93cu3d` (`772d9b0`) first. It blocks only `APP-de79d165` itself, so the reader must keep its own block on both.
+   Reader: in Cloud Shell `git checkout 1beb70e`, then `update`.
+1. **Older rollback target: `dpl_6nZx2H6u9tM4FXL2TTEjJQbB8cqK`** (code `82cd504`, PR 68). Vercel → Deployments → that one → Promote (or Instant Rollback).
    **Every production deployment older than this one is unusable**: the database password was changed on 23 December at 16:18 UTC, and a
    deployment keeps the password it was built with. The site was down from then until 16:48 UTC, when the same code was built again with the
    new password and the live address was moved to it. (`dpl_9dSQKVFkj4uBjvKKBYuSByY2uU19`, built between, has a wrong line and does not start.)
