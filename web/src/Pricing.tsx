@@ -41,6 +41,7 @@ export default function Pricing({ go }: { go: PricingGo }) {
             <span className="hero-eyebrow">Pricing for a bank branch</span>
             <h2>One plan per branch, priced for a pilot</h2>
             <p>KYCBOT gives a branch&apos;s officers four AI specialists and a non-AI Smart Checker for SME business-owner onboarding — document checks, registry-style reconciliation and a cited case file, with the officer always making the final call.</p>
+            <p className="pill look" style={{ marginTop: 14 }}>Proposed pilot subscription — billing is not yet implemented</p>
           </div>
         </section>
 
