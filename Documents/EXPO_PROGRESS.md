@@ -338,3 +338,12 @@ Results on `62f422a`, on GitHub:
 - **The whole workflow has now been shown on production** with `APP-a49166a1` (made-up papers, no AI model): upload, reading, masking, automatic
   assignment, the officer's request for one file, its replacement, the officer's decision (03:39 UTC) and what the owner sees. No errors on Vercel.
   Not yet done there: rejection, and decisions on the two older test cases.
+
+## 24 December 2026: Gemini on, live site
+- Approved by the owner for made-up documents. Live since 03:57 UTC as `dpl_8HDpe6ps2xFW8ZBRfjN11uZA4y5Z` (same code, `61238c2`). Without Gemini:
+  `dpl_QScjFvbjp8MpgvnpZcbmdH43LhCY`. Model `gemini-3.5-flash-lite`; the reader reports `live`; the manager chose Live.
+- Case `APP-596ef692`, from each agent's own record: Investigator, explanations, Case Partner, Supervisor (5 of 5 steps), officer choice and the wording of
+  owner messages ran on Gemini. Reply Assistant: Google answered the call (200) and the reply was right in about 3 seconds.
+- Still to show with Gemini: copilot, report refresh. No errors; nothing read or done on the two blocked cases.
+- Seen: the manager's chat switch is easy to misread. It pauses the chat when clicked at "AI chat is on", and the owner then only reads
+  "The service had a problem".
