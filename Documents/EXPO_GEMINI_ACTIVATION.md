@@ -1,7 +1,7 @@
 # Turning on Gemini
 
 Carried out on 24 December 2026; results are in `EXPO_PROGRESS.md`.
-deployed site. An earlier test on a laptop (22 December, `docs/live-gemini-test.md`) used this model and passed.
+An earlier test on a laptop (22 December, `docs/live-gemini-test.md`) used this model and passed.
 
 ## Which agent runs where
 
