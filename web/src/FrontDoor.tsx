@@ -53,7 +53,7 @@ const PORTALS = [
 ] as const;
 const LINKS = [["workflow", "How it works"], ["desk", "Specialists"], ["checker", "Smart Checker"], ["reader", "Reader"], ["investigator", "Investigator"], ["privacy", "Safety"], ["portals", "Portals"]] as const;
 
-function Nav({ go }: { go: Go }) {
+function Nav({ go, onPricing }: { go: Go; onPricing: () => void }) {
   const [open, setOpen] = useState<"" | "menu" | "portals">("");
   const [light, setLight] = useState(false);
   const [here, setHere] = useState("");
@@ -76,13 +76,14 @@ function Nav({ go }: { go: Go }) {
     return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", off); };
   }, [open]);
   const links = LINKS.map(([id, l]) => <button type="button" key={id} aria-current={here === id ? "true" : undefined} onClick={() => { setOpen(""); to(id); }}>{l}</button>);
+  const pricing = <button type="button" key="pricing" onClick={() => { setOpen(""); onPricing(); }}>Pricing</button>;
   return (
     <header className={`k-nav ${light ? "light" : ""}`} ref={box}>
       <button type="button" className="k-logo" onClick={() => to("top")} aria-label="KYCBOT home"><i aria-hidden="true" />KYCBOT</button>
-      <nav className="k-links" aria-label="Page sections">{links}</nav>
+      <nav className="k-links" aria-label="Page sections">{links}{pricing}</nav>
       <button type="button" className="k-menu" aria-expanded={open === "menu"} aria-controls="k-menu" onClick={() => setOpen(open === "menu" ? "" : "menu")}>Menu</button>
       <div className="k-side"><button type="button" className="k-login" aria-expanded={open === "portals"} aria-controls="k-portals" onClick={() => setOpen(open === "portals" ? "" : "portals")}>Login</button><button type="button" className="k-btn" onClick={() => go("up", "owner")}>Get Started</button></div>
-      {open === "menu" && <nav className="k-pop" id="k-menu" aria-label="Menu">{links}</nav>}
+      {open === "menu" && <nav className="k-pop" id="k-menu" aria-label="Menu">{links}{pricing}</nav>}
       {open === "portals" && (
         <nav className="k-pop" id="k-portals" aria-label="Sign in to a portal">
           {PORTALS.map(({ role, label, Icon }) => (
@@ -289,7 +290,7 @@ function Privacy() {
   );
 }
 
-export default function FrontDoor({ go }: { go: Go }) {
+export default function FrontDoor({ go, onPricing }: { go: Go; onPricing: () => void }) {
   const root = useRef<HTMLDivElement>(null);
   const [still] = useState(isStill);
 
@@ -310,7 +311,7 @@ export default function FrontDoor({ go }: { go: Go }) {
 
   return (
     <div className={`front ${still ? "still" : "moving"}`} ref={root}>
-      <Nav go={go} />
+      <Nav go={go} onPricing={onPricing} />
       <main>
         <Hero go={go} />
         <Problem />
