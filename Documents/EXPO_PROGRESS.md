@@ -344,6 +344,14 @@ Results on `62f422a`, on GitHub:
   `dpl_QScjFvbjp8MpgvnpZcbmdH43LhCY`. Model `gemini-3.5-flash-lite`; the reader reports `live`; the manager chose Live.
 - Case `APP-596ef692`, from each agent's own record: Investigator, explanations, Case Partner, Supervisor (5 of 5 steps), officer choice and the wording of
   owner messages ran on Gemini. Reply Assistant: Google answered the call (200) and the reply was right in about 3 seconds.
-- Still to show with Gemini: copilot, report refresh. No errors; nothing read or done on the two blocked cases.
+- No errors; nothing read or done on the two blocked cases.
 - Seen: the manager's chat switch is easy to misread. It pauses the chat when clicked at "AI chat is on", and the owner then only reads
   "The service had a problem".
+- 05:11 UTC: copilot ran on Gemini (`mode=model`, no flags), right answer, sources on the quantity, rate and total lines. 05:15: officer's request sent.
+  05:16: corrected invoice uploaded; only that file was read again, clean in 22 seconds; Supervisor finished 3 of 3 steps on Gemini. The Investigator had
+  nothing to explain, so no model was called, and it says so.
+- Case report: its text is written by fixed rules. The model refresh has no button in the screens and has not been run on the live site.
+- Wrong wording by the model: the Supervisor wrote "all required documents" were processed while PAN, GST certificate and bank statement are missing. The
+  route it chose (to an officer) was right and the missing papers are still listed to the owner. Its notes are not a completeness check.
+- The officer's choices are Approve, Request more documents and Escalate; there is no "Reject". Escalate is untested on the live site.
+- `APP-faa6a2db` has three waiting reads with 0 attempts; nothing has been read on either blocked case.

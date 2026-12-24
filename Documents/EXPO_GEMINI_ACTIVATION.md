@@ -1,6 +1,6 @@
 # Turning on Gemini
 
-Prepared 24 December 2026. **Nothing here has been carried out.** No key has been entered, and no live answer from Gemini has been seen on the
+Carried out on 24 December 2026; results are in `EXPO_PROGRESS.md`.
 deployed site. An earlier test on a laptop (22 December, `docs/live-gemini-test.md`) used this model and passed.
 
 ## Which agent runs where
@@ -10,7 +10,8 @@ deployed site. An earlier test on a laptop (22 December, `docs/live-gemini-test.
 | Investigator (case report behind the findings) | Azure reader | yes | no |
 | Investigator's explanations, Case Partner | Azure reader; Vercel when an officer presses Analyse | yes | **yes** |
 | Supervisor, officer choice, wording of owner messages | Azure reader; Vercel for steps started by a click | yes | **yes** |
-| Copilot, "refresh" on the case report | Vercel | yes | no |
+| Copilot | Vercel | yes | no |
+| Case report text ("refresh": server route only, no button in the screens, so visitors always see the fixed-rules text) | Vercel | not in use | no |
 | Reply Assistant (owner and officer chat) | Vercel | yes | **yes** |
 | Reader (Docling and OCR) | Azure reader | never | no |
 | Smart Checker | Azure reader | never | no |
