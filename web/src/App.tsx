@@ -12,6 +12,7 @@ const Owner = lazy(() => import("./Owner"));
 const Officer = lazy(() => import("./Officer"));
 const Manager = lazy(() => import("./Manager"));
 const Profile = lazy(() => import("./Profile"));
+const Pricing = lazy(() => import("./Pricing"));
 
 type Phase = "boot" | "anon" | "authed" | "error";
 const authRoute = /^\/(signin|signup)\/(owner|officer|manager)$/;
@@ -76,6 +77,7 @@ export default function App() {
 
   // Route guard: only the signed-in role's pages, never the front door, while signed in.
   useEffect(() => {
+    if (path === "/pricing") return; // a public marketing page, open to signed-in and anonymous visitors alike
     if (phase === "anon" && !(path === "/" || authRoute.test(path))) go("/", true);
     if (phase !== "authed" || !user) return;
     const home = HOME[user.role], p = portalOf(path);
@@ -85,6 +87,11 @@ export default function App() {
   useEffect(() => { if (notice) { const t = window.setTimeout(() => setNotice(""), 6000); return () => window.clearTimeout(t); } }, [notice]);
 
   const offline = online === false;
+  // Public marketing page: shown as soon as the route matches, independent of whether the
+  // session boot check (which needs the API) has finished, failed or found nobody signed in.
+  if (path === "/pricing") {
+    return <Suspense fallback={<div className="boot" role="status">Opening pricing…</div>}><Pricing go={(dest) => go(dest === "home" ? "/" : "/signin/manager")} /></Suspense>;
+  }
   if (phase === "boot") return <div className="boot" role="status">Opening KYCBOT…</div>;
   if (phase === "error") return (
     <div className="boot">
