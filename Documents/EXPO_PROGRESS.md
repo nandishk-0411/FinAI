@@ -348,10 +348,12 @@ Results on `62f422a`, on GitHub:
 - Seen: the manager's chat switch is easy to misread. It pauses the chat when clicked at "AI chat is on", and the owner then only reads
   "The service had a problem".
 - 05:11 UTC: copilot ran on Gemini (`mode=model`, no flags), right answer, sources on the quantity, rate and total lines. 05:15: officer's request sent.
-  05:16: corrected invoice uploaded; only that file was read again, clean in 22 seconds; Supervisor finished 3 of 3 steps on Gemini. The Investigator had
+  05:16: corrected invoice uploaded; only that file was read again, clean in 22 seconds; Supervisor finished 3 of 3 steps on Gemini. The explanations had
   nothing to explain, so no model was called, and it says so.
 - Case report: its text is written by fixed rules. The model refresh has no button in the screens and has not been run on the live site.
 - Wrong wording by the model: the Supervisor wrote "all required documents" were processed while PAN, GST certificate and bank statement are missing. The
   route it chose (to an officer) was right and the missing papers are still listed to the owner. Its notes are not a completeness check.
-- The officer's choices are Approve, Request more documents and Escalate; there is no "Reject". Escalate is untested on the live site.
+- The officer's choices are Approve, Request more documents and Escalate; there is no "Reject". Escalated on the live site at 05:19 UTC: recorded, shown to the
+  manager as an exception, and the owner reads that it went to a manager.
 - `APP-faa6a2db` has three waiting reads with 0 attempts; nothing has been read on either blocked case.
+- Pull request 75 makes the Supervisor's notes follow the checklist; not live yet. Full summary: `EXPO_FINAL_REPORT.md`.
