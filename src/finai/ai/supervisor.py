@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
@@ -35,10 +36,12 @@ from pydantic import BaseModel, Field, ValidationError
 from finai.ai import PIPELINE_VERSION
 from finai.ai.assignment import AssignmentService
 from finai.ai.case_status import escalation
+from finai.ai.checks import REQUIRED_DOCS
 from finai.ai.communication import REASONS, CommunicationAgent, notify
 from finai.ai.docread import only_type_unknown
 from finai.ai.jobs import held_cases
 from finai.ai.modelcall import ask
+from finai.ai.wording import label, listed
 from finai.applications import AppError
 from finai.gates import pii_guard
 from finai.ids import opaque_id
@@ -88,7 +91,14 @@ KNOWN_TYPES = {
     "gst_certificate", "pan_card", "tax_invoice", "bank_statement", "shop_act_licence",
     "partnership_deed", "balance_sheet", "profit_and_loss", "incorporation_certificate",
 }  # fmt: skip
-SYSTEM_PROMPT_VERSION = "sup-1"
+SYSTEM_PROMPT_VERSION = "sup-2"
+# words that speak about the whole set of papers. Broad on purpose: a false alarm only swaps the
+# model's sentence for the rule's own.
+WHOLE_SET = re.compile(
+    r"\b(all|every|everything|each|both|full|fully|complete|completed|required|mandatory|necessary|"
+    r"needed|missing|outstanding|nothing)\b",
+    re.I,
+)
 OWNER_WORDS = {
     "read_documents": "Reading your documents",
     "request_alternative_extraction": "Reading a file again",
@@ -365,6 +375,7 @@ class Supervisor:
         state["report_prepared"] = bool(stamp) and cp.get("report_for") == stamp
         state["routed"] = bool(stamp) and cp.get("routed_for") == stamp
         state["bad_docs"] = [x["id"] for x in out_docs if self._bad(x)]
+        state["checklist"] = self._checklist(app, ai, out_docs)
         state["phase"] = self._phase(state)
         state["fingerprint"] = hashlib.sha256(
             json.dumps(
@@ -393,6 +404,31 @@ class Supervisor:
             ).encode()
         ).hexdigest()
         return state
+
+    @staticmethod
+    def _checklist(app: dict, ai: dict | None, docs: list[dict]) -> dict:
+        """The papers this kind of business must send, against the files that were really read."""
+        briefing = json.loads(ai["briefing_json"]) if ai and ai["briefing_json"] else {}
+        entity = briefing.get("business", {}).get("entity_type")
+        if entity not in REQUIRED_DOCS:
+            entity = app.get("entity_type")
+        if entity not in REQUIRED_DOCS:
+            return {"status": "not_checked", "missing": []}
+        have = {d["type"] for d in docs if d["extraction"] == "ok"}
+        missing = [t for t in REQUIRED_DOCS[entity] if t not in have]
+        return {"status": "incomplete" if missing else "complete", "missing": missing}
+
+    @staticmethod
+    def _grounded(expl: str, rule: str, s: dict) -> str:
+        """A model may not say more about the papers than the checklist does."""
+        c = s["checklist"]
+        if c["status"] == "complete" or not WHOLE_SET.search(expl):
+            return expl
+        if c["missing"]:
+            note = f"Required documents not yet read: {listed([label(t) for t in c['missing']])}."
+        else:
+            note = "The list of required documents has not been checked."
+        return f"{rule} {note} (Written by rules from the document checklist.)"
 
     @staticmethod
     def _bad(x: dict) -> bool:
@@ -477,7 +513,7 @@ class Supervisor:
             return P("wait_for_worker", "Waiting for an eligible officer to have capacity.")
         if ph == "ready_for_review":
             return P("route_to_officer_review", "Case results are ready for the assigned officer.")
-        return P("complete", "Nothing further to do.")
+        return P("complete", "The automatic steps are finished.")
 
     def model_facts(self, s: dict) -> dict:
         return {
@@ -497,6 +533,7 @@ class Supervisor:
                 }
                 for d in s["docs"]
             ],
+            "required_documents": s["checklist"],
             "ai": {k: s["ai"][k] for k in ("fresh", "status", "has_briefing", "flags")},
             "assignment": {
                 "officer_assigned": bool(s["assigned_officer_id"]),
@@ -555,6 +592,7 @@ class Supervisor:
                     expl = _short(prop.explanation, 300)
                     if pii_guard({"e": expl}) != {"e": expl}:
                         expl = "Explanation withheld by the privacy gate."
+                    expl = self._grounded(expl, pol.explanation, s)
                     human = prop.action == "route_to_officer_review" and s["phase"] == "needs_human"
                     mode = "human_review_required" if human else "model"
                     return Planned(prop.action, target, prop.evidence_ids, expl, mode)
